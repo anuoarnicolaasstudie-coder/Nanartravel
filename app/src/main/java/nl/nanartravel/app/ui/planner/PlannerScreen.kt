@@ -153,6 +153,14 @@ fun PlannerScreen(
         )
     }
 
+    val headerMood = when {
+        state.nextCommute?.isSevere == true -> nl.nanartravel.app.ui.components.HeaderMood.SEVERE
+        state.nextCommute?.isDisrupted == true ||
+            state.dataSource == DataSourceStatus.OFFLINE ||
+            state.activeDisruptionSummary != null -> nl.nanartravel.app.ui.components.HeaderMood.WARNING
+        else -> nl.nanartravel.app.ui.components.HeaderMood.CALM
+    }
+
     OneUiViewingInteractionLayout(
         title = s.tabPlanner,
         compactTitle = "${state.fromStation.shortName} → ${state.toStation.shortName}",
@@ -164,6 +172,8 @@ fun PlannerScreen(
         // The answer is in the list, so the header only takes the room its content needs.
         viewingFraction = 0.2f,
         minViewingHeight = 120.dp,
+        headerMood = headerMood,
+        hourOfDay = state.queryDateTime.hour,
         viewingContent = {
             PlannerViewingHeader(
                 nextCommute = state.nextCommute,

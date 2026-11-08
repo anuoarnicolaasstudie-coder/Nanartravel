@@ -1,6 +1,9 @@
 package nl.nanartravel.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import java.time.LocalTime
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,9 +85,14 @@ fun OneUiViewingInteractionLayout(
     /** Share of the screen the viewing area takes at least. A screen whose answer is in the list keeps it small. */
     viewingFraction: Float = 0.35f,
     minViewingHeight: Dp = 170.dp,
+    headerMood: HeaderMood = HeaderMood.CALM,
+    hourOfDay: Int = LocalTime.now().hour,
     content: LazyListScope.() -> Unit,
 ) {
     val c = Nanar.colors
+    val (targetPrimaryGlow, targetSecondaryGlow) = headerGlowColors(c, headerMood, hourOfDay)
+    val primaryGlow by animateColorAsState(targetPrimaryGlow, tween(650), label = "headerPrimaryGlow")
+    val secondaryGlow by animateColorAsState(targetSecondaryGlow, tween(650), label = "headerSecondaryGlow")
     val backdrop = rememberBackdropState()
     val listState = rememberLazyListState()
     val layoutDirection = LocalLayoutDirection.current
@@ -144,7 +152,7 @@ fun OneUiViewingInteractionLayout(
             modifier = Modifier
                 .fillMaxSize()
                 .backdropSource(backdrop)
-                .ambientBackground(c),
+                .ambientBackground(c, primaryGlow, secondaryGlow),
         ) {
             if (onRefresh != null) {
                 OneUiPullToRefreshBox(

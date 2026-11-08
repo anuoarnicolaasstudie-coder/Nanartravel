@@ -96,6 +96,15 @@ fun DeparturesScreen(
         )
     }
 
+    val headerMood = when {
+        state.cancelledCount > 0 -> nl.nanartravel.app.ui.components.HeaderMood.SEVERE
+        state.dataSource == DataSourceStatus.OFFLINE ||
+            state.platformChangeCount > 0 ||
+            state.delayedCount > 0 ||
+            state.activeDisruptions.isNotEmpty() -> nl.nanartravel.app.ui.components.HeaderMood.WARNING
+        else -> nl.nanartravel.app.ui.components.HeaderMood.CALM
+    }
+
     OneUiViewingInteractionLayout(
         title = s.tabDepartures,
         compactTitle = "${s.tabDepartures} · ${state.selectedStation.shortName}",
@@ -107,6 +116,7 @@ fun DeparturesScreen(
         minViewingHeight = 150.dp,
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
+        headerMood = headerMood,
         viewingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OneUiHero(

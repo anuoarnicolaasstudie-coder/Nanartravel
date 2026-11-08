@@ -308,16 +308,44 @@ fun Modifier.glassSurface(
         alpha = alpha,
     )
 
+/** Mood of the viewing-area header: calm follows the time of day, warnings and severe delays tint the top glow. */
+enum class HeaderMood { CALM, WARNING, SEVERE }
+
+/** Top-left and top-right glow colours for the header, shaped by [mood] and [hourOfDay] (0..23). */
+fun headerGlowColors(
+    colors: NanarColors,
+    mood: HeaderMood = HeaderMood.CALM,
+    hourOfDay: Int = 12,
+): Pair<Color, Color> {
+    val baseAlpha = colors.ambientBlue.alpha
+    return when (mood) {
+        HeaderMood.SEVERE ->
+            colors.delayRed.copy(alpha = (baseAlpha * 1.25f).coerceAtMost(0.32f)) to colors.ambientAmber
+        HeaderMood.WARNING ->
+            colors.amber.copy(alpha = (baseAlpha * 1.25f).coerceAtMost(0.30f)) to colors.ambientViolet
+        HeaderMood.CALM -> when (hourOfDay) {
+            in 5..10 -> colors.ambientAmber to colors.ambientBlue
+            in 11..16 -> colors.ambientBlue to colors.ambientViolet
+            in 17..21 -> colors.ambientAmber to colors.ambientViolet
+            else -> colors.ambientViolet to colors.ambientBlue
+        }
+    }
+}
+
 /**
  * Soft colour glows on the canvas, the base of every screen (One UI's Clock and Health apps).
  * Dithered natively because low-alpha gradients band visibly on OLED blacks otherwise.
  */
-fun Modifier.ambientBackground(colors: NanarColors): Modifier = drawWithCache {
+fun Modifier.ambientBackground(
+    colors: NanarColors,
+    topPrimaryGlow: Color = colors.ambientBlue,
+    topSecondaryGlow: Color = colors.ambientViolet,
+): Modifier = drawWithCache {
     val w = size.width
     val h = size.height
     val glows = listOf(
-        glowPaint(colors.ambientBlue, x = w * 0.08f, y = h * 0.02f, radius = w * 1.05f),
-        glowPaint(colors.ambientViolet, x = w * 1.00f, y = h * 0.16f, radius = w * 0.95f),
+        glowPaint(topPrimaryGlow, x = w * 0.08f, y = h * 0.02f, radius = w * 1.05f),
+        glowPaint(topSecondaryGlow, x = w * 1.00f, y = h * 0.16f, radius = w * 0.95f),
         glowPaint(colors.ambientBlue, x = w * 0.85f, y = h * 0.44f, radius = w * 0.85f),
         glowPaint(colors.ambientViolet, x = w * 0.14f, y = h * 0.66f, radius = w * 0.88f),
         glowPaint(colors.ambientAmber, x = w * 0.15f, y = h * 0.92f, radius = w * 1.15f),
