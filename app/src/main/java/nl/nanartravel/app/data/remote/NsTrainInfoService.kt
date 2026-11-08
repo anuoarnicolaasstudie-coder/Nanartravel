@@ -14,6 +14,10 @@ interface NsTrainInfoService {
     @GET("/virtual-train-api/api/v1/trein/{number}")
     suspend fun getComposition(@Path("number") trainNumber: String): NsCompositionDto
 
+    /** Live positions of running NS trains across the Netherlands. */
+    @GET("/virtual-train-api/api/vehicle")
+    suspend fun getVehicles(): NsVehiclesResponse
+
     companion object {
         fun create(
             apiKeyProvider: () -> String = { BuildConfig.NS_API_KEY },
@@ -22,6 +26,18 @@ interface NsTrainInfoService {
             NsApiService.retrofit(apiKeyProvider, languageProvider).create(NsTrainInfoService::class.java)
     }
 }
+
+data class NsVehiclesResponse(val payload: NsVehiclesPayload? = null)
+
+data class NsVehiclesPayload(val treinen: List<NsVehicleDto>? = null)
+
+data class NsVehicleDto(
+    val treinNummer: Int? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val snelheid: Double? = null,
+    val richting: Double? = null,
+)
 
 data class NsJourneyResponse(val payload: NsJourneyPayload? = null)
 

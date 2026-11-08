@@ -97,7 +97,7 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 - [x] 3c. Living header: glow follows status and time of day (`HeaderMood`, `headerGlowColors`)
 - [x] 3d. Platform flip: split-flap digit and its own haptic, only on a real change (`PlatformBadge`)
 - [x] 3e. Train strip: real carriages and facilities in the journey sheet (`TrainStrip`, `CarriageUnit`)
-- [ ] 3f. Live dot: the train on map and timeline (NS `virtual-train-api/api/vehicle`, Transitous `map/trips`)
+- [x] 3f. Live dot: the train on map and timeline (`NsTrainInfoService.getVehicles`, `legProgressAt`, `livePositionsOf`)
 - [ ] 3g. Journey-shaped loading cards, route draw-in, animated splash
 
 ### Phase 4: depth

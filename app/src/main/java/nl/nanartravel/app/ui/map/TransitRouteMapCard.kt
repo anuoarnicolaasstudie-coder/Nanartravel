@@ -39,6 +39,7 @@ fun TransitRouteMapCard(
     journey: Journey,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
+    livePositions: List<nl.nanartravel.app.data.model.GeoPoint> = emptyList(),
 ) {
     val c = Nanar.colors
     val segments = remember(journey) { routeSegments(journey) }
@@ -59,7 +60,11 @@ fun TransitRouteMapCard(
                 .oneUiBouncy(mapInteractions, OneUiMotion.CardPressedScale)
                 .clip(InnerCardShape),
         ) {
-            TransitRouteMap(segments = segments, modifier = Modifier.matchParentSize())
+            TransitRouteMap(
+                segments = segments,
+                livePositions = livePositions,
+                modifier = Modifier.matchParentSize(),
+            )
             Box(
                 modifier = Modifier
                     .matchParentSize()

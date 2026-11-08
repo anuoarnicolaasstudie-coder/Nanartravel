@@ -82,6 +82,7 @@ fun TransitRouteMap(
     interactive: Boolean = false,
     focusedLegIndex: Int? = null,
     contentPadding: PaddingValues = PaddingValues(),
+    livePositions: List<GeoPoint> = emptyList(),
 ) {
     val context = LocalContext.current
     val inPreview = LocalInspectionMode.current
@@ -90,9 +91,9 @@ fun TransitRouteMap(
             GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
     }
     if (canUseGoogleMap) {
-        GoogleRouteMap(segments, modifier, interactive, focusedLegIndex, contentPadding)
+        GoogleRouteMap(segments, modifier, interactive, focusedLegIndex, contentPadding, livePositions)
     } else {
-        SchematicRouteMap(segments, modifier, focusedLegIndex, contentPadding)
+        SchematicRouteMap(segments, modifier, focusedLegIndex, contentPadding, livePositions)
     }
 }
 
@@ -103,6 +104,7 @@ private fun GoogleRouteMap(
     interactive: Boolean,
     focusedLegIndex: Int?,
     contentPadding: PaddingValues,
+    livePositions: List<GeoPoint>,
 ) {
     val c = Nanar.colors
     val cameraState = rememberCameraPositionState {
@@ -149,6 +151,24 @@ private fun GoogleRouteMap(
                 anchor = Offset(0.5f, 0.5f),
             ) {
                 TravelTimeBubble(segment)
+            }
+        }
+        livePositions.forEachIndexed { idx, pos ->
+            MarkerComposable(
+                idx,
+                pos,
+                state = rememberUpdatedMarkerState(pos.toLatLng()),
+                anchor = Offset(0.5f, 0.5f),
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .padding(2.dp)
+                        .background(RailLineColor.copy(alpha = 0.35f), PillShape)
+                        .padding(5.dp)
+                        .background(Color.White, PillShape)
+                        .border(2.5.dp, RailLineColor, PillShape)
+                        .padding(4.dp),
+                )
             }
         }
     }

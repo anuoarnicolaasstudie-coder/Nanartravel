@@ -57,6 +57,7 @@ internal fun SchematicRouteMap(
     modifier: Modifier,
     focusedLegIndex: Int?,
     contentPadding: PaddingValues,
+    livePositions: List<GeoPoint> = emptyList(),
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -83,6 +84,12 @@ internal fun SchematicRouteMap(
                         pathEffect = if (dotted) PathEffect.dashPathEffect(floatArrayOf(1f, 7.dp.toPx())) else null,
                     ),
                 )
+            }
+            livePositions.forEach { pos ->
+                val center = project(pos)
+                drawCircle(RailLineColor.copy(alpha = 0.32f), radius = 11.dp.toPx(), center = center)
+                drawCircle(RailLineColor, radius = 6.dp.toPx(), center = center)
+                drawCircle(androidx.compose.ui.graphics.Color.White, radius = 2.8.dp.toPx(), center = center)
             }
             segments.forEach { segment ->
                 val label = measurer.measure(s.duration(segment.minutes), bubbleStyle)

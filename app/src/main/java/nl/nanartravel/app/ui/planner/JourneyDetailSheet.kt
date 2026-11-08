@@ -101,6 +101,12 @@ fun JourneyDetailSheet(
     val trip = tripControls.tripFor(journey)
     var reminderPanelOpen by remember(journey.id) { mutableStateOf(trip?.reminderMinutes != null) }
     var mapRequest by remember { mutableStateOf<MapRequest?>(null) }
+    val vehicles by androidx.compose.runtime.produceState(emptyMap(), journey.id, tripControls.loadVehiclePositions) {
+        value = tripControls.loadVehiclePositions?.invoke().orEmpty()
+    }
+    val livePositions = remember(journey, vehicles) {
+        nl.nanartravel.app.ui.map.livePositionsOf(journey, java.time.LocalDateTime.now(), vehicles)
+    }
 
     OneUiBottomSheet(
         onDismissRequest = onDismiss,
@@ -260,7 +266,11 @@ fun JourneyDetailSheet(
             }
 
             // After the itinerary: what to take matters first, where it goes second.
-            TransitRouteMapCard(journey = journey, onExpand = { mapRequest = MapRequest(null) })
+            TransitRouteMapCard(
+                journey = journey,
+                onExpand = { mapRequest = MapRequest(null) },
+                livePositions = livePositions,
+            )
         }
 
         mapRequest?.let { request ->
@@ -268,6 +278,7 @@ fun JourneyDetailSheet(
                 journey = journey,
                 initialLegIndex = request.legIndex,
                 onDismiss = { mapRequest = null },
+                livePositions = livePositions,
             )
         }
     }
@@ -356,7 +367,8 @@ private fun TransitLegTimelineCard(
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min),
         ) {
-            // Left timeline rail
+            // Left timeline rail, with a live dot when the ride is currently underway.
+            val liveProgress = nl.nanartravel.app.ui.map.legProgressAt(leg, java.time.LocalDateTime.now())
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -368,12 +380,43 @@ private fun TransitLegTimelineCard(
                         .size(12.dp)
                         .background(lineColor, PillShape),
                 )
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .weight(1f)
-                        .background(lineColor.copy(alpha = 0.65f)),
-                )
+                if (liveProgress != null) {
+                    val topWeight = liveProgress.coerceIn(0.05f, 0.95f)
+                    val bottomWeight = (1f - topWeight).coerceAtLeast(0.05f)
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .weight(topWeight)
+                            .background(lineColor),
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .background(lineColor.copy(alpha = 0.28f), PillShape),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .background(Color.White, PillShape)
+                                .padding(1.5.dp)
+                                .background(lineColor, PillShape),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .weight(bottomWeight)
+                            .background(lineColor.copy(alpha = 0.35f)),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .weight(1f)
+                            .background(lineColor.copy(alpha = 0.65f)),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .size(12.dp)

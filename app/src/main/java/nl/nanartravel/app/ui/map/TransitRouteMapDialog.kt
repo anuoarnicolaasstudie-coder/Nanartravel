@@ -60,6 +60,7 @@ fun TransitRouteMapDialog(
     journey: Journey,
     initialLegIndex: Int?,
     onDismiss: () -> Unit,
+    livePositions: List<nl.nanartravel.app.data.model.GeoPoint> = emptyList(),
 ) {
     val c = Nanar.colors
     val segments = remember(journey) { routeSegments(journey) }
@@ -88,6 +89,7 @@ fun TransitRouteMapDialog(
                     modifier = Modifier.fillMaxSize(),
                     interactive = true,
                     focusedLegIndex = focusedLeg,
+                    livePositions = livePositions,
                     // Keeps the route clear of the back button above it and the leg strip below it.
                     contentPadding = PaddingValues(
                         top = safeArea.calculateTopPadding() + 64.dp,

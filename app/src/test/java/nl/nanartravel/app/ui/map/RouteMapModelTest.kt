@@ -76,4 +76,18 @@ class RouteMapModelTest {
         assertEquals(listOf("Direct"), rollingSegments("Direct"))
         assertEquals(emptyList<String>(), rollingSegments(""))
     }
+
+    @Test
+    fun liveDotPrefersLiveVehiclePositionAndOtherwiseInterpolatesActiveLeg() {
+        val journey = planner.plan("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
+        val leg = journey.legs.single()
+        val halfway = leg.actualDeparture.plusMinutes(leg.durationMin / 2)
+        val p = legProgressAt(leg, halfway)!!
+        assertTrue(p in 0.4f..0.6f)
+        val interpolated = livePositionsOf(journey, halfway)
+        assertEquals(1, interpolated.size)
+        val withTrainNum = journey.copy(legs = listOf(leg.copy(trainNumber = "3500")))
+        val gpsPos = GeoPoint(51.80, 5.25)
+        assertEquals(listOf(gpsPos), livePositionsOf(withTrainNum, halfway, mapOf("3500" to gpsPos)))
+    }
 }

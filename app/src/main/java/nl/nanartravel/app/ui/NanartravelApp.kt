@@ -171,6 +171,19 @@ fun NanartravelApp(
                     runCatching { container.trainInfo.getComposition(trainNumber) }.getOrNull()?.let(TrainDetails::ofComposition)
                 }
             },
+            loadVehiclePositions = {
+                withContext(Dispatchers.IO) {
+                    runCatching { container.trainInfo.getVehicles() }.getOrNull()
+                        ?.payload?.treinen.orEmpty()
+                        .mapNotNull { v ->
+                            val num = v.treinNummer?.toString() ?: return@mapNotNull null
+                            val lat = v.lat ?: return@mapNotNull null
+                            val lng = v.lng ?: return@mapNotNull null
+                            num to nl.nanartravel.app.data.model.GeoPoint(lat, lng)
+                        }
+                        .toMap()
+                }
+            },
         )
     }
 

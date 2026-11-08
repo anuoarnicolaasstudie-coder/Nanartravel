@@ -39,6 +39,35 @@ fun routeSegments(journey: Journey): List<RouteSegment> =
 /** Where to send the traveller for a journey as a whole: the stop they have to get to first. */
 fun firstStopOf(journey: Journey): GeoPoint? = journey.transitLegs.firstOrNull()?.from?.location
 
+/**
+ * Progress (0..1) of [leg] at [now] while it is underway, or null before departure / after arrival.
+ * Used to place the live dot on the timeline rail and along the map path.
+ */
+fun legProgressAt(leg: JourneyLeg, now: java.time.LocalDateTime): Float? {
+    if (now.isBefore(leg.actualDeparture) || now.isAfter(leg.actualArrival)) return null
+    val totalSec = java.time.Duration.between(leg.actualDeparture, leg.actualArrival).seconds.coerceAtLeast(1)
+    val elapsedSec = java.time.Duration.between(leg.actualDeparture, now).seconds.coerceIn(0, totalSec)
+    return (elapsedSec.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
+}
+
+/**
+ * Live vehicle positions on a [journey] at [now]: uses the real GPS position from [vehicles] (by train
+ * number) when available, otherwise interpolates along any transit leg currently underway.
+ */
+fun livePositionsOf(
+    journey: Journey,
+    now: java.time.LocalDateTime,
+    vehicles: Map<String, GeoPoint> = emptyMap(),
+): List<GeoPoint> = journey.legs.mapNotNull { leg ->
+    if (!leg.isTransit) return@mapNotNull null
+    leg.trainNumber?.let { vehicles[it] }?.let { return@mapNotNull it }
+    val progress = legProgressAt(leg, now) ?: return@mapNotNull null
+    val start = leg.from.location ?: return@mapNotNull null
+    val end = leg.to.location ?: return@mapNotNull null
+    val points = (listOf(start) + leg.path + end).distinct()
+    if (points.size < 2) null else pointAlong(points, progress.toDouble())
+}
+
 private fun styleOf(leg: JourneyLeg): RouteSegmentStyle = when (leg.mode) {
     TransitMode.INTERCITY, TransitMode.SPRINTER, TransitMode.METRO, TransitMode.TRAM -> RouteSegmentStyle.RAIL
     TransitMode.BUS -> RouteSegmentStyle.BUS
@@ -46,15 +75,17 @@ private fun styleOf(leg: JourneyLeg): RouteSegmentStyle = when (leg.mode) {
     TransitMode.BIKE -> RouteSegmentStyle.BIKE
 }
 
-internal fun midpointOf(points: List<GeoPoint>): GeoPoint {
+internal fun midpointOf(points: List<GeoPoint>): GeoPoint = pointAlong(points, 0.5)
+
+internal fun pointAlong(points: List<GeoPoint>, fraction: Double): GeoPoint {
     val hops = points.zipWithNext { a, b -> a.distanceMetersTo(b) }
-    var remaining = hops.sum() / 2
+    var remaining = hops.sum() * fraction.coerceIn(0.0, 1.0)
     hops.forEachIndexed { index, length ->
         if (remaining <= length && length > 0) {
-            val fraction = remaining / length
+            val f = remaining / length
             val a = points[index]
             val b = points[index + 1]
-            return GeoPoint(a.lat + (b.lat - a.lat) * fraction, a.lng + (b.lng - a.lng) * fraction)
+            return GeoPoint(a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f)
         }
         remaining -= length
     }

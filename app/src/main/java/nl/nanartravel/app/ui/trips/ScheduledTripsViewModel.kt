@@ -30,6 +30,7 @@ data class JourneyTripControls(
     val onStartTrip: (Journey) -> Unit = {},
     val onStopTrip: () -> Unit = {},
     val loadTrainComposition: (suspend (String) -> TrainDetails?)? = null,
+    val loadVehiclePositions: (suspend () -> Map<String, nl.nanartravel.app.data.model.GeoPoint>)? = null,
 ) {
     fun tripFor(journey: Journey): ScheduledTrip? = trips.firstOrNull { it.journey.id == journey.id }
 }
