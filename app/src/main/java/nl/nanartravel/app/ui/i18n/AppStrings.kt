@@ -226,6 +226,7 @@ data class AppStrings(
     val offlineStatus: String,
     val staleDataNotice: String,
     val retry: String,
+    val ovFietsStock: (Int) -> String,
 )
 
 val DutchStrings = AppStrings(
@@ -451,6 +452,7 @@ val DutchStrings = AppStrings(
     offlineStatus = "Live informatie niet beschikbaar",
     staleDataNotice = "Geen verbinding. Deze tijden kunnen verouderd zijn.",
     retry = "Opnieuw proberen",
+    ovFietsStock = { "OV-fiets: $it vrij" },
 )
 
 val EnglishStrings = AppStrings(
@@ -682,6 +684,7 @@ val EnglishStrings = AppStrings(
     offlineStatus = "Live info unavailable",
     staleDataNotice = "No connection. These times may be out of date.",
     retry = "Try again",
+    ovFietsStock = { "OV-fiets: $it free" },
 )
 
 val LocalAppStrings = staticCompositionLocalOf { DutchStrings }

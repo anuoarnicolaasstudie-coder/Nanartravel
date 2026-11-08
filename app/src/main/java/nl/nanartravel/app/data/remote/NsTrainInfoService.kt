@@ -18,6 +18,17 @@ interface NsTrainInfoService {
     @GET("/virtual-train-api/api/vehicle")
     suspend fun getVehicles(): NsVehiclesResponse
 
+    /** Live OV-fiets rental bike stock at a station. */
+    @GET("/places-api/v2/ovfiets")
+    suspend fun getOvFiets(@Query("station_code") stationCode: String): NsOvFietsResponse
+
+    /** Station facilities and places near a station. */
+    @GET("/places-api/v2/places")
+    suspend fun getStationPlaces(
+        @Query("type") type: String = "stationV2",
+        @Query("q") query: String,
+    ): NsPlacesResponse
+
     companion object {
         fun create(
             apiKeyProvider: () -> String = { BuildConfig.NS_API_KEY },
@@ -26,6 +37,36 @@ interface NsTrainInfoService {
             NsApiService.retrofit(apiKeyProvider, languageProvider).create(NsTrainInfoService::class.java)
     }
 }
+
+data class NsOvFietsResponse(val payload: List<NsOvFietsLocationDto>? = null)
+
+data class NsOvFietsLocationDto(
+    val stationCode: String? = null,
+    val locations: List<NsOvFietsPointDto>? = null,
+    val extra: NsOvFietsExtraDto? = null,
+)
+
+data class NsOvFietsPointDto(
+    val name: String? = null,
+    val description: String? = null,
+    val extra: NsOvFietsExtraDto? = null,
+)
+
+data class NsOvFietsExtraDto(
+    val rentalBikes: String? = null,
+)
+
+data class NsPlacesResponse(val payload: List<NsPlaceGroupDto>? = null)
+
+data class NsPlaceGroupDto(
+    val name: String? = null,
+    val locations: List<NsPlaceLocationDto>? = null,
+    val identifiers: List<String>? = null,
+)
+
+data class NsPlaceLocationDto(
+    val name: String? = null,
+)
 
 data class NsVehiclesResponse(val payload: NsVehiclesPayload? = null)
 

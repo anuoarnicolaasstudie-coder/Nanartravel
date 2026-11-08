@@ -80,9 +80,17 @@ fun DeparturesScreen(
     onSearchStations: (String) -> Unit = {},
     onNearMe: () -> Unit = {},
     loadTrainDetails: TrainDetailsLoader? = null,
+    loadStationFacilities: (suspend (Station) -> nl.nanartravel.app.data.model.StationFacilities?)? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
+    val stationFacilities by androidx.compose.runtime.produceState<nl.nanartravel.app.data.model.StationFacilities?>(
+        initialValue = null,
+        key1 = state.selectedStation.id,
+        key2 = loadStationFacilities,
+    ) {
+        value = loadStationFacilities?.invoke(state.selectedStation)
+    }
     var showStationSearch by androidx.compose.runtime.saveable.rememberSaveable {
         androidx.compose.runtime.mutableStateOf(false)
     }
@@ -129,6 +137,12 @@ fun DeparturesScreen(
                     eyebrowIconTint = c.accent,
                     dataSource = state.dataSource,
                     title = state.selectedStation.name,
+                    subtitle = stationFacilities?.takeIf { !it.isEmpty }?.let { fac ->
+                        buildList {
+                            fac.ovFietsBikes?.let { add(s.ovFietsStock(it)) }
+                            addAll(fac.facilityNames)
+                        }.joinToString(" · ")
+                    },
                     // Says nothing while it has nothing to go on: an empty list is not "all on time".
                     status = when {
                         state.dataSource == DataSourceStatus.OFFLINE -> {

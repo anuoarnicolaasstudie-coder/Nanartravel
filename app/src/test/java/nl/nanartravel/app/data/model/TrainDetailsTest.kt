@@ -66,4 +66,39 @@ class TrainDetailsTest {
         assertTrue(details.shortened)
         assertEquals(listOf("VIRM", "VIRM"), details.units.map { it.type })
     }
+
+    @Test
+    fun stationFacilitiesSumsOvFietsBikesAndExtractsPlaceNames() {
+        val ovFiets = nl.nanartravel.app.data.remote.NsOvFietsResponse(
+            payload = listOf(
+                nl.nanartravel.app.data.remote.NsOvFietsLocationDto(
+                    stationCode = "UT",
+                    locations = listOf(
+                        nl.nanartravel.app.data.remote.NsOvFietsPointDto(
+                            name = "Utrecht Jaarbeursplein",
+                            extra = nl.nanartravel.app.data.remote.NsOvFietsExtraDto(rentalBikes = "42"),
+                        ),
+                        nl.nanartravel.app.data.remote.NsOvFietsPointDto(
+                            name = "Utrecht Smakkelaarsveld",
+                            extra = nl.nanartravel.app.data.remote.NsOvFietsExtraDto(rentalBikes = "18"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val places = nl.nanartravel.app.data.remote.NsPlacesResponse(
+            payload = listOf(
+                nl.nanartravel.app.data.remote.NsPlaceGroupDto(
+                    name = "Station",
+                    locations = listOf(
+                        nl.nanartravel.app.data.remote.NsPlaceLocationDto(name = "OV-service & Tickets"),
+                        nl.nanartravel.app.data.remote.NsPlaceLocationDto(name = "Bagagekluizen"),
+                    ),
+                ),
+            ),
+        )
+        val fac = StationFacilities.of(ovFiets, places)
+        assertEquals(60, fac.ovFietsBikes)
+        assertEquals(listOf("OV-service & Tickets", "Bagagekluizen"), fac.facilityNames)
+    }
 }

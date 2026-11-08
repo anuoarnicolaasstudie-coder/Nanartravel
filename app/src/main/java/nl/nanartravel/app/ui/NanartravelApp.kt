@@ -184,6 +184,19 @@ fun NanartravelApp(
                         .toMap()
                 }
             },
+            loadStationFacilities = { station ->
+                val code = (station.nsCode ?: station.id.takeIf { it.length <= 5 && it.all(Char::isLetter) })?.uppercase()
+                if (code == null) {
+                    null
+                } else {
+                    withContext(Dispatchers.IO) {
+                        nl.nanartravel.app.data.model.StationFacilities.of(
+                            runCatching { container.trainInfo.getOvFiets(code) }.getOrNull(),
+                            runCatching { container.trainInfo.getStationPlaces(query = station.name) }.getOrNull(),
+                        )
+                    }
+                }
+            },
         )
     }
 
@@ -280,6 +293,7 @@ fun NanartravelApp(
                                         Toast.makeText(context, s.locationUnavailable, Toast.LENGTH_LONG).show()
                                     }
                                 },
+                                loadStationFacilities = tripControls.loadStationFacilities,
                             )
                         }
 

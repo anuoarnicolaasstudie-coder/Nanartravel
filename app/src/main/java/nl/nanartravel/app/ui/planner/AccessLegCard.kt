@@ -38,6 +38,7 @@ internal fun AccessLegCard(
     leg: JourneyLeg,
     onShowRoute: () -> Unit,
     modifier: Modifier = Modifier,
+    ovFietsBikes: Int? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -63,7 +64,14 @@ internal fun AccessLegCard(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "± " + s.accessLegText(leg),
+                        text = buildString {
+                            append("± ")
+                            append(s.accessLegText(leg))
+                            if (ovFietsBikes != null) {
+                                append(" · ")
+                                append(s.ovFietsStock(ovFietsBikes))
+                            }
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = c.textPrimary,
                     )

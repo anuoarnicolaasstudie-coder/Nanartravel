@@ -101,7 +101,7 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 - [x] 3g. Journey-shaped loading cards, route draw-in, animated splash (`JourneySkeletonCard`, `trimPoints`, `avd_splash_train.xml`)
 
 ### Phase 4: depth
-- [ ] 4a. OV-fiets stock and station facilities (`places-api/v2/ovfiets`, `places-api/v2/places`)
+- [x] 4a. OV-fiets stock and station facilities (`places-api/v2/ovfiets`, `places-api/v2/places`, `StationFacilities`)
 - [ ] 4b. Disruption overview (`v3/disruptions`, `v3/disruptions/station/{code}`)
 - [ ] 4c. Via station, first class, discount (trip params `viaStation`, `travelClass`, `discount`)
 - [ ] 4d. Share and add to calendar (NS sends `shareUrl`), arrivals board (`v2/arrivals`)

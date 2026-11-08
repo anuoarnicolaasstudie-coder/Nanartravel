@@ -225,7 +225,18 @@ fun JourneyDetailSheet(
 
             // Step-by-step legs and transfer walk timers
             journey.firstMile?.let { leg ->
-                AccessLegCard(leg, onShowRoute = { mapRequest = MapRequest(journey.legs.indexOf(leg)) })
+                val fac by androidx.compose.runtime.produceState<nl.nanartravel.app.data.model.StationFacilities?>(
+                    initialValue = null,
+                    key1 = leg.to.id,
+                    key2 = tripControls.loadStationFacilities,
+                ) {
+                    value = if (leg.mode == TransitMode.BIKE) tripControls.loadStationFacilities?.invoke(leg.to) else null
+                }
+                AccessLegCard(
+                    leg = leg,
+                    onShowRoute = { mapRequest = MapRequest(journey.legs.indexOf(leg)) },
+                    ovFietsBikes = fac?.ovFietsBikes,
+                )
             }
             val transitLegs = journey.transitLegs
             transitLegs.forEachIndexed { index, leg ->
@@ -262,7 +273,18 @@ fun JourneyDetailSheet(
                 }
             }
             journey.lastMile?.let { leg ->
-                AccessLegCard(leg, onShowRoute = { mapRequest = MapRequest(journey.legs.indexOf(leg)) })
+                val fac by androidx.compose.runtime.produceState<nl.nanartravel.app.data.model.StationFacilities?>(
+                    initialValue = null,
+                    key1 = leg.from.id,
+                    key2 = tripControls.loadStationFacilities,
+                ) {
+                    value = if (leg.mode == TransitMode.BIKE) tripControls.loadStationFacilities?.invoke(leg.from) else null
+                }
+                AccessLegCard(
+                    leg = leg,
+                    onShowRoute = { mapRequest = MapRequest(journey.legs.indexOf(leg)) },
+                    ovFietsBikes = fac?.ovFietsBikes,
+                )
             }
 
             // After the itinerary: what to take matters first, where it goes second.
