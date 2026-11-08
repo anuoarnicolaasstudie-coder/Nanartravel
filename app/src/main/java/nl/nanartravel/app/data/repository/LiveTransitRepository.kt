@@ -76,6 +76,9 @@ class LiveTransitRepository(
         val arrive: Boolean,
         val transferBufferMinutes: Int,
         val accessible: Boolean,
+        val viaStationCode: String? = null,
+        val travelClass: String? = null,
+        val discount: String? = null,
     )
 
     private val tripsCache = ConcurrentHashMap<TripKey, CacheEntry<List<Journey>>>()
@@ -216,6 +219,9 @@ class LiveTransitRepository(
             arrive = mode == TimeMode.ARRIVE,
             transferBufferMinutes = options.transferBufferMinutes,
             accessible = options.accessibleJourney,
+            viaStationCode = options.viaStation?.let { nsStationCode(it.id) ?: it.id.uppercase() },
+            travelClass = options.travelClass.apiCode.takeIf { options.travelClass != nl.nanartravel.app.data.model.TravelClass.SECOND },
+            discount = options.discount.apiCode,
         )
         val nowMs = System.currentTimeMillis()
         val cached = tripsCache[key]
@@ -358,13 +364,16 @@ class LiveTransitRepository(
     ): List<Journey>? {
         val nsResult = if (canCallNs) {
             runCatching {
-                val response = nsApi.getTrips(
+                val response = nsApi.getTripsWithOptions(
                     fromCode = nsStationCode(fromStation.id),
                     toCode = nsStationCode(toStation.id),
                     dateTime = NsApiMappers.formatQueryDateTime(time),
                     searchForArrival = mode == TimeMode.ARRIVE,
                     addChangeTime = key.transferBufferMinutes.takeIf { it > 0 },
                     searchForAccessibleTrip = key.accessible.takeIf { it },
+                    viaStation = key.viaStationCode,
+                    travelClass = key.travelClass,
+                    discount = key.discount,
                 )
                 response.trips.orEmpty()
                     .mapNotNull { NsApiMappers.mapTrip(it, fromStation, toStation, ::station) }

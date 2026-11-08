@@ -40,11 +40,16 @@ fun JourneyOptionsSheet(
     initial: JourneyOptions,
     onApply: (JourneyOptions) -> Unit,
     onDismiss: () -> Unit,
+    stations: List<nl.nanartravel.app.data.model.Station> = emptyList(),
+    searchResults: List<nl.nanartravel.app.data.model.Station> = emptyList(),
+    isSearching: Boolean = false,
+    onSearchStations: (String) -> Unit = {},
 ) {
     val c = Nanar.colors
     val s = currentStrings
     val isEn = s.language == AppLanguage.EN
     var draft by remember { mutableStateOf(initial) }
+    var showViaPicker by remember { mutableStateOf(false) }
 
     OneUiBottomSheet(onDismissRequest = onDismiss) {
         val dismissSheet = LocalOneUiSheetDismiss.current
@@ -77,6 +82,44 @@ fun JourneyOptionsSheet(
                     selected = draft.lastMile,
                     label = { if (isEn) it.labelEn else it.labelNl },
                     onSelect = { draft = draft.copy(lastMile = it) },
+                )
+            }
+            SquircleCard {
+                OptionLabel(s.viaStationLabel)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OneUiButton(
+                        text = draft.viaStation?.name ?: s.chooseViaStation,
+                        onClick = { showViaPicker = true },
+                        style = OneUiButtonStyle.Tonal,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (draft.viaStation != null) {
+                        OneUiButton(
+                            text = s.clearViaStation,
+                            onClick = { draft = draft.copy(viaStation = null) },
+                            style = OneUiButtonStyle.Tonal,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                OptionLabel(s.travelClassLabel)
+                OneUiSegmentedControl(
+                    options = JourneyOptions.TravelClassChoices,
+                    selected = draft.travelClass,
+                    label = { if (isEn) it.labelEn else it.labelNl },
+                    onSelect = { draft = draft.copy(travelClass = it) },
+                )
+                Spacer(Modifier.height(12.dp))
+                OptionLabel(s.discountLabel)
+                OneUiSegmentedControl(
+                    options = JourneyOptions.DiscountChoices,
+                    selected = draft.discount,
+                    label = { if (isEn) it.labelEn else it.labelNl },
+                    onSelect = { draft = draft.copy(discount = it) },
                 )
             }
             SquircleCard {
@@ -120,6 +163,20 @@ fun JourneyOptionsSheet(
                 )
             }
         }
+    }
+    if (showViaPicker) {
+        StationPickerSheet(
+            title = s.viaStationLabel,
+            stations = stations.filter { !it.isBusStop && it.isTransitStop },
+            searchResults = searchResults.filter { !it.isBusStop && it.isTransitStop },
+            isSearching = isSearching,
+            onSearchStations = onSearchStations,
+            onSelect = { station ->
+                draft = draft.copy(viaStation = station)
+                showViaPicker = false
+            },
+            onDismiss = { showViaPicker = false },
+        )
     }
 }
 

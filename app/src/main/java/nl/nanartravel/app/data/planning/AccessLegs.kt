@@ -151,13 +151,13 @@ fun Journey.withAccessLegs(options: JourneyOptions = JourneyOptions.Default): Jo
     val rawLast = trimmed.last().takeUnless { it.isTransit }
     val rides = trimmed.drop(if (rawFirst != null) 1 else 0).dropLast(if (rawLast != null) 1 else 0)
     val prepared = listOfNotNull(firstMileLeg(rawFirst, options)) + rides + listOfNotNull(lastMileLeg(rawLast, options))
-    if (prepared == legs && fareCents != null) return this
+    if (prepared == legs && fareCents != null && options.travelClass == nl.nanartravel.app.data.model.TravelClass.SECOND && options.discount == nl.nanartravel.app.data.model.FareDiscount.NONE) return this
     val decorated = copy(legs = prepared)
     val liveFare = fareCents?.takeUnless { fareIsEstimate }
     return if (liveFare != null) {
         val rental = FareEstimator.rentalCents(decorated)
         decorated.copy(fareCents = liveFare + rental, fareIsEstimate = rental > 0)
     } else {
-        decorated.copy(fareCents = FareEstimator.estimateCents(decorated), fareIsEstimate = true)
+        decorated.copy(fareCents = FareEstimator.estimateCents(decorated, options), fareIsEstimate = true)
     }
 }

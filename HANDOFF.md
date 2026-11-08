@@ -103,7 +103,7 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 ### Phase 4: depth
 - [x] 4a. OV-fiets stock and station facilities (`places-api/v2/ovfiets`, `places-api/v2/places`, `StationFacilities`)
 - [x] 4b. Disruption overview (`v3/disruptions`, `v3/disruptions/station/{code}`, `DisruptionOverviewSheet`)
-- [ ] 4c. Via station, first class, discount (trip params `viaStation`, `travelClass`, `discount`)
+- [x] 4c. Via station, first class, discount (trip params `viaStation`, `travelClass`, `discount`, `TravelClass`, `FareDiscount`)
 - [ ] 4d. Share and add to calendar (NS sends `shareUrl`), arrivals board (`v2/arrivals`)
 - [ ] 4e. Signed release build with R8 for the user's phone and for sharing with friends and family
 

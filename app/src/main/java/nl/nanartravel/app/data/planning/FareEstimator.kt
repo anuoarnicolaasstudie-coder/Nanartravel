@@ -53,16 +53,17 @@ object FareEstimator {
     fun rentalCents(journey: Journey): Int =
         if (journey.legs.any { it.accessMode == AccessMode.OV_FIETS }) OV_FIETS_RENTAL_CENTS else 0
 
-    fun transitFareCents(journey: Journey): Int {
+    fun transitFareCents(journey: Journey, options: nl.nanartravel.app.data.model.JourneyOptions = nl.nanartravel.app.data.model.JourneyOptions.Default): Int {
         val liveTrains = journey.liveTrainFareCents
         val estimated = journey.transitLegs.filterNot { liveTrains != null && it.mode.isTrain }
         val (bus, rail) = estimated.partition { it.mode == TransitMode.BUS }
-        val railCents = if (rail.isEmpty()) 0 else railFareCents(rail.sumOf(::legKilometers))
+        val rawRailCents = if (rail.isEmpty()) 0 else railFareCents(rail.sumOf(::legKilometers))
+        val railCents = (rawRailCents * options.travelClass.multiplier * options.discount.multiplier).roundToInt()
         val busCents = bus.sumOf { BUS_BASE_CENTS + (legKilometers(it) * BUS_CENTS_PER_KM).roundToInt() }
         return railCents + busCents + (liveTrains ?: 0)
     }
 
     /** Rounded to 10 cents: more precision would suggest an exact price this cannot know. */
-    fun estimateCents(journey: Journey): Int =
-        ((transitFareCents(journey) + rentalCents(journey)) / 10f).roundToInt() * 10
+    fun estimateCents(journey: Journey, options: nl.nanartravel.app.data.model.JourneyOptions = nl.nanartravel.app.data.model.JourneyOptions.Default): Int =
+        ((transitFareCents(journey, options) + rentalCents(journey)) / 10f).roundToInt() * 10
 }

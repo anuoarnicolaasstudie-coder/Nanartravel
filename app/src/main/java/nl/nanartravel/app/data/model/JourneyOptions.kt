@@ -24,6 +24,17 @@ enum class AccessMode(
     OV_FIETS("OV-fiets", "met OV-fiets", TransitMode.BIKE, metersPerMinute = 250, handlingMinutes = 3, "OV-fiets", "by OV-fiets"),
 }
 
+enum class TravelClass(val apiCode: String, val labelNl: String, val labelEn: String, val multiplier: Double) {
+    SECOND("SECOND_CLASS", "2e klas", "2nd class", 1.0),
+    FIRST("FIRST_CLASS", "1e klas", "1st class", 1.7),
+}
+
+enum class FareDiscount(val apiCode: String?, val labelNl: String, val labelEn: String, val multiplier: Double) {
+    NONE(null, "Geen", "None", 1.0),
+    PCT_20("DISCOUNT_20_PERCENT", "20%", "20%", 0.8),
+    PCT_40("DISCOUNT_40_PERCENT", "40%", "40%", 0.6),
+}
+
 /** The traveller's choices from the "Opties" sheet. */
 @Immutable
 data class JourneyOptions(
@@ -35,6 +46,9 @@ data class JourneyOptions(
     val stopsNearby: Boolean = false,
     val extraTransferMinutes: Int = 0,
     val walkingSpeed: WalkingSpeed = WalkingSpeed.NORMAL,
+    val viaStation: Station? = null,
+    val travelClass: TravelClass = TravelClass.SECOND,
+    val discount: FareDiscount = FareDiscount.NONE,
 ) {
     /** Margin a transfer must leave on top of the walk between platforms. */
     val transferBufferMinutes: Int
@@ -48,6 +62,9 @@ data class JourneyOptions(
             accessibleJourney,
             stopsNearby,
             extraTransferMinutes != Default.extraTransferMinutes,
+            viaStation != null,
+            travelClass != Default.travelClass,
+            discount != Default.discount,
         ).count { it }
 
     companion object {
@@ -56,5 +73,7 @@ data class JourneyOptions(
         val FirstMileChoices = listOf(AccessMode.WALK, AccessMode.BIKE, AccessMode.OV_FIETS)
         val LastMileChoices = listOf(AccessMode.WALK, AccessMode.BIKE)
         val ExtraTransferChoices = listOf(0, 2, 5, 10, 15)
+        val TravelClassChoices = TravelClass.entries
+        val DiscountChoices = FareDiscount.entries
     }
 }

@@ -330,6 +330,10 @@ fun PlannerScreen(
             initial = state.options,
             onApply = onApplyOptions,
             onDismiss = { showOptionsSheet = false },
+            stations = state.stations,
+            searchResults = state.stationSearchResults,
+            isSearching = state.isSearchingStations,
+            onSearchStations = onSearchStations,
         )
     }
 

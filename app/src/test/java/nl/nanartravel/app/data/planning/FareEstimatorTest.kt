@@ -78,4 +78,13 @@ class FareEstimatorTest {
         assertEquals("€ 9,05", formatEuro(905))
         assertEquals("€ 0,50", formatEuro(50))
     }
+
+    @Test
+    fun travelClassAndDiscountScaleRailFareEstimate() {
+        val second = planner.plan("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
+        val first = planner.plan("ut", "ehv", time, TimeMode.DEPART, JourneyOptions(travelClass = nl.nanartravel.app.data.model.TravelClass.FIRST)).first { it.id == second.id }
+        val discounted = planner.plan("ut", "ehv", time, TimeMode.DEPART, JourneyOptions(discount = nl.nanartravel.app.data.model.FareDiscount.PCT_40)).first { it.id == second.id }
+        assertTrue(first.fareCents!! > second.fareCents!!)
+        assertTrue(discounted.fareCents!! < second.fareCents!!)
+    }
 }

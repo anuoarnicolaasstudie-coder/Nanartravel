@@ -31,6 +31,19 @@ interface NsApiService {
         @Query("searchForAccessibleTrip") searchForAccessibleTrip: Boolean? = null,
     ): NsTripsResponse
 
+    @GET("api/v3/trips")
+    suspend fun getTripsWithOptions(
+        @Query("fromStation") fromCode: String? = null,
+        @Query("toStation") toCode: String? = null,
+        @Query("dateTime") dateTime: String? = null,
+        @Query("searchForArrival") searchForArrival: Boolean? = null,
+        @Query("addChangeTime") addChangeTime: Int? = null,
+        @Query("searchForAccessibleTrip") searchForAccessibleTrip: Boolean? = null,
+        @Query("viaStation") viaStation: String? = null,
+        @Query("travelClass") travelClass: String? = null,
+        @Query("discount") discount: String? = null,
+    ): NsTripsResponse = getTrips(fromCode, toCode, dateTime, searchForArrival, addChangeTime, searchForAccessibleTrip)
+
     @GET("api/v2/stations")
     suspend fun getStations(): NsStationsResponse
 
