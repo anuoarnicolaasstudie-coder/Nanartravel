@@ -47,11 +47,13 @@ import nl.nanartravel.app.ui.theme.OneUiMotion
 fun CollapsibleDisruptionBanner(
     disruptions: List<Disruption>,
     modifier: Modifier = Modifier,
+    allDisruptions: List<Disruption> = emptyList(),
 ) {
     if (disruptions.isEmpty()) return
     val c = Nanar.colors
     val s = currentStrings
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var showOverviewSheet by rememberSaveable { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "disruptionChevron")
     val primary = disruptions.first()
     val severe = disruptions.any { it.type.isSevere }
@@ -117,8 +119,23 @@ fun CollapsibleDisruptionBanner(
                     }
                     DisruptionDetailBlock(disruption = d, textColor = fg)
                 }
+                val overviewList = allDisruptions.ifEmpty { disruptions }
+                if (overviewList.size > disruptions.size) {
+                    OneUiButton(
+                        text = s.allDisruptionsButton(overviewList.size),
+                        onClick = { showOverviewSheet = true },
+                        style = OneUiButtonStyle.Tonal,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
+                }
             }
         }
+    }
+    if (showOverviewSheet) {
+        DisruptionOverviewSheet(
+            disruptions = allDisruptions.ifEmpty { disruptions },
+            onDismiss = { showOverviewSheet = false },
+        )
     }
 }
 

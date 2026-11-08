@@ -41,6 +41,7 @@ data class DeparturesUiState(
     val dataSource: nl.nanartravel.app.data.repository.DataSourceStatus =
         nl.nanartravel.app.data.repository.DataSourceStatus.LOADING,
     val activeDisruptions: List<Disruption> = emptyList(),
+    val allDisruptions: List<Disruption> = emptyList(),
     val isRefreshing: Boolean = false,
 )
 
@@ -70,7 +71,7 @@ class DeparturesViewModel(
         val filtered = if (modeFilter == null) all else all.filter { it.mode == modeFilter }
         val showDisruptions = settings?.disruptionWarningsEnabled?.value ?: true
         val disruptions = if (showDisruptions) {
-            transit.activeDisruptionDetails().filter { it.affectsStation(station) }
+            transit.stationDisruptionDetails(station)
         } else {
             emptyList()
         }
@@ -94,6 +95,7 @@ class DeparturesViewModel(
             cancelledCount = all.count { it.cancelled },
             dataSource = transit.dataSourceForStation(station.id),
             activeDisruptions = disruptions,
+            allDisruptions = if (showDisruptions) transit.activeDisruptionDetails() else emptyList(),
             isRefreshing = refreshing,
         )
     }.stateIn(

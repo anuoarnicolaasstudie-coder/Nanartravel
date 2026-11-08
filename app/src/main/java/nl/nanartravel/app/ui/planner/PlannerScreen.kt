@@ -182,6 +182,7 @@ fun PlannerScreen(
                 dataSource = state.dataSource,
                 activeDisruptionSummary = state.activeDisruptionSummary,
                 activeDisruptions = state.activeDisruptions,
+                allDisruptions = state.allDisruptions,
                 onClickCommute = { state.nextCommute?.journey?.let(onSelectJourney) },
             )
         },
@@ -371,6 +372,7 @@ private fun PlannerViewingHeader(
     dataSource: nl.nanartravel.app.data.repository.DataSourceStatus,
     activeDisruptionSummary: String?,
     activeDisruptions: List<nl.nanartravel.app.data.model.Disruption> = emptyList(),
+    allDisruptions: List<nl.nanartravel.app.data.model.Disruption> = emptyList(),
     onClickCommute: () -> Unit,
 ) {
     val c = Nanar.colors
@@ -426,6 +428,7 @@ private fun PlannerViewingHeader(
         if (activeDisruptions.isNotEmpty()) {
             CollapsibleDisruptionBanner(
                 disruptions = activeDisruptions,
+                allDisruptions = allDisruptions,
                 modifier = Modifier.padding(horizontal = ScreenMargin),
             )
         }

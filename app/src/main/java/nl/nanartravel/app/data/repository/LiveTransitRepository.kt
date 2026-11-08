@@ -97,6 +97,7 @@ class LiveTransitRepository(
 
     @Volatile
     private var cachedDisruptions: CacheEntry<List<Disruption>>? = null
+    private val stationDisruptionsCache = ConcurrentHashMap<String, CacheEntry<List<Disruption>>>()
 
     override fun registerDynamicStation(station: Station) {
         dynamicStations[station.id.lowercase()] = station
@@ -156,6 +157,7 @@ class LiveTransitRepository(
         departuresCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0) }
         failedAtMs.clear()
         cachedDisruptions = null
+        stationDisruptionsCache.clear()
         refreshDisruptionsSync()
         _dataRefreshEvents.update { it + 1 }
     }
@@ -277,6 +279,37 @@ class LiveTransitRepository(
 
     override fun activeDisruptionDetails(): List<Disruption> =
         cachedDisruptions?.data.orEmpty()
+
+    override fun stationDisruptionDetails(station: Station): List<Disruption> {
+        val globalMatches = activeDisruptionDetails().filter { it.affectsStation(station) }
+        val code = nsStationCode(station.id) ?: return globalMatches
+        val nowMs = System.currentTimeMillis()
+        val cached = stationDisruptionsCache[code]
+        if (cached != null && nowMs - cached.fetchedAtMs < DISRUPTION_TTL_MS) {
+            return (cached.data + globalMatches).distinctBy { it.id }
+        }
+        if (apiKeyProvider().isNotBlank() && !failedRecently("stdis:$code", nowMs)) {
+            val lockKey = "stdis:$code"
+            if (inFlightKeys.add(lockKey)) {
+                ioScope.launch {
+                    try {
+                        val res = runCatching { nsApi.getStationDisruptions(code) }
+                        if (res.isSuccess) {
+                            val mapped = res.getOrNull().orEmpty().mapNotNull(NsApiMappers::mapDisruption)
+                            stationDisruptionsCache[code] = CacheEntry(mapped, System.currentTimeMillis())
+                            failedAtMs.remove(lockKey)
+                            _dataRefreshEvents.update { it + 1 }
+                        } else {
+                            failedAtMs[lockKey] = System.currentTimeMillis()
+                        }
+                    } finally {
+                        inFlightKeys.remove(lockKey)
+                    }
+                }
+            }
+        }
+        return (cached?.data.orEmpty() + globalMatches).distinctBy { it.id }
+    }
 
     private fun attachDisruptions(journeys: List<Journey>): List<Journey> {
         val active = cachedDisruptions?.data.orEmpty()

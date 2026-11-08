@@ -227,6 +227,8 @@ data class AppStrings(
     val staleDataNotice: String,
     val retry: String,
     val ovFietsStock: (Int) -> String,
+    val allDisruptionsButton: (Int) -> String,
+    val allDisruptionsSheetTitle: String,
 )
 
 val DutchStrings = AppStrings(
@@ -453,6 +455,8 @@ val DutchStrings = AppStrings(
     staleDataNotice = "Geen verbinding. Deze tijden kunnen verouderd zijn.",
     retry = "Opnieuw proberen",
     ovFietsStock = { "OV-fiets: $it vrij" },
+    allDisruptionsButton = { "Alle verstoringen in NL ($it)" },
+    allDisruptionsSheetTitle = "Storingen & werkzaamheden in NL",
 )
 
 val EnglishStrings = AppStrings(
@@ -685,6 +689,8 @@ val EnglishStrings = AppStrings(
     staleDataNotice = "No connection. These times may be out of date.",
     retry = "Try again",
     ovFietsStock = { "OV-fiets: $it free" },
+    allDisruptionsButton = { "All disruptions in NL ($it)" },
+    allDisruptionsSheetTitle = "Disruptions & engineering works in NL",
 )
 
 val LocalAppStrings = staticCompositionLocalOf { DutchStrings }

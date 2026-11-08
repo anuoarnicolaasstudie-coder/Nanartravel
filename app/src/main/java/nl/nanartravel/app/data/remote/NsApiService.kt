@@ -39,6 +39,11 @@ interface NsApiService {
         @Query("isActive") isActive: Boolean = true,
     ): List<NsDisruptionDto>
 
+    @GET("api/v3/disruptions/station/{code}")
+    suspend fun getStationDisruptions(
+        @retrofit2.http.Path("code") stationCode: String,
+    ): List<NsDisruptionDto> = emptyList()
+
     companion object {
         const val BASE_URL = "https://gateway.apiportal.ns.nl/reisinformatie-api/"
         val USER_AGENT: String = buildString {

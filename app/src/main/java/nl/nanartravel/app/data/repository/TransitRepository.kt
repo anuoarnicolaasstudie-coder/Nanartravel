@@ -63,6 +63,8 @@ interface TransitRepository {
     fun dataSourceForRoute(fromId: String, toId: String): DataSourceStatus = DataSourceStatus.OFFLINE
     fun dataSourceForStation(stationId: String): DataSourceStatus = DataSourceStatus.OFFLINE
     fun activeDisruptionDetails(): List<Disruption> = emptyList()
+    fun stationDisruptionDetails(station: Station): List<Disruption> =
+        activeDisruptionDetails().filter { it.affectsStation(station) }
 
     /** Forces a fresh network reload of cached trips, departures, and disruptions. */
     suspend fun forceRefresh() {}

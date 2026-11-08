@@ -167,6 +167,7 @@ fun DeparturesScreen(
                 if (state.activeDisruptions.isNotEmpty()) {
                     CollapsibleDisruptionBanner(
                         disruptions = state.activeDisruptions,
+                        allDisruptions = state.allDisruptions,
                         modifier = Modifier.padding(horizontal = ScreenMargin),
                     )
                 }
