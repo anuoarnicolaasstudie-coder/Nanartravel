@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -141,7 +142,8 @@ fun OneUiIconButton(
     modifier: Modifier = Modifier,
     tint: Color = Nanar.colors.textPrimary,
     container: Color = Color.Transparent,
-    size: Dp = 44.dp,
+    // 48 dp is the smallest comfortable touch target.
+    size: Dp = 48.dp,
     iconSize: Dp = 22.dp,
     iconModifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -233,7 +235,9 @@ fun OneUiChip(
         onClick = onClick,
         shape = PillShape,
         color = if (selected) selectedColor else c.card,
+        // Looks 40 dp tall, but takes touches over 48 dp.
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .height(40.dp)
             .semantics { this.selected = selected },
     ) {
@@ -281,7 +285,7 @@ fun <T> OneUiSegmentedControl(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(48.dp)
             .frostedCapsule(c.cardElevated, PillShape)
             .padding(3.dp)
             .drawBehind {

@@ -40,6 +40,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.tooling.preview.Preview
+import nl.nanartravel.app.ui.i18n.EnglishStrings
+import nl.nanartravel.app.ui.i18n.LocalAppStrings
+import nl.nanartravel.app.ui.theme.NanartravelTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -125,6 +130,7 @@ fun PlannerScreen(
     onRefresh: (() -> Unit)? = null,
     onUseCurrentLocation: (Boolean) -> Unit = {},
     onSearchStations: (String) -> Unit = {},
+    onSetPlace: (PlaceSlot, Station) -> Unit = { _, _ -> },
 ) {
     val s = currentStrings
     var pickerTarget by rememberSaveable { mutableStateOf<StationPickerTarget?>(null) }
@@ -308,6 +314,10 @@ fun PlannerScreen(
             isSearching = state.isSearchingStations,
             onSearchStations = onSearchStations,
             currentLocationStation = state.currentLocationStation,
+            homePlace = state.homePlace,
+            workPlace = state.workPlace,
+            recentPlaces = state.recentPlaces,
+            onSetPlace = onSetPlace,
             onUseCurrentLocation = {
                 requestCurrentLocation(isFrom)
                 pickerTarget = null
@@ -498,9 +508,10 @@ private fun VanNaarSearchCard(
         Spacer(Modifier.height(8.dp))
 
         // The From field already names the address, so the chip only says what it does.
+        // The chip is measured last, so it gets all the room the Options pill leaves.
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OneUiChip(
@@ -509,9 +520,10 @@ private fun VanNaarSearchCard(
                 onClick = onUseCurrentLocation,
                 leadingIcon = Icons.Rounded.MyLocation,
                 leadingIconTint = if (fromStation.isCurrentLocation) c.onAccent else c.accent,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(end = 8.dp),
             )
-            Spacer(Modifier.weight(1f))
             OptionsPill(
                 firstMile = options.firstMile,
                 lastMile = options.lastMile,
@@ -543,7 +555,7 @@ private fun TimeStepperRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp),
+            .height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -750,10 +762,20 @@ fun StationPickerSheet(
     onSearchStations: (String) -> Unit = {},
     currentLocationStation: Station? = null,
     onUseCurrentLocation: (() -> Unit)? = null,
+    homePlace: Station? = null,
+    workPlace: Station? = null,
+    recentPlaces: List<Station> = emptyList(),
+    /** Null where Home, Work and recent places make no sense, like a departure board. */
+    onSetPlace: ((PlaceSlot, Station) -> Unit)? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
     var query by rememberSaveable { mutableStateOf("") }
+    var assigning by rememberSaveable { mutableStateOf<PlaceSlot?>(null) }
+    val pick: (Station) -> Unit = { station ->
+        assigning?.let { slot -> onSetPlace?.invoke(slot, station) }
+        onSelect(station)
+    }
     LaunchedEffect(query) {
         onSearchStations(query)
     }
@@ -802,6 +824,17 @@ fun StationPickerSheet(
                 )
             }
 
+            if (onSetPlace != null && (query.isBlank() || assigning != null)) {
+                PlaceShortcuts(
+                    home = homePlace,
+                    work = workPlace,
+                    recent = if (query.isBlank()) recentPlaces else emptyList(),
+                    assigning = assigning,
+                    onAssign = { assigning = it },
+                    onSelect = pick,
+                )
+            }
+
             if (filtered.isEmpty()) {
                 Text(
                     text = if (isSearching) s.searchingPlaces else s.noPlacesFound,
@@ -827,7 +860,7 @@ fun StationPickerSheet(
                         station = station,
                         index = index,
                         count = filtered.size,
-                        onClick = { onSelect(station) },
+                        onClick = { pick(station) },
                     )
                 }
             }
@@ -894,6 +927,34 @@ private fun StationPickerRow(
                 color = c.divider,
                 thickness = 1.dp,
             )
+        }
+    }
+}
+
+/** The search card alone at the narrowest width, where its rows are most likely to overflow. */
+@Preview(name = "Search card - narrow, English", widthDp = 340, heightDp = 380)
+@Composable
+private fun PreviewSearchCardNarrow() {
+    CompositionLocalProvider(LocalAppStrings provides EnglishStrings) {
+        NanartravelTheme(ThemeMode.DARK) {
+            Box(Modifier.background(Nanar.colors.canvas).padding(12.dp)) {
+                VanNaarSearchCard(
+                    fromStation = Station("ut", "Utrecht Centraal", "Utrecht CS"),
+                    toStation = Station("ehv", "Eindhoven Centraal", "Eindhoven CS"),
+                    timeLabel = "Depart: Now (08:25)",
+                    isCustomTime = false,
+                    options = JourneyOptions.Default,
+                    isSaved = true,
+                    onPickFrom = {},
+                    onPickTo = {},
+                    onUseCurrentLocation = {},
+                    onSwap = {},
+                    onOpenTimeSheet = {},
+                    onOpenOptions = {},
+                    onStepMinutes = {},
+                    onToggleSave = {},
+                )
+            }
         }
     }
 }

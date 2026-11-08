@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -28,6 +29,7 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.planning.withAccessLegs
+import nl.nanartravel.app.data.repository.SavedPlaces
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.SavedRouteRepository
 import nl.nanartravel.app.data.repository.SettingsRepository
@@ -82,6 +84,9 @@ data class PlannerUiState(
     val activeDisruptions: List<Disruption> = emptyList(),
     val isRefreshing: Boolean = false,
     val currentLocationStation: Station? = null,
+    val homePlace: Station? = null,
+    val workPlace: Station? = null,
+    val recentPlaces: List<Station> = emptyList(),
 )
 
 /** The "Storingen & werkzaamheden" setting hides the warnings on a journey too. */
@@ -102,6 +107,7 @@ class PlannerViewModel(
     private val planner: JourneyPlanner = JourneyPlanner(transit),
     private val locationTracker: LocationTracker? = null,
     private val settings: SettingsRepository? = null,
+    private val places: SavedPlaces? = null,
 ) : ViewModel() {
 
     private val defaultFrom = rememberedStation(settings?.lastFromStationJson)
@@ -188,7 +194,9 @@ class PlannerViewModel(
         savedRepo.routes,
         clockFlow,
         transit.dataRefreshEvents,
-    ) { params, savedRoutes, now, _ ->
+        places?.let { p -> combine(p.home, p.work, p.recent) { h, w, r -> Triple(h, w, r) } }
+            ?: flowOf(Triple(null, null, emptyList())),
+    ) { params, savedRoutes, now, _, (home, work, recent) ->
         val effectiveTime = params.customDateTime ?: now
         val showDisruptions = settings?.disruptionWarningsEnabled?.value ?: true
         val journeys = journeysFor(params, effectiveTime).map { it.withWarnings(showDisruptions) }
@@ -243,6 +251,9 @@ class PlannerViewModel(
             activeDisruptions = routeDisruptions,
             isRefreshing = params.isRefreshing,
             currentLocationStation = params.currentLocationStation,
+            homePlace = home,
+            workPlace = work,
+            recentPlaces = recent.filterNot { it.id == params.from.id || it.id == params.to.id },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -278,8 +289,17 @@ class PlannerViewModel(
         updateSearch { it.copy(from = it.to, to = it.from) }
     }
 
+    /** Saves Home or Work. The station picker also selects it, so this only stores it. */
+    fun setPlace(slot: PlaceSlot, station: Station) {
+        when (slot) {
+            PlaceSlot.HOME -> places?.setHome(station)
+            PlaceSlot.WORK -> places?.setWork(station)
+        }
+    }
+
     fun selectFromStation(station: Station) {
         transit.registerDynamicStation(station)
+        places?.remember(station)
         updateSearch { current ->
             if (station.id == current.to.id) {
                 current.copy(from = station, to = current.from)
@@ -291,6 +311,7 @@ class PlannerViewModel(
 
     fun selectToStation(station: Station) {
         transit.registerDynamicStation(station)
+        places?.remember(station)
         updateSearch { current ->
             if (station.id == current.from.id) {
                 current.copy(to = station, from = current.to)
@@ -433,6 +454,7 @@ class PlannerViewModel(
         private val savedRepo: SavedRouteRepository,
         private val locationTracker: LocationTracker? = null,
         private val settings: SettingsRepository? = null,
+        private val places: SavedPlaces? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -441,6 +463,7 @@ class PlannerViewModel(
                 savedRepo = savedRepo,
                 locationTracker = locationTracker,
                 settings = settings,
+                places = places,
             ) as T
     }
 }

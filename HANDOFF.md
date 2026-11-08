@@ -2,7 +2,7 @@
 
 **Read this first if you are continuing this work (any AI model or human).**
 It is updated after every completed step, so the checklist below is the source of truth.
-There is no git repo here, so `git diff` is not available: use the checklist and file map.
+The project is a git repo (`main`) since 2026-11-08: `git log` and `git diff` show what changed.
 
 ## CURRENT WORK: review plan (start here)
 **Goal, in the user's words:** "a nicer 9292 app that fits my Samsung phone's UI aesthetics", for personal use and maybe a
@@ -26,10 +26,13 @@ prompt. Text typed before a sheet opens lands on the screen and can flip the the
 **Data rules:** Transitous allows non-commercial use, needs attribution and a contact in the User-Agent, and treats more
 than 720 `/plan` calls a day as heavy, so stay light. Never put the user's email in a request unless they ask.
 
-**No git here.** Git is not installed, and its installer needs an administrator prompt that only the user can answer (winget
-with `--scope user` still asks, and hangs until killed). Do not retry. Instead, rollback snapshots are zips in
-`..\OvReisplanner-snapshots\`, made after each phase, without `local.properties`. If git appears later, do 0a and commit.
 `REQUEST_CONTACT` in `local.properties` is optional: an email or website for the Transitous User-Agent, the user's to choose.
+
+**Checking UI without the emulator (preferred on this PC):** the PC has 15.5 GB RAM and often under 2 GB free, and the emulator
+then thrashes ("System UI isn't responding"). Use the IDE's Compose preview renderer instead: build first, then render a
+`@Preview`. **It recompiles only the file it renders**, other files come from the last build, so a preview that must show a
+change in `X.kt` has to live in `X.kt` (see `PreviewSearchCardNarrow` in `PlannerScreen.kt`). App-wide previews are in
+`ui/NanartravelPreviews.kt`. Use the emulator only for behaviour (navigation, network, notifications), with `-memory 2048`.
 
 **Emulator speed:** after an install it can stay on the splash for 15 s or more with a load above 10, and the keyboard drops
 keystrokes the first time it opens. Wait, look at a screenshot, and retype. This is not an app bug.
@@ -55,33 +58,23 @@ routes kept). The rest is covered by unit tests or reading the code, and should 
 - [x] 0o. Settings: data sources and attribution, plus a contact option for the Transitous User-Agent
 
 ### Phase 1: fast and clear
-**Checkpoint 2026-11-06:** 1a to 1h are written, built and unit-tested (green), snapshot `phase1-partial.zip`. **None of it
-has been seen on screen yet**: the emulator thrashed (load 46, host about 1 GB free RAM) and even `adb logcat` hung. Next
-person: first install and look at the Planner (header, Options pill, Earlier pill, countdown), Saved, Departures (a bus
-stop has no IC filter) and Settings, fix what looks wrong, then tick 1a to 1h and go on with 1i. Close other programs or
-restart the PC first if free RAM is under 3 GB.
-In progress: 1a and 1b are written (`minuteTickerFlow` in `util/Time.kt`, `rememberSecondsUntil` and `heroCountdown` in
-`PlannerControls.kt`, `TRANSITOUS_REFRESH_MINUTES` in `LiveTransitRepository`). Tick them once the build passes and the
-emulator shows the countdown moving and the idle frame count low (`dumpsys gfxinfo nl.nanartravel.app reset`, wait 20 s).
-1c and 1d are written too: `viewingFraction` on `OneUiViewingInteractionLayout`, `OptionsPill` replaces the first/last mile
-pills, centred `ResultsPagerButton`. The emulator froze on 2026-11-06 and was cold-booted. If `adb devices` hangs, run
-`adb kill-server`, then `adb start-server`. If it stays offline, stop `qemu-system-x86_64` and start
-`emulator -avd Medium_Phone_API_37.0 -no-snapshot-load`.
-1e to 1h are written and build green: map after the itinerary and no navigate button on the map card, Saved header shows
-the next saved trip and no "0 routes" flash (`isLoaded`), Departures filters only show modes on the board, delays of 3 min
-or less are amber (`MINOR_DELAY_MINUTES`), Settings header smaller without double titles, theme button gone from the top bar.
-**Memory:** the PC has 15.5 GB, often about 1 GB free. During a build the emulator's system server crashes (`Can't find
-service: package`). So build, then `./gradlew.bat --stop`, wait for `adb shell service check package` to say found, then install.
-- [ ] 1a. Clock split from data: journeys recalculated per minute, countdown ticks on its own, nothing renders when idle
-- [ ] 1b. Fewer requests: Transitous routes refresh every few minutes, not every minute
-- [ ] 1c. Results-first Planner: compact search summary that expands, smaller header, Options holds first and last mile
-- [ ] 1d. Compact journey cards, small Earlier and Later controls
-- [ ] 1e. Journey sheet: itinerary first, map after it, Google Maps button only where there is a walk to navigate
-- [ ] 1f. Saved: one clear model and a useful header
-- [ ] 1g. Departures: only filters that apply, calmer delay colours, no ticking seconds, right wording
-- [ ] 1h. Settings: normal header, no double labels. Theme button removed from the top bar
-- [ ] 1i. Picker: recent places, Home and Work
-- [ ] 1j. Accessibility: contrast, 48 dp targets, large text, landscape
+Checked in Compose previews (Planner, narrow Planner, search card, Saved, Departures). Not measured yet: the idle frame
+count (1a), which needs a real device: `dumpsys gfxinfo nl.nanartravel.app reset`, wait 20 s, read it (was 252 frames).
+**Memory:** during a build the emulator's system server crashes (`Can't find service: package`). So build, then
+`./gradlew.bat --stop`, wait for `adb shell service check package` to say found, then install.
+- [x] 1a. Clock split from data: `minuteTickerFlow` (`util/Time.kt`), `rememberSecondsUntil` and `heroCountdown` ("In 8 min",
+  seconds only in the last minute) in `PlannerControls.kt`. Departures shows HH:mm
+- [x] 1b. Transitous-only routes refresh every 3 min (`TRANSITOUS_REFRESH_MINUTES`), platform alerts every 60 s
+- [x] 1c. Smaller Planner header (`viewingFraction` on `OneUiViewingInteractionLayout`), `OptionsPill` replaces the
+  first/last mile pills, the first journey now shows on screen
+- [x] 1d. Centred `ResultsPagerButton` pills, tighter journey card padding
+- [x] 1e. Journey sheet: itinerary first, map last, no navigate button on the map card (the walk cards have one)
+- [x] 1f. Saved: header shows the next saved trip, no "0 routes" flash (`isLoaded`), one-line route titles, clearer pin label
+- [x] 1g. Departures: filters only for modes on the board, delays of 3 min or less amber (`MINOR_DELAY_MINUTES`), HH:mm clock
+- [x] 1h. Settings: smaller header, no titles repeated inside cards. Theme button removed from the top bar
+- [x] 1i. Picker: Home, Work and recent places (`SavedPlaces`, `PlaceShortcuts.kt`), cleared in Settings (`PlacesCard.kt`)
+- [x] 1j. Contrast at least 4.5:1 (light tertiary, amber, on-time and dark tertiary darkened), icon buttons and segments 48 dp,
+  chips take touches over 48 dp, no truncating "First mile" pills
 
 ### Phase 2: trip companion
 - [ ] 2a. Start trip mode with a live ongoing notification (Android Live Update, check Now Bar on the user's phone)

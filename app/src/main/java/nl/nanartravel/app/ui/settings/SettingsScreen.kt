@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.WalkingSpeed
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.IconDisc
@@ -57,6 +58,10 @@ fun SettingsScreen(
     defaultWalkingSpeed: WalkingSpeed,
     onSetWalkingSpeed: (WalkingSpeed) -> Unit,
     modifier: Modifier = Modifier,
+    homePlace: Station? = null,
+    workPlace: Station? = null,
+    onClearHome: () -> Unit = {},
+    onClearWork: () -> Unit = {},
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -133,6 +138,13 @@ fun SettingsScreen(
                     onCheckedChange = onSetDisruptionWarnings,
                 )
             }
+        }
+
+        item(key = "places_header", contentType = "header") {
+            OneUiSectionHeader(title = s.placesSectionTitle)
+        }
+        item(key = "places_card", contentType = "card") {
+            PlacesCard(home = homePlace, work = workPlace, onClearHome = onClearHome, onClearWork = onClearWork)
         }
 
         item(key = "commute_header", contentType = "header") {

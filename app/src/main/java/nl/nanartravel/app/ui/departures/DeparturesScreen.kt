@@ -42,6 +42,7 @@ import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.ChipShape
 import nl.nanartravel.app.ui.components.CrowdIndicator
 import nl.nanartravel.app.ui.components.DelayChip
+import nl.nanartravel.app.ui.components.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.components.OneUiChip
 import nl.nanartravel.app.ui.components.OneUiEmptyCard
 import nl.nanartravel.app.ui.components.OneUiLoadingCard
@@ -89,6 +90,8 @@ fun DeparturesScreen(
         onCycleTheme = onCycleTheme,
         modifier = modifier,
         itemSpacing = 0.dp,
+        viewingFraction = 0.28f,
+        minViewingHeight = 150.dp,
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
         viewingContent = {
@@ -328,6 +331,7 @@ private fun DepartureRow(
                         style = MaterialTheme.typography.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")),
                         color = when {
                             departure.cancelled -> c.textTertiary
+                            late && departure.delayMin <= MINOR_DELAY_MINUTES -> c.amber
                             late -> c.delayRed
                             else -> c.textPrimary
                         },

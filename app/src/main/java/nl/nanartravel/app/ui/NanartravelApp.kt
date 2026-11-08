@@ -77,6 +77,7 @@ fun NanartravelApp(
             savedRepo = container.savedRoutes,
             locationTracker = container.locationTracker,
             settings = container.settings,
+            places = container.savedPlaces,
         ),
     )
     val departuresVm: DeparturesViewModel = viewModel(
@@ -219,6 +220,7 @@ fun NanartravelApp(
                                     }
                                 },
                                 onSearchStations = plannerVm::searchStations,
+                                onSetPlace = plannerVm::setPlace,
                             )
                         }
 
@@ -272,6 +274,8 @@ fun NanartravelApp(
                             val departureReminders by container.settings.departureRemindersEnabled.collectAsStateWithLifecycle()
                             val disruptionWarnings by container.settings.disruptionWarningsEnabled.collectAsStateWithLifecycle()
                             val walkingSpeed by container.settings.defaultWalkingSpeed.collectAsStateWithLifecycle()
+                            val homePlace by container.savedPlaces.home.collectAsStateWithLifecycle()
+                            val workPlace by container.savedPlaces.work.collectAsStateWithLifecycle()
                             SettingsScreen(
                                 language = language,
                                 onSelectLanguage = container.settings::setLanguage,
@@ -286,6 +290,10 @@ fun NanartravelApp(
                                 onSetDisruptionWarnings = container.settings::setDisruptionWarningsEnabled,
                                 defaultWalkingSpeed = walkingSpeed,
                                 onSetWalkingSpeed = container.settings::setDefaultWalkingSpeed,
+                                homePlace = homePlace,
+                                workPlace = workPlace,
+                                onClearHome = { container.savedPlaces.setHome(null) },
+                                onClearWork = { container.savedPlaces.setWork(null) },
                             )
                         }
                     }

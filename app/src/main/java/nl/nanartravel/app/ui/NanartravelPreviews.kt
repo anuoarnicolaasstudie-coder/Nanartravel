@@ -132,8 +132,9 @@ private fun DeparturesPreviewContent(themeMode: ThemeMode) {
             state = DeparturesUiState(
                 boardStations = previewRepo.boardStations,
                 selectedStation = ut,
-                liveClockText = "08:25:00",
+                liveClockText = "08:25",
                 departures = deps,
+                availableModes = deps.map { it.mode }.toSet(),
                 platformChangeCount = deps.count { it.platformChanged },
                 delayedCount = deps.count { it.delayMin > 0 },
             ),
@@ -174,6 +175,7 @@ private fun SavedPreviewContent(themeMode: ThemeMode) {
                 stations = previewRepo.stations,
                 pinnedCount = 2,
                 alertsEnabledCount = 1,
+                isLoaded = true,
             ),
             themeMode = themeMode,
             onCycleTheme = {},

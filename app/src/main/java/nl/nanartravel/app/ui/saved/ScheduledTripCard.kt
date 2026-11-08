@@ -79,7 +79,7 @@ internal fun ScheduledTripCard(
                 onClick = onDelete,
                 tint = c.textSecondary,
                 container = c.cardElevated,
-                size = 40.dp,
+                size = 48.dp,
                 iconSize = 19.dp,
             )
         }

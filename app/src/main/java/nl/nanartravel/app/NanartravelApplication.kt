@@ -24,7 +24,9 @@ import nl.nanartravel.app.data.remote.NsApiService
 import nl.nanartravel.app.data.remote.OvApiService
 import nl.nanartravel.app.data.remote.TransitousApiService
 import nl.nanartravel.app.data.repository.LiveTransitRepository
+import nl.nanartravel.app.data.repository.SavedPlaces
 import nl.nanartravel.app.data.repository.SavedRouteRepository
+import nl.nanartravel.app.data.repository.SharedPrefsPlaceStore
 import nl.nanartravel.app.data.repository.ScheduledTripRepository
 import nl.nanartravel.app.data.repository.SettingsRepository
 import nl.nanartravel.app.data.repository.TransitRepository
@@ -34,6 +36,7 @@ import nl.nanartravel.app.ui.i18n.stringsFor
 class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsRepository(context)
+    val savedPlaces = SavedPlaces(SharedPrefsPlaceStore(context))
     val transit: TransitRepository = LiveTransitRepository(
         nsApi = NsApiService.create(languageProvider = { settings.language.value.code }),
         transitousApi = TransitousApiService.create(),

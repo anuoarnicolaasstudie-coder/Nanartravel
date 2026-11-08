@@ -261,8 +261,10 @@ private fun SavedRouteCard(
             ) {
                 Text(
                     text = route.label,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "${route.from.name} → ${route.to.name}",
@@ -277,7 +279,7 @@ private fun SavedRouteCard(
                 onClick = onTogglePinned,
                 tint = if (route.pinned) c.amber else c.textSecondary,
                 container = if (route.pinned) c.amberContainer else c.cardElevated,
-                size = 40.dp,
+                size = 48.dp,
                 iconSize = 19.dp,
             )
             OneUiIconButton(
@@ -286,7 +288,7 @@ private fun SavedRouteCard(
                 onClick = onDelete,
                 tint = c.textSecondary,
                 container = c.cardElevated,
-                size = 40.dp,
+                size = 48.dp,
                 iconSize = 19.dp,
             )
         }
