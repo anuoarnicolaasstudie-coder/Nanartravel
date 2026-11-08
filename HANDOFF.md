@@ -105,7 +105,7 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 - [x] 4b. Disruption overview (`v3/disruptions`, `v3/disruptions/station/{code}`, `DisruptionOverviewSheet`)
 - [x] 4c. Via station, first class, discount (trip params `viaStation`, `travelClass`, `discount`, `TravelClass`, `FareDiscount`)
 - [x] 4d. Share and add to calendar (`JourneyShareActions`, NS `shareUrl`), arrivals board (`v2/arrivals`, `BoardMode`)
-- [ ] 4e. Signed release build with R8 for the user's phone and for sharing with friends and family
+- [x] 4e. Signed release build with R8 for the user's phone and for sharing with friends and family (`assembleRelease`, `proguard-rules.pro`, optional `keystore.properties`)
 
 ## Rules from the user (do not break these)
 - **Every file write/edit must be under 90 lines per tool call** (they time out otherwise).
