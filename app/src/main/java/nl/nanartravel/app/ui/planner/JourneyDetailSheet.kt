@@ -211,6 +211,25 @@ fun JourneyDetailSheet(
                 )
             }
 
+            val context = androidx.compose.ui.platform.LocalContext.current
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OneUiButton(
+                    text = s.shareTrip,
+                    onClick = { shareJourney(context, journey, s) },
+                    style = OneUiButtonStyle.Tonal,
+                    modifier = Modifier.weight(1f),
+                )
+                OneUiButton(
+                    text = s.addToCalendar,
+                    onClick = { addJourneyToCalendar(context, journey, s) },
+                    style = OneUiButtonStyle.Tonal,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
             AnimatedVisibility(visible = reminderPanelOpen) {
                 ReminderPanel(journey, trip, tripControls)
             }

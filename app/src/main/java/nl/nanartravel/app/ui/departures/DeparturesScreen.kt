@@ -79,6 +79,7 @@ fun DeparturesScreen(
     onRefresh: (() -> Unit)? = null,
     onSearchStations: (String) -> Unit = {},
     onNearMe: () -> Unit = {},
+    onSelectBoardMode: (BoardMode) -> Unit = {},
     loadTrainDetails: TrainDetailsLoader? = null,
     loadStationFacilities: (suspend (Station) -> nl.nanartravel.app.data.model.StationFacilities?)? = null,
 ) {
@@ -183,6 +184,17 @@ fun DeparturesScreen(
             )
         },
     ) {
+        if (!state.selectedStation.isBusStop && state.selectedStation.isTransitStop) {
+            item(key = "board_mode", contentType = "board_mode") {
+                nl.nanartravel.app.ui.components.OneUiSegmentedControl(
+                    options = BoardMode.entries,
+                    selected = state.boardMode,
+                    label = { if (it == BoardMode.ARRIVALS) s.arrivalsBoardLabel else s.departuresBoardLabel },
+                    onSelect = onSelectBoardMode,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+            }
+        }
         // A board with one kind of transport has nothing to filter. A chosen filter stays, so it can be undone.
         if (state.availableModes.size > 1 || state.selectedModeFilter != null) {
             item(key = "mode_filters", contentType = "mode_filters") {

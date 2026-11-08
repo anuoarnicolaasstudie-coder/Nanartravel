@@ -151,6 +151,8 @@ data class Journey(
     val disruptions: List<Disruption> = emptyList(),
     /** The real NS price of the trains, when a bus or tram on the way keeps the total an estimate. */
     val liveTrainFareCents: Int? = null,
+    /** Official NS share link (`shareUrl.uri`) when available. */
+    val shareUrl: String? = null,
 ) {
     val firstMile: JourneyLeg? = legs.firstOrNull { it.accessRole == AccessRole.FIRST_MILE }
     val lastMile: JourneyLeg? = legs.lastOrNull { it.accessRole == AccessRole.LAST_MILE }

@@ -23,6 +23,8 @@ import nl.nanartravel.app.data.repository.TransitRepository
 import nl.nanartravel.app.util.HhMm
 import nl.nanartravel.app.util.minuteTickerFlow
 
+enum class BoardMode { DEPARTURES, ARRIVALS }
+
 @Immutable
 data class DeparturesUiState(
     val boardStations: List<Station> = emptyList(),
@@ -30,6 +32,7 @@ data class DeparturesUiState(
     val stationSearchResults: List<Station> = emptyList(),
     val isSearchingStations: Boolean = false,
     val selectedStation: Station,
+    val boardMode: BoardMode = BoardMode.DEPARTURES,
     val selectedModeFilter: TransitMode? = null,
     /** The kinds of transport on this board. Filters for anything else would only ever show an empty list. */
     val availableModes: Set<TransitMode> = emptySet(),
@@ -54,6 +57,7 @@ class DeparturesViewModel(
 
     private val defaultStation = transit.boardStations.first()
     private val selectedStation = MutableStateFlow(defaultStation)
+    private val boardMode = MutableStateFlow(BoardMode.DEPARTURES)
     private val selectedMode = MutableStateFlow<TransitMode?>(null)
     private val isRefreshing = MutableStateFlow(false)
     private val searchResults = MutableStateFlow<List<Station>>(emptyList())
@@ -61,13 +65,17 @@ class DeparturesViewModel(
     private var searchJob: Job? = null
 
     val uiState: StateFlow<DeparturesUiState> = combine(
-        selectedStation,
+        combine(selectedStation, boardMode) { s, m -> s to m },
         selectedMode,
         minuteTickerFlow(nowProvider),
         transit.dataRefreshEvents,
         combine(isRefreshing, searchResults, isSearching) { r, s, busy -> Triple(r, s, busy) },
-    ) { station, modeFilter, now, _, (refreshing, results, searching) ->
-        val all = transit.departures(station.id, now, limit = 28)
+    ) { (station, mode), modeFilter, now, _, (refreshing, results, searching) ->
+        val all = if (mode == BoardMode.ARRIVALS) {
+            transit.arrivals(station.id, now, limit = 28)
+        } else {
+            transit.departures(station.id, now, limit = 28)
+        }
         val filtered = if (modeFilter == null) all else all.filter { it.mode == modeFilter }
         val showDisruptions = settings?.disruptionWarningsEnabled?.value ?: true
         val disruptions = if (showDisruptions) {
@@ -86,6 +94,7 @@ class DeparturesViewModel(
             stationSearchResults = results,
             isSearchingStations = searching,
             selectedStation = station,
+            boardMode = mode,
             selectedModeFilter = modeFilter,
             availableModes = all.map { it.mode }.toSet(),
             liveClockText = now.format(HhMm),
@@ -131,6 +140,10 @@ class DeparturesViewModel(
 
     fun setModeFilter(mode: TransitMode?) {
         selectedMode.value = mode
+    }
+
+    fun setBoardMode(mode: BoardMode) {
+        boardMode.value = mode
     }
 
     fun refresh() {

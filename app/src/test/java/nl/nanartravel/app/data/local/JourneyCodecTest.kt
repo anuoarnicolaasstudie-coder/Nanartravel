@@ -58,4 +58,27 @@ class JourneyCodecTest {
         assertNull(JourneyCodec.decode("{}"))
         assertNull(JourneyCodec.decode("""{"id":"x","legs":[{"mode":"HOVERCRAFT"}]}"""))
     }
+
+    @Test
+    fun shareUrlAndArrivalMappingWorkCorrectly() {
+        val ride = planner.plan("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
+            .copy(shareUrl = "https://www.ns.nl/rpx?ctx=ut-ehv")
+        val decoded = JourneyCodec.decode(JourneyCodec.encode(ride))!!
+        assertEquals("https://www.ns.nl/rpx?ctx=ut-ehv", decoded.shareUrl)
+        val summary = nl.nanartravel.app.ui.planner.formatJourneySummary(decoded, nl.nanartravel.app.ui.i18n.DutchStrings)
+        org.junit.Assert.assertTrue(summary.contains("https://www.ns.nl/rpx?ctx=ut-ehv"))
+        val arr = nl.nanartravel.app.data.remote.NsApiMappers.mapArrival(
+            nl.nanartravel.app.data.remote.NsArrivalDto(
+                origin = "Amsterdam Centraal",
+                name = "NS 3500",
+                plannedDateTime = "2026-11-08T15:30:00+0100",
+                actualDateTime = "2026-11-08T15:32:00+0100",
+                plannedTrack = "5",
+                trainCategory = "IC",
+            ),
+            transit.station("ut")!!,
+        )!!
+        assertEquals("Amsterdam Centraal", arr.destination)
+        assertEquals(2, arr.delayMin)
+    }
 }

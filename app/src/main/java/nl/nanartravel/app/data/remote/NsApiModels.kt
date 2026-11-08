@@ -63,6 +63,27 @@ data class NsMessageDto(
     val style: String? = null,
 )
 
+data class NsArrivalsResponse(
+    val payload: NsArrivalsPayload? = null,
+)
+
+data class NsArrivalsPayload(
+    val arrivals: List<NsArrivalDto>? = null,
+)
+
+data class NsArrivalDto(
+    val origin: String? = null,
+    val name: String? = null,
+    val plannedDateTime: String? = null,
+    val actualDateTime: String? = null,
+    val plannedTrack: String? = null,
+    val actualTrack: String? = null,
+    val trainCategory: String? = null,
+    val cancelled: Boolean? = null,
+    val product: NsProductDto? = null,
+    val messages: List<NsMessageDto>? = null,
+)
+
 data class NsTripsResponse(
     val trips: List<NsTripDto>? = null,
 )
@@ -77,6 +98,11 @@ data class NsTripDto(
     val crowdForecast: String? = null,
     val legs: List<NsLegDto>? = null,
     val productFare: NsProductFareDto? = null,
+    val shareUrl: NsShareUrlDto? = null,
+)
+
+data class NsShareUrlDto(
+    val uri: String? = null,
 )
 
 data class NsProductFareDto(

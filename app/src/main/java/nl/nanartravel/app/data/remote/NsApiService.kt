@@ -21,6 +21,12 @@ interface NsApiService {
         @Query("maxJourneys") maxJourneys: Int = 35,
     ): NsDeparturesResponse
 
+    @GET("api/v2/arrivals")
+    suspend fun getArrivals(
+        @Query("station") stationCode: String,
+        @Query("maxJourneys") maxJourneys: Int = 35,
+    ): NsArrivalsResponse = NsArrivalsResponse()
+
     @GET("api/v3/trips")
     suspend fun getTrips(
         @Query("fromStation") fromCode: String? = null,

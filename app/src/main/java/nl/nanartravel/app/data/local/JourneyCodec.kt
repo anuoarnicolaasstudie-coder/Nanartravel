@@ -156,18 +156,19 @@ private data class StoredJourney(
     val legs: List<StoredLeg>,
     val fareCents: Int?,
     val fareIsEstimate: Boolean,
+    val shareUrl: String? = null,
 ) {
     /** Trips saved by older versions can still hold a made-up walk inside a station, which goes here. */
     fun toJourney(): Journey {
         val start = from.toStation()
         val end = to.toStation()
         val cleaned = legs.map { it.toLeg() }.withoutWalksInsideStops(start, end)
-        return Journey(id, start, end, cleaned, fareCents, fareIsEstimate)
+        return Journey(id, start, end, cleaned, fareCents, fareIsEstimate, shareUrl = shareUrl)
     }
 
     companion object {
         fun of(j: Journey) = StoredJourney(
-            j.id, StoredStation.of(j.from), StoredStation.of(j.to), j.legs.map(StoredLeg::of), j.fareCents, j.fareIsEstimate,
+            j.id, StoredStation.of(j.from), StoredStation.of(j.to), j.legs.map(StoredLeg::of), j.fareCents, j.fareIsEstimate, j.shareUrl,
         )
     }
 }

@@ -152,6 +152,44 @@ internal object NsApiMappers {
         )
     }
 
+    fun mapArrival(dto: NsArrivalDto, station: Station): Departure? {
+        val planned = parseDateTime(dto.plannedDateTime) ?: return null
+        val actual = parseDateTime(dto.actualDateTime) ?: planned
+        val delayMin = Duration.between(planned, actual).toMinutes().toInt().coerceAtLeast(0)
+        val cat = dto.product?.categoryCode?.trim() ?: dto.trainCategory?.trim() ?: "IC"
+        val mode = mapMode(cat, null, dto.product?.type)
+        val number = dto.product?.number ?: dto.name?.filter { it.isDigit() }.orEmpty()
+        val badge = if (mode == TransitMode.BUS) "" else cat.uppercase()
+        val lineName = when {
+            mode == TransitMode.BUS -> "Bus"
+            number.isNotBlank() -> "$badge $number"
+            else -> dto.name ?: badge
+        }
+        val plannedTrack = dto.plannedTrack?.trim()?.takeIf { it.isNotEmpty() }
+        val actualTrack = dto.actualTrack?.trim()?.takeIf { it.isNotEmpty() } ?: plannedTrack
+        val platform = actualTrack ?: "—"
+        val plannedPlatform = plannedTrack ?: platform
+        val message = dto.messages?.firstOrNull { !it.message.isNullOrBlank() }?.message?.trim()
+        return Departure(
+            tripId = "arr-${station.id}-${dto.name ?: number}-${dto.plannedDateTime}",
+            station = station,
+            plannedTime = planned,
+            delayMin = delayMin,
+            mode = mode,
+            operator = mapNsOperator(dto.product),
+            badgeLabel = badge,
+            lineName = lineName,
+            destination = dto.origin.orEmpty(),
+            via = null,
+            platform = platform,
+            plannedPlatform = plannedPlatform,
+            crowd = null,
+            note = message,
+            cancelled = dto.cancelled == true,
+            trainNumber = number.trim().takeIf { mode.isTrain && it.isNotEmpty() },
+        )
+    }
+
     fun mapTrip(
         dto: NsTripDto,
         fallbackFrom: Station,
@@ -178,6 +216,7 @@ internal object NsApiMappers {
             legs = mappedLegs,
             fareCents = fare,
             fareIsEstimate = fare == null,
+            shareUrl = dto.shareUrl?.uri?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 

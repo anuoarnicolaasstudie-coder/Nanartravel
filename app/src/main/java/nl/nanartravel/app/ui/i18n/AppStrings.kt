@@ -234,6 +234,10 @@ data class AppStrings(
     val clearViaStation: String,
     val travelClassLabel: String,
     val discountLabel: String,
+    val shareTrip: String,
+    val addToCalendar: String,
+    val arrivalsBoardLabel: String,
+    val departuresBoardLabel: String,
 )
 
 val DutchStrings = AppStrings(
@@ -467,6 +471,10 @@ val DutchStrings = AppStrings(
     clearViaStation = "Wis via-station",
     travelClassLabel = "Klasse",
     discountLabel = "Korting",
+    shareTrip = "Deel reis",
+    addToCalendar = "Zet in agenda",
+    arrivalsBoardLabel = "Aankomsten",
+    departuresBoardLabel = "Vertrekken",
 )
 
 val EnglishStrings = AppStrings(
@@ -706,6 +714,10 @@ val EnglishStrings = AppStrings(
     clearViaStation = "Clear via station",
     travelClassLabel = "Class",
     discountLabel = "Discount",
+    shareTrip = "Share trip",
+    addToCalendar = "Add to calendar",
+    arrivalsBoardLabel = "Arrivals",
+    departuresBoardLabel = "Departures",
 )
 
 val LocalAppStrings = staticCompositionLocalOf { DutchStrings }

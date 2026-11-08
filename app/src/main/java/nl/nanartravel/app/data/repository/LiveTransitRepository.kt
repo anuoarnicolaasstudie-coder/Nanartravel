@@ -83,6 +83,7 @@ class LiveTransitRepository(
 
     private val tripsCache = ConcurrentHashMap<TripKey, CacheEntry<List<Journey>>>()
     private val departuresCache = ConcurrentHashMap<String, CacheEntry<List<Departure>>>()
+    private val arrivalsCache = ConcurrentHashMap<String, CacheEntry<List<Departure>>>()
     private val inFlightKeys = ConcurrentHashMap.newKeySet<String>()
     private val routeLiveState = ConcurrentHashMap<String, DataSourceStatus>()
     private val stationLiveState = ConcurrentHashMap<String, DataSourceStatus>()
@@ -158,6 +159,7 @@ class LiveTransitRepository(
         tripsCache.clear()
         // Expired, not removed: what is on screen stays there if the refresh fails.
         departuresCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0) }
+        arrivalsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0) }
         failedAtMs.clear()
         cachedDisruptions = null
         stationDisruptionsCache.clear()
@@ -281,6 +283,51 @@ class LiveTransitRepository(
             }
         }
         return cached?.data?.let { filterDepartures(it, now, limit) }.orEmpty()
+    }
+
+    override fun arrivals(stationId: String, now: LocalDateTime, limit: Int): List<Departure> {
+        val st = station(stationId) ?: return emptyList()
+        val code = nsStationCode(stationId) ?: return departures(stationId, now, limit)
+        if (apiKeyProvider().isBlank()) return emptyList()
+        val nowMs = System.currentTimeMillis()
+        val cached = arrivalsCache[code]
+        if (cached != null && nowMs - cached.fetchedAtMs < CACHE_TTL_MS) {
+            return filterDepartures(cached.data, now, limit)
+        }
+        val lockKey = "arr:$code"
+        if (!failedRecently(lockKey, nowMs)) {
+            if (!isMainThread()) {
+                val fetched = runBlocking(Dispatchers.IO) { fetchArrivalsRemote(code, st) }
+                if (fetched != null) return filterDepartures(fetched, now, limit)
+            } else if (inFlightKeys.add(lockKey)) {
+                ioScope.launch {
+                    try {
+                        fetchArrivalsRemote(code, st)
+                    } finally {
+                        inFlightKeys.remove(lockKey)
+                    }
+                }
+            }
+        }
+        return cached?.data?.let { filterDepartures(it, now, limit) }.orEmpty()
+    }
+
+    private suspend fun fetchArrivalsRemote(nsCode: String, station: Station): List<Departure>? {
+        val res = runCatching {
+            nsApi.getArrivals(stationCode = nsCode, maxJourneys = 35)
+                .payload?.arrivals.orEmpty()
+                .mapNotNull { NsApiMappers.mapArrival(it, station) }
+        }
+        val list = res.getOrNull()
+        stationLiveState[nsCode] = if (res.isSuccess) DataSourceStatus.LIVE_NS else DataSourceStatus.OFFLINE
+        if (list != null) {
+            arrivalsCache[nsCode] = CacheEntry(list, System.currentTimeMillis())
+            failedAtMs.remove("arr:$nsCode")
+        } else {
+            failedAtMs["arr:$nsCode"] = System.currentTimeMillis()
+        }
+        _dataRefreshEvents.update { it + 1 }
+        return list
     }
 
     override fun activeDisruptionDetails(): List<Disruption> =

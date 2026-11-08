@@ -104,7 +104,7 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 - [x] 4a. OV-fiets stock and station facilities (`places-api/v2/ovfiets`, `places-api/v2/places`, `StationFacilities`)
 - [x] 4b. Disruption overview (`v3/disruptions`, `v3/disruptions/station/{code}`, `DisruptionOverviewSheet`)
 - [x] 4c. Via station, first class, discount (trip params `viaStation`, `travelClass`, `discount`, `TravelClass`, `FareDiscount`)
-- [ ] 4d. Share and add to calendar (NS sends `shareUrl`), arrivals board (`v2/arrivals`)
+- [x] 4d. Share and add to calendar (`JourneyShareActions`, NS `shareUrl`), arrivals board (`v2/arrivals`, `BoardMode`)
 - [ ] 4e. Signed release build with R8 for the user's phone and for sharing with friends and family
 
 ## Rules from the user (do not break these)

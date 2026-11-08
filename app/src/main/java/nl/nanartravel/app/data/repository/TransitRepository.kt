@@ -56,6 +56,9 @@ interface TransitRepository {
 
     fun departures(stationId: String, now: LocalDateTime, limit: Int = 25): List<Departure>
 
+    fun arrivals(stationId: String, now: LocalDateTime, limit: Int = 25): List<Departure> =
+        departures(stationId, now, limit)
+
     /** The first journey still to leave. */
     fun nextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? =
         planJourneys(fromId, toId, now, TimeMode.DEPART).firstOrNull { !it.departure.isBefore(now) }

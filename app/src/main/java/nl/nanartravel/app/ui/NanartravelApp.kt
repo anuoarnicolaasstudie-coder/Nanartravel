@@ -272,6 +272,7 @@ fun NanartravelApp(
                                 onCycleTheme = onCycleTheme,
                                 onSelectStation = departuresVm::selectStation,
                                 onSelectModeFilter = departuresVm::setModeFilter,
+                                onSelectBoardMode = departuresVm::setBoardMode,
                                 onRefresh = departuresVm::refresh,
                                 onSearchStations = departuresVm::searchStations,
                                 loadTrainDetails = { departure ->
