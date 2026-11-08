@@ -95,7 +95,7 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 - [x] 3a. Journey ribbon: legs sized by time in real line colours (Transitous `routeColor`)
 - [x] 3b. Card morphs into the sheet, tab fade-through, list entrance
 - [x] 3c. Living header: glow follows status and time of day (`HeaderMood`, `headerGlowColors`)
-- [ ] 3d. Platform flip: split-flap digit and its own haptic, only on a real change
+- [x] 3d. Platform flip: split-flap digit and its own haptic, only on a real change (`PlatformBadge`)
 - [ ] 3e. Train strip: real carriages and facilities in the journey sheet
 - [ ] 3f. Live dot: the train on map and timeline (NS `virtual-train-api/api/vehicle`, Transitous `map/trips`)
 - [ ] 3g. Journey-shaped loading cards, route draw-in, animated splash

@@ -22,18 +22,28 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import nl.nanartravel.app.data.model.CrowdLevel
 import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.TransitMode
@@ -42,6 +52,7 @@ import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.i18n.platformLabel
 import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.theme.OneUiMotion
 import nl.nanartravel.app.ui.theme.oneUiRollTransition
 
 fun modeIcon(mode: TransitMode): ImageVector = when (mode) {
@@ -84,7 +95,7 @@ fun OperatorBadge(
     }
 }
 
-/** Platform badge; when changed it turns amber and shows the old platform struck through. */
+/** Platform badge; when changed it turns amber, shows the old platform struck through, and flips on a real live change. */
 @Composable
 fun PlatformBadge(
     mode: TransitMode,
@@ -95,9 +106,24 @@ fun PlatformBadge(
 ) {
     val c = Nanar.colors
     val s = currentStrings
+    val haptics = LocalHapticFeedback.current
     val changed = plannedPlatform != null && plannedPlatform != platform
     val bg = if (changed) c.amberContainer else c.cardElevated
     val fg = if (changed) c.onAmberContainer else c.textPrimary
+
+    var previousPlatform by remember { mutableStateOf(platform) }
+    val flipAngle = remember { Animatable(0f) }
+    LaunchedEffect(platform) {
+        if (previousPlatform != platform) {
+            previousPlatform = platform
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            flipAngle.snapTo(-92f)
+            delay(65)
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            flipAngle.animateTo(0f, OneUiMotion.bounce())
+        }
+    }
+
     Row(
         modifier = modifier
             .frostedCapsule(bg, ChipShape)
@@ -122,6 +148,10 @@ fun PlatformBadge(
             color = fg,
             maxLines = 1,
             softWrap = false,
+            modifier = Modifier.graphicsLayer {
+                rotationX = flipAngle.value
+                cameraDistance = 10f * density
+            },
         )
         if (changed) {
             Spacer(Modifier.width(4.dp))
