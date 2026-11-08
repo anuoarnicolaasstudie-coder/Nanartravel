@@ -67,6 +67,8 @@ fun NanartravelApp(
     onCycleTheme: () -> Unit,
     openTripId: Long? = null,
     onTripOpened: () -> Unit = {},
+    openTab: AppTab? = null,
+    onTabOpened: () -> Unit = {},
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -164,6 +166,14 @@ fun NanartravelApp(
                 }
             },
         )
+    }
+
+    // Arriving from an app shortcut.
+    LaunchedEffect(openTab) {
+        if (openTab != null) {
+            currentTab = openTab
+            onTabOpened()
+        }
     }
 
     // Arriving from a reminder notification: show that trip in the Opgeslagen tab.

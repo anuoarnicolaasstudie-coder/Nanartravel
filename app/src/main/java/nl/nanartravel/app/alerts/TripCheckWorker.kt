@@ -27,6 +27,8 @@ class TripCheckWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val soon = container.scheduledTrips.trips.first().filter { trip ->
             trip.journey.departure.isAfter(now) && trip.journey.departure.isBefore(now.plusHours(WATCH_HOURS))
         }
+        // The widget shows the pinned route even without alerts, so it is refreshed first.
+        NextTripWidget.update(applicationContext, container)
         if (routes.isEmpty() && soon.isEmpty()) return Result.success()
         withContext(Dispatchers.IO) { container.alertWatcher.check(routes, now) }
         for (trip in soon) {

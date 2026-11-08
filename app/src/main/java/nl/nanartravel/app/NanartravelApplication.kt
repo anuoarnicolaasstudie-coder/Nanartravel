@@ -16,6 +16,7 @@ import nl.nanartravel.app.alerts.ActiveTripController
 import nl.nanartravel.app.alerts.AlarmReminderScheduler
 import nl.nanartravel.app.alerts.PlatformAlertWatcher
 import nl.nanartravel.app.alerts.PlatformNotifier
+import nl.nanartravel.app.alerts.NextTripWidget
 import nl.nanartravel.app.alerts.TripCheckWorker
 import nl.nanartravel.app.data.local.MIGRATION_1_2
 import nl.nanartravel.app.data.local.MIGRATION_2_3
@@ -72,6 +73,7 @@ class NanartravelApplication : Application() {
             container.scheduledTrips.resyncAlarms()
         }
         TripCheckWorker.schedule(this)
+        container.appScope.launch { NextTripWidget.update(this@NanartravelApplication, container) }
         // Only while the app is on screen: a poll every 30 seconds in the background costs battery and data.
         container.appScope.launch {
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

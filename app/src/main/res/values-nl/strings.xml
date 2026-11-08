@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_next_trip_label">Volgende reis</string>
+    <string name="widget_next_trip_description">De volgende verbinding van je vastgezette traject</string>
+    <string name="shortcut_departures_short">Vertrektijden</string>
+    <string name="shortcut_departures_long">Live vertrektijden</string>
+    <string name="shortcut_saved_short">Opgeslagen</string>
+    <string name="shortcut_saved_long">Opgeslagen reizen en trajecten</string>
+</resources>

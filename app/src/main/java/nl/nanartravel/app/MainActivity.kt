@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nanartravel.app.alerts.PlatformNotifier
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.NanartravelApp
+import nl.nanartravel.app.ui.components.AppTab
 import nl.nanartravel.app.ui.i18n.LocalAppStrings
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.ui.theme.Nanar
@@ -27,10 +28,16 @@ class MainActivity : ComponentActivity() {
     /** The saved trip a tapped reminder notification asks to open. */
     private var openTripId by mutableStateOf<Long?>(null)
 
+    /** The tab an app shortcut asked for. */
+    private var openTab by mutableStateOf<AppTab?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Only on a fresh start: after a rotation the same intent must not reopen the trip.
-        if (savedInstanceState == null) openTripId = intent.scheduledTripId()
+        if (savedInstanceState == null) {
+            openTripId = intent.scheduledTripId()
+            openTab = intent.requestedTab()
+        }
         enableEdgeToEdge()
         // The floating bar's own blur keeps the navigation area legible; no system scrim on top of it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -68,6 +75,8 @@ class MainActivity : ComponentActivity() {
                         },
                         openTripId = openTripId,
                         onTripOpened = { openTripId = null },
+                        openTab = openTab,
+                        onTabOpened = { openTab = null },
                     )
                 }
             }
@@ -78,6 +87,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openTripId = intent.scheduledTripId()
+        openTab = intent.requestedTab()
+    }
+
+    private fun Intent.requestedTab(): AppTab? =
+        getStringExtra(EXTRA_TAB)?.let { name -> AppTab.entries.firstOrNull { it.name == name } }
+
+    private companion object {
+        const val EXTRA_TAB = "nl.nanartravel.app.extra.TAB"
     }
 
     private fun Intent.scheduledTripId(): Long? =

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon. MainActivity reads the tab from the intent extra. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="departures"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_train"
+        android:shortcutShortLabel="@string/shortcut_departures_short"
+        android:shortcutLongLabel="@string/shortcut_departures_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="nl.nanartravel.app.MainActivity"
+            android:targetPackage="nl.nanartravel.app">
+            <extra android:name="nl.nanartravel.app.extra.TAB" android:value="DEPARTURES" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="saved"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_train"
+        android:shortcutShortLabel="@string/shortcut_saved_short"
+        android:shortcutLongLabel="@string/shortcut_saved_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="nl.nanartravel.app.MainActivity"
+            android:targetPackage="nl.nanartravel.app">
+            <extra android:name="nl.nanartravel.app.extra.TAB" android:value="SAVED" />
+        </intent>
+    </shortcut>
+</shortcuts>

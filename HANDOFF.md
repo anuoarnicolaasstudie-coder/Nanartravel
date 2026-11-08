@@ -89,7 +89,7 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
   for the closed app; `PlatformAlertWatcher.checkJourney` is shared
 - [x] 2e. "Near me" chip on Departures: GPS position as the board, Transitous `nearbyStoptimes` 400 m, stop name per row
 - [x] 2f. Opening an NS train row loads its next stops and make-up (`NsTrainInfoService`, `TrainDetails`, `DepartureDetails`)
-- [ ] 2g. Home screen widget and app shortcuts
+- [x] 2g. Home screen widget (`NextTripWidget`, refreshed by `TripCheckWorker` and on app open) and app shortcuts (`shortcuts.xml`)
 
 ### Phase 3: signature design
 - [ ] 3a. Journey ribbon: legs sized by time in real line colours (Transitous `routeColor`)

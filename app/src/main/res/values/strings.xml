@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nanartravel</string>
+    <!-- The launcher reads these from resources, so they follow the phone's language, not the app's setting. -->
+    <string name="widget_next_trip_label">Next trip</string>
+    <string name="widget_next_trip_description">Your pinned route\'s next connection</string>
+    <string name="shortcut_departures_short">Departures</string>
+    <string name="shortcut_departures_long">Live departures</string>
+    <string name="shortcut_saved_short">Saved</string>
+    <string name="shortcut_saved_long">Saved trips and routes</string>
 </resources>
