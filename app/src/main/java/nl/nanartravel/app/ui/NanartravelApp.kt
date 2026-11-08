@@ -56,6 +56,7 @@ import nl.nanartravel.app.ui.saved.SavedScreen
 import nl.nanartravel.app.ui.saved.SavedViewModel
 import nl.nanartravel.app.ui.settings.SettingsScreen
 import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.theme.oneUiTabFadeThrough
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
 import nl.nanartravel.app.data.model.Journey
@@ -196,20 +197,7 @@ fun NanartravelApp(
         ) {
             AnimatedContent(
                 targetState = currentTab,
-                transitionSpec = {
-                    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    (
-                        slideInVertically(
-                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
-                            initialOffsetY = { fullHeight -> (fullHeight * 0.05f * direction).toInt() },
-                        ) + fadeIn(tween(180))
-                        ) togetherWith (
-                        slideOutVertically(
-                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
-                            targetOffsetY = { fullHeight -> (-fullHeight * 0.04f * direction).toInt() },
-                        ) + fadeOut(tween(120))
-                        ) using SizeTransform(clip = false)
-                },
+                transitionSpec = { oneUiTabFadeThrough() },
                 label = "activeTab",
             ) { tab ->
                 tabStates.SaveableStateProvider(tab.name) {

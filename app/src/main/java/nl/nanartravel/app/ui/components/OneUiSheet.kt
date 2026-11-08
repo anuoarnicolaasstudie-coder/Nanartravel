@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import java.util.WeakHashMap
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.theme.oneUiSheetMorphEntrance
 
 private val SheetMargin = 8.dp
 private val BehindBlurRadius = 28.dp
@@ -113,7 +114,12 @@ fun OneUiBottomSheet(
         contentWindowInsets = { WindowInsets(0) },
     ) {
         CompositionLocalProvider(LocalOneUiSheetDismiss provides animatedDismiss) {
-            Column(modifier = Modifier.fillMaxWidth(), content = content)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .oneUiSheetMorphEntrance(),
+                content = content,
+            )
         }
     }
 }

@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -73,6 +73,7 @@ import nl.nanartravel.app.ui.planner.JourneyDetailSheet
 import nl.nanartravel.app.ui.planner.StationPickerSheet
 import nl.nanartravel.app.ui.theme.Nanar
 import nl.nanartravel.app.ui.theme.OneUiMotion
+import nl.nanartravel.app.ui.theme.oneUiListEntrance
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.util.hhmm
 
@@ -159,13 +160,15 @@ fun SavedScreen(
             item(key = "trips_header", contentType = "section_header") {
                 OneUiSectionHeader(title = s.myScheduledTripsHeader, modifier = Modifier.animateItem())
             }
-            items(tripControls.trips, key = { "trip-${it.id}" }, contentType = { "scheduled_trip" }) { trip ->
+            itemsIndexed(tripControls.trips, key = { _, t -> "trip-${t.id}" }, contentType = { _, _ -> "scheduled_trip" }) { index, trip ->
                 ScheduledTripCard(
                     trip = trip,
                     today = LocalDate.now(),
                     onOpen = { detailJourney = trip.journey },
                     onDelete = { onDeleteTrip(trip) },
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier
+                        .animateItem()
+                        .oneUiListEntrance(index),
                 )
             }
             item(key = "routes_header", contentType = "section_header") {
@@ -183,7 +186,7 @@ fun SavedScreen(
             }
         }
 
-        items(items = state.items, key = { it.route.id }, contentType = { "saved_route" }) { item ->
+        itemsIndexed(items = state.items, key = { _, it -> it.route.id }, contentType = { _, _ -> "saved_route" }) { index, item ->
             SavedRouteCard(
                 item = item,
                 onTogglePinned = { onTogglePinned(item.route) },
@@ -191,7 +194,9 @@ fun SavedScreen(
                 onDelete = { onDeleteRoute(item.route) },
                 onOpenTimeline = { item.nextJourney?.let { detailJourney = it } },
                 onOpenInPlanner = { onOpenInPlanner(item.route) },
-                modifier = Modifier.animateItem(),
+                modifier = Modifier
+                    .animateItem()
+                    .oneUiListEntrance(index),
             )
         }
 

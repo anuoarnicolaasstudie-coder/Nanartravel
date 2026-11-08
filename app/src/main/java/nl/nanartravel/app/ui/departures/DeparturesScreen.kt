@@ -64,6 +64,7 @@ import nl.nanartravel.app.ui.i18n.serviceMessage
 import nl.nanartravel.app.ui.planner.StationPickerSheet
 import nl.nanartravel.app.ui.theme.Nanar
 import nl.nanartravel.app.ui.theme.OneUiMotion
+import nl.nanartravel.app.ui.theme.oneUiListEntrance
 import nl.nanartravel.app.ui.theme.oneUiRollTransition
 import nl.nanartravel.app.util.hhmm
 
@@ -196,7 +197,9 @@ fun DeparturesScreen(
                 index = index,
                 count = state.departures.size,
                 loadTrainDetails = loadTrainDetails,
-                modifier = Modifier.animateItem(),
+                modifier = Modifier
+                    .animateItem()
+                    .oneUiListEntrance(index),
             )
         }
     }

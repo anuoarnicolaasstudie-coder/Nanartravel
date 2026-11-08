@@ -101,6 +101,7 @@ import nl.nanartravel.app.ui.i18n.euro
 import nl.nanartravel.app.ui.i18n.platformLabel
 import nl.nanartravel.app.ui.theme.Nanar
 import nl.nanartravel.app.ui.theme.OneUiMotion
+import nl.nanartravel.app.ui.theme.oneUiListEntrance
 import nl.nanartravel.app.ui.theme.oneUiRollTransition
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.util.hhmm
@@ -243,11 +244,23 @@ fun PlannerScreen(
             }
         }
 
-        items(items = state.journeys, key = { it.id }, contentType = { "journey" }) { journey ->
+        itemsIndexed(items = state.journeys, key = { _, j -> j.id }, contentType = { _, _ -> "journey" }) { index, journey ->
+            val isSelected = state.selectedJourney?.id == journey.id
+            val selectedScale by animateFloatAsState(
+                targetValue = if (isSelected) 1.02f else 1f,
+                animationSpec = OneUiMotion.bounce(),
+                label = "cardMorphScale",
+            )
             JourneyOptionCard(
                 journey = journey,
                 onClick = { onSelectJourney(journey) },
-                modifier = Modifier.animateItem(),
+                modifier = Modifier
+                    .animateItem()
+                    .oneUiListEntrance(index)
+                    .graphicsLayer {
+                        scaleX = selectedScale
+                        scaleY = selectedScale
+                    },
             )
         }
 
