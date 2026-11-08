@@ -193,6 +193,8 @@ data class Departure(
     /** A service message or the operator's name, shown instead of the route when there is one. */
     val note: String? = null,
     val cancelled: Boolean = false,
+    /** NS trains only: opens the train's stops and make-up. */
+    val trainNumber: String? = null,
 ) {
     val actualTime: LocalDateTime = plannedTime.plusMinutes(delayMin.toLong())
     val platformChanged: Boolean = platform != plannedPlatform

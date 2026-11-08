@@ -94,6 +94,7 @@ class DoorToDoorNsDetailsTest {
         )
 
         override suspend fun stoptimes(stopId: String, time: String?, count: Int) = TransitousStoptimesResponse()
+        override suspend fun nearbyStoptimes(center: String, radius: Int, count: Int) = TransitousStoptimesResponse()
     }
 
     private fun search(ns: FakeNs) = LiveTransitRepository(nsApi = ns, transitousApi = OneTrainPlanner, apiKeyProvider = { "key" }).run {

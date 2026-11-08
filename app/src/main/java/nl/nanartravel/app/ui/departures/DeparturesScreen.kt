@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Train
@@ -76,11 +77,22 @@ fun DeparturesScreen(
     modifier: Modifier = Modifier,
     onRefresh: (() -> Unit)? = null,
     onSearchStations: (String) -> Unit = {},
+    onNearMe: () -> Unit = {},
+    loadTrainDetails: TrainDetailsLoader? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
     var showStationSearch by androidx.compose.runtime.saveable.rememberSaveable {
         androidx.compose.runtime.mutableStateOf(false)
+    }
+    // Asked when the traveller taps "Near me", so the reason for the permission is clear.
+    val locationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+    ) { onNearMe() }
+    val requestNearMe = {
+        locationPermission.launch(
+            arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
+        )
     }
 
     OneUiViewingInteractionLayout(
@@ -141,6 +153,7 @@ fun DeparturesScreen(
                 selectedStationId = state.selectedStation.id,
                 onSelectStation = onSelectStation,
                 onOpenSearch = { showStationSearch = true },
+                onNearMe = requestNearMe,
             )
         },
     ) {
@@ -182,6 +195,7 @@ fun DeparturesScreen(
                 departure = departure,
                 index = index,
                 count = state.departures.size,
+                loadTrainDetails = loadTrainDetails,
                 modifier = Modifier.animateItem(),
             )
         }
@@ -209,6 +223,7 @@ private fun StationSelectorChipRow(
     selectedStationId: String,
     onSelectStation: (Station) -> Unit,
     onOpenSearch: () -> Unit,
+    onNearMe: () -> Unit,
 ) {
     val s = currentStrings
     Row(
@@ -225,7 +240,14 @@ private fun StationSelectorChipRow(
             onClick = onOpenSearch,
             leadingIcon = Icons.Rounded.Search,
         )
-        stations.forEach { station ->
+        // Always fetches a fresh position, also when "near me" is the board shown, as the traveller may have moved.
+        OneUiChip(
+            text = s.nearMe,
+            selected = selectedStationId == Station.CURRENT_LOCATION_ID,
+            onClick = onNearMe,
+            leadingIcon = Icons.Rounded.MyLocation,
+        )
+        stations.filterNot { it.isCurrentLocation }.forEach { station ->
             OneUiChip(
                 text = station.shortName,
                 selected = station.id == selectedStationId,
@@ -277,6 +299,7 @@ private fun DepartureRow(
     departure: Departure,
     index: Int,
     count: Int,
+    loadTrainDetails: TrainDetailsLoader?,
     modifier: Modifier = Modifier,
 ) {
     val c = Nanar.colors
@@ -293,7 +316,8 @@ private fun DepartureRow(
     }
     // One line keeps the board scannable. A tap shows the rest, which can be a message that matters.
     var expanded by remember(departure.tripId) { mutableStateOf(false) }
-    val canExpand = departure.note != null || departure.via != null
+    val hasTrainDetails = departure.trainNumber != null && loadTrainDetails != null
+    val canExpand = departure.note != null || departure.via != null || hasTrainDetails
     val shape = groupedShape(index, count)
 
     Column(
@@ -429,6 +453,13 @@ private fun DepartureRow(
                     CrowdIndicator(level = departure.crowd)
                 }
             }
+        }
+        if (expanded && hasTrainDetails && loadTrainDetails != null) {
+            DepartureDetails(
+                departure = departure,
+                load = loadTrainDetails,
+                modifier = Modifier.padding(start = 84.dp, end = 16.dp, bottom = 12.dp),
+            )
         }
         if (index < count - 1) {
             HorizontalDivider(

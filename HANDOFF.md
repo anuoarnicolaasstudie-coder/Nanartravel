@@ -77,12 +77,18 @@ count (1a), which needs a real device: `dumpsys gfxinfo nl.nanartravel.app reset
   chips take touches over 48 dp, no truncating "First mile" pills
 
 ### Phase 2: trip companion
-- [ ] 2a. Start trip mode with a live ongoing notification (Android Live Update, check Now Bar on the user's phone)
-- [ ] 2b. "Leave in 4 min" counts to the door-to-door departure
-- [ ] 2c. Missed connection offers a replan from the transfer station
-- [ ] 2d. Background checks for saved trips and alert routes (WorkManager)
-- [ ] 2e. Departures near me (Transitous `stoptimes?center&radius`)
-- [ ] 2f. Tap a departure: stops (NS `v2/journey`), train make-up (`virtual-train-api/api/v1/trein/{n}`), message
+Built and unit-tested. **Not seen on a device yet** (notifications, WorkManager, location and network cannot be checked in a
+preview). Check on the user's phone or a working emulator: start a trip, watch the notification change at each step.
+- [x] 2a. Start trip: `ActiveTripController`, `TripProgress` (pure, tested), `TripNotificationTexts`, `TripNotifications`
+  (ongoing, `setRequestPromotedOngoing`, chronometer countdown, Stop action), `TripReceiver` (alarm at each step change,
+  live refresh via `liveVersionOf`). No service: the system ticks the countdown. Button in `JourneyDetailSheet`.
+  Manifest has `POST_PROMOTED_NOTIFICATIONS`. Now Bar on One UI not verified
+- [x] 2b. The pinned trip is door to door (`withAccessLegs`), and says "Leave in" when there is a first stretch
+- [x] 2c. A missed transfer shows "Replan from <station>", which sets From to it at the current time
+- [x] 2d. `TripCheckWorker` every 15 min with network: alert routes and saved trips leaving within 3 h. Replaces polling
+  for the closed app; `PlatformAlertWatcher.checkJourney` is shared
+- [x] 2e. "Near me" chip on Departures: GPS position as the board, Transitous `nearbyStoptimes` 400 m, stop name per row
+- [x] 2f. Opening an NS train row loads its next stops and make-up (`NsTrainInfoService`, `TrainDetails`, `DepartureDetails`)
 - [ ] 2g. Home screen widget and app shortcuts
 
 ### Phase 3: signature design

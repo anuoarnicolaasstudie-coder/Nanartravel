@@ -51,7 +51,10 @@ interface NsApiService {
         fun create(
             apiKeyProvider: () -> String = { BuildConfig.NS_API_KEY },
             languageProvider: () -> String = { "nl" },
-        ): NsApiService {
+        ): NsApiService = retrofit(apiKeyProvider, languageProvider).create(NsApiService::class.java)
+
+        /** The NS gateway with the key, language and User-Agent on every request. Shared by all NS services. */
+        internal fun retrofit(apiKeyProvider: () -> String, languageProvider: () -> String): Retrofit {
             val authInterceptor = Interceptor { chain ->
                 val language = languageProvider()
                 val url = chain.request().url.newBuilder().addQueryParameter("lang", language).build()
@@ -75,7 +78,6 @@ interface NsApiService {
                 .client(client)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
-                .create(NsApiService::class.java)
         }
     }
 }

@@ -40,6 +40,14 @@ interface TransitousApiService {
         @Query("n") count: Int = 30,
     ): TransitousStoptimesResponse
 
+    /** Departures from every stop within [radius] metres of [center] ("lat,lon"), in one list. */
+    @GET("api/v1/stoptimes")
+    suspend fun nearbyStoptimes(
+        @Query("center") center: String,
+        @Query("radius") radius: Int,
+        @Query("n") count: Int = 30,
+    ): TransitousStoptimesResponse
+
     companion object {
         const val BASE_URL = "https://api.transitous.org/"
 

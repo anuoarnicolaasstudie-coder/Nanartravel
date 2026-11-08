@@ -131,6 +131,7 @@ class NsStationLinkTest {
         ) = TransitousPlanResponse()
 
         override suspend fun stoptimes(stopId: String, time: String?, count: Int) = TransitousStoptimesResponse()
+        override suspend fun nearbyStoptimes(center: String, radius: Int, count: Int) = TransitousStoptimesResponse()
     }
 
     private val time = LocalDateTime.of(2026, 11, 5, 8, 50)

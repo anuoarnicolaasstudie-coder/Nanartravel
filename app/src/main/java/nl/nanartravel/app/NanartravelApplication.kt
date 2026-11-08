@@ -12,15 +12,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import nl.nanartravel.app.alerts.ActiveTripController
 import nl.nanartravel.app.alerts.AlarmReminderScheduler
 import nl.nanartravel.app.alerts.PlatformAlertWatcher
 import nl.nanartravel.app.alerts.PlatformNotifier
+import nl.nanartravel.app.alerts.TripCheckWorker
 import nl.nanartravel.app.data.local.MIGRATION_1_2
 import nl.nanartravel.app.data.local.MIGRATION_2_3
 import nl.nanartravel.app.data.local.NanartravelDatabase
 import nl.nanartravel.app.data.location.LocationTracker
 import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.remote.NsApiService
+import nl.nanartravel.app.data.remote.NsTrainInfoService
 import nl.nanartravel.app.data.remote.OvApiService
 import nl.nanartravel.app.data.remote.TransitousApiService
 import nl.nanartravel.app.data.repository.LiveTransitRepository
@@ -43,6 +46,7 @@ class AppContainer(context: Context) {
         ovApi = OvApiService.create(),
     )
     val planner = JourneyPlanner(transit)
+    val trainInfo = NsTrainInfoService.create(languageProvider = { settings.language.value.code })
     private val database = Room.databaseBuilder(context, NanartravelDatabase::class.java, "nanartravel.db")
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()
@@ -51,6 +55,7 @@ class AppContainer(context: Context) {
     val notifier = PlatformNotifier(context) { stringsFor(settings.language.value) }
     val alertWatcher = PlatformAlertWatcher(transit, savedRoutes, notifier, appScope, settings = settings)
     val reminderScheduler = AlarmReminderScheduler(context)
+    val activeTrip = ActiveTripController(context) { stringsFor(settings.language.value) }
     val scheduledTrips = ScheduledTripRepository(database.scheduledTripDao(), reminderScheduler)
 }
 
@@ -66,6 +71,7 @@ class NanartravelApplication : Application() {
             container.scheduledTrips.pruneFinished(LocalDateTime.now())
             container.scheduledTrips.resyncAlarms()
         }
+        TripCheckWorker.schedule(this)
         // Only while the app is on screen: a poll every 30 seconds in the background costs battery and data.
         container.appScope.launch {
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

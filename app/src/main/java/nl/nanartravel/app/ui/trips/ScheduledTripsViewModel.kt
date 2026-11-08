@@ -24,6 +24,10 @@ data class JourneyTripControls(
     val onSetReminder: (Journey, Int?) -> Unit = { _, _ -> },
     val onSetTransferAlerts: (Journey, Boolean) -> Unit = { _, _ -> },
     val onTestReminder: (Journey) -> Unit = {},
+    /** The journey of the trip in progress, if any. */
+    val activeJourneyId: String? = null,
+    val onStartTrip: (Journey) -> Unit = {},
+    val onStopTrip: () -> Unit = {},
 ) {
     fun tripFor(journey: Journey): ScheduledTrip? = trips.firstOrNull { it.journey.id == journey.id }
 }

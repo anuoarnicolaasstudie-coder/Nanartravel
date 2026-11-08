@@ -203,8 +203,10 @@ class PlannerViewModel(
         val sourceStatus = transit.dataSourceForRoute(params.from.id, params.to.id)
 
         val primaryRoute = savedRoutes.firstOrNull { it.pinned } ?: savedRoutes.firstOrNull()
+        // Door to door: from an address the countdown is to leaving the door, not to the train.
         val commuteJourney = primaryRoute
             ?.let { transit.nextJourney(it.from.id, it.to.id, now) }
+            ?.withAccessLegs(params.options)
             ?.withWarnings(showDisruptions)
         val nextCommute = if (primaryRoute != null && commuteJourney != null) {
             NextCommuteInfo(

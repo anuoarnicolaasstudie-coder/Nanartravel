@@ -33,7 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
+import nl.nanartravel.app.data.model.TrainDetails
 import kotlinx.coroutines.flow.map
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.repository.ThemeMode
@@ -84,6 +87,7 @@ fun NanartravelApp(
         factory = DeparturesViewModel.Factory(
             transit = container.transit,
             settings = container.settings,
+            locationTracker = container.locationTracker,
         ),
     )
     val savedVm: SavedViewModel = viewModel(
@@ -96,6 +100,7 @@ fun NanartravelApp(
         },
     )
     val scheduledTrips by tripsVm.trips.collectAsStateWithLifecycle()
+    val activeJourney by container.activeTrip.active.collectAsStateWithLifecycle()
     // The journey whose test reminder waits for the answer to the notification permission.
     var pendingTestReminder by remember { mutableStateOf<Journey?>(null) }
 
@@ -132,9 +137,15 @@ fun NanartravelApp(
     // Back goes home first, so only the Planner tab leaves the app. Open sheets handle Back themselves.
     BackHandler(enabled = currentTab != AppTab.PLANNER) { currentTab = AppTab.PLANNER }
 
-    val tripControls = remember(scheduledTrips) {
+    val tripControls = remember(scheduledTrips, activeJourney) {
         JourneyTripControls(
             trips = scheduledTrips,
+            activeJourneyId = activeJourney?.id,
+            onStartTrip = { journey ->
+                requestNotificationPermissionIfNeeded()
+                container.activeTrip.start(journey)
+            },
+            onStopTrip = container.activeTrip::stop,
             onToggleSaved = tripsVm::toggleSaved,
             onSetReminder = { journey, minutes ->
                 if (minutes != null) requestNotificationPermissionIfNeeded()
@@ -234,6 +245,25 @@ fun NanartravelApp(
                                 onSelectModeFilter = departuresVm::setModeFilter,
                                 onRefresh = departuresVm::refresh,
                                 onSearchStations = departuresVm::searchStations,
+                                loadTrainDetails = { departure ->
+                                    val number = departure.trainNumber
+                                    if (number == null) {
+                                        null
+                                    } else {
+                                        withContext(Dispatchers.IO) {
+                                            TrainDetails.of(
+                                                runCatching { container.trainInfo.getJourney(number) }.getOrNull(),
+                                                runCatching { container.trainInfo.getComposition(number) }.getOrNull(),
+                                                departure.station.name,
+                                            )
+                                        }
+                                    }
+                                },
+                                onNearMe = {
+                                    departuresVm.showNearMe(s.currentLocation) {
+                                        Toast.makeText(context, s.locationUnavailable, Toast.LENGTH_LONG).show()
+                                    }
+                                },
                             )
                         }
 

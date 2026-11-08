@@ -32,8 +32,14 @@ class PlatformNotifier(
             .apply { description = s.channelPlatformDesc }
         val reminders = NotificationChannel(REMINDER_CHANNEL_ID, s.channelReminderName, NotificationManager.IMPORTANCE_HIGH)
             .apply { description = s.channelReminderDesc }
+        // Default importance: it is updated at every step, which must not ring each time.
+        val trip = NotificationChannel(TripNotifications.CHANNEL_ID, s.channelTripName, NotificationManager.IMPORTANCE_DEFAULT)
+            .apply {
+                description = s.channelTripDesc
+                setSound(null, null)
+            }
         context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannels(listOf(channel, reminders))
+            .createNotificationChannels(listOf(channel, reminders, trip))
     }
 
     /** Posts a reminder with a live countdown. It removes itself once the countdown has run out. */

@@ -34,6 +34,7 @@ class StationSearchTest {
         ) = TransitousPlanResponse()
 
         override suspend fun stoptimes(stopId: String, time: String?, count: Int) = TransitousStoptimesResponse()
+        override suspend fun nearbyStoptimes(center: String, radius: Int, count: Int) = TransitousStoptimesResponse()
     }
 
     private fun address(name: String, town: String, lat: Double = 52.0) = TransitousGeocodeMatchDto(

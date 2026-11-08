@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import nl.nanartravel.app.data.location.LocationTracker
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.Disruption
 import nl.nanartravel.app.data.model.Station
@@ -47,6 +48,7 @@ class DeparturesViewModel(
     private val transit: TransitRepository,
     private val nowProvider: () -> LocalDateTime = LocalDateTime::now,
     private val settings: SettingsRepository? = null,
+    private val locationTracker: LocationTracker? = null,
 ) : ViewModel() {
 
     private val defaultStation = transit.boardStations.first()
@@ -117,6 +119,14 @@ class DeparturesViewModel(
         selectedStation.value = station
     }
 
+    /** "Near me": the board of every stop around the GPS position. [onUnavailable] runs without a position. */
+    fun showNearMe(label: String, onUnavailable: () -> Unit) {
+        viewModelScope.launch {
+            val here = locationTracker?.refreshLocation(label)
+            if (here == null) onUnavailable() else selectStation(here)
+        }
+    }
+
     fun setModeFilter(mode: TransitMode?) {
         selectedMode.value = mode
     }
@@ -152,9 +162,10 @@ class DeparturesViewModel(
     class Factory(
         private val transit: TransitRepository,
         private val settings: SettingsRepository? = null,
+        private val locationTracker: LocationTracker? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            DeparturesViewModel(transit = transit, settings = settings) as T
+            DeparturesViewModel(transit = transit, settings = settings, locationTracker = locationTracker) as T
     }
 }

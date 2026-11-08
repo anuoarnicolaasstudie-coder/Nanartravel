@@ -282,6 +282,11 @@ fun PlannerScreen(
             journey = state.selectedJourney,
             onDismiss = onDismissJourney,
             tripControls = tripControls,
+            onReplanFrom = { station ->
+                onSelectFrom(station)
+                onResetTimeNow(TimeMode.DEPART)
+                onDismissJourney()
+            },
         )
     }
 
@@ -355,7 +360,9 @@ private fun PlannerViewingHeader(
                 eyebrowIcon = Icons.Rounded.PushPin,
                 eyebrowIconTint = c.amber,
                 dataSource = nextCommute.dataSource,
-                title = "${s.inPrefix} ${heroCountdown(rememberSecondsUntil(nextCommute.departure), s)}",
+                // "Leave in" when there is a walk or ride to the first stop: then this is when to go out the door.
+                title = (if (nextCommute.journey.firstMile != null) s.leaveInPrefix else s.inPrefix) +
+                    " " + heroCountdown(rememberSecondsUntil(nextCommute.departure), s),
                 rollingTitle = true,
                 subtitle = firstLeg?.let { leg ->
                     buildString {

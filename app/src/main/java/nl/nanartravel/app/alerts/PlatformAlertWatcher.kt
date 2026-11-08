@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.mock.MockTransitRepository
+import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.SavedRouteRepository
 import nl.nanartravel.app.data.repository.TransitRepository
@@ -58,27 +59,32 @@ class PlatformAlertWatcher(
         if (settings?.platformChangeAlertsEnabled?.value == false) return
         for (route in routes) {
             val journey = transit.nextJourney(route.from.id, route.to.id, time) ?: continue
-            val leg = journey.transitLegs.firstOrNull {
-                it.departurePlatformChanged &&
-                    Duration.between(time, it.actualDeparture).toMinutes() in 0..90
-            } ?: continue
-            val key = "${leg.tripId}@${leg.from.id}"
-            if (!notifiedKeys.add(key)) continue
-            settings?.setNotifiedAlertKeys(notifiedKeys.toList().takeLast(MAX_REMEMBERED_ALERTS))
-            raise(
-                PlatformAlert(
-                    key = key,
-                    routeLabel = route.label,
-                    lineName = leg.lineName,
-                    direction = leg.direction,
-                    stationName = leg.from.name,
-                    time = leg.plannedDeparture,
-                    oldPlatform = leg.plannedDeparturePlatform.orEmpty(),
-                    newPlatform = leg.departurePlatform.orEmpty(),
-                    departsAt = leg.actualDeparture,
-                ),
-            )
+            checkJourney(route.label, journey, time)
         }
+    }
+
+    /** Announces a changed platform on [journey] within the next 90 minutes, once per train and stop. */
+    fun checkJourney(label: String, journey: Journey, time: LocalDateTime) {
+        if (settings?.platformChangeAlertsEnabled?.value == false) return
+        val leg = journey.transitLegs.firstOrNull {
+            it.departurePlatformChanged && Duration.between(time, it.actualDeparture).toMinutes() in 0..90
+        } ?: return
+        val key = "${leg.tripId}@${leg.from.id}"
+        if (!notifiedKeys.add(key)) return
+        settings?.setNotifiedAlertKeys(notifiedKeys.toList().takeLast(MAX_REMEMBERED_ALERTS))
+        raise(
+            PlatformAlert(
+                key = key,
+                routeLabel = label,
+                lineName = leg.lineName,
+                direction = leg.direction,
+                stationName = leg.from.name,
+                time = leg.plannedDeparture,
+                oldPlatform = leg.plannedDeparturePlatform.orEmpty(),
+                newPlatform = leg.departurePlatform.orEmpty(),
+                departsAt = leg.actualDeparture,
+            ),
+        )
     }
 
     /** Demo helper: fakes a platform change on the next journey of the first alert-enabled route. */

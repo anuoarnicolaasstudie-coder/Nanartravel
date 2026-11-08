@@ -27,6 +27,10 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import nl.nanartravel.app.ui.components.OneUiButton
+import nl.nanartravel.app.ui.components.OneUiButtonStyle
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +54,7 @@ import java.time.Duration
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
+import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransferInfo
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.ui.components.CardShape
@@ -88,6 +93,8 @@ fun JourneyDetailSheet(
     journey: Journey,
     onDismiss: () -> Unit,
     tripControls: JourneyTripControls = JourneyTripControls(),
+    /** Plans again from a station, for a connection that can no longer be made. Null hides the option. */
+    onReplanFrom: ((Station) -> Unit)? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -186,6 +193,18 @@ fun JourneyDetailSheet(
                 }
             }
 
+            // A trip that has not arrived yet can be followed step by step in a live notification.
+            if (journey.arrival.isAfter(java.time.LocalDateTime.now())) {
+                val running = tripControls.activeJourneyId == journey.id
+                OneUiButton(
+                    text = if (running) s.stopTrip else s.startTrip,
+                    onClick = { if (running) tripControls.onStopTrip() else tripControls.onStartTrip(journey) },
+                    icon = if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    style = if (running) OneUiButtonStyle.Tonal else OneUiButtonStyle.Primary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             AnimatedVisibility(visible = reminderPanelOpen) {
                 ReminderPanel(journey, trip, tripControls)
             }
@@ -229,6 +248,7 @@ fun JourneyDetailSheet(
                         ),
                         // Navigating is only useful when the next stop is somewhere else.
                         navigationTarget = nextLeg.from.location.takeIf { leg.to.id != nextLeg.from.id },
+                        onReplan = onReplanFrom?.let { replan -> { replan(leg.to) } },
                     )
                 }
             }
@@ -500,6 +520,7 @@ fun TransferWalkTimerCard(
     transfer: TransferInfo,
     modifier: Modifier = Modifier,
     navigationTarget: GeoPoint? = null,
+    onReplan: (() -> Unit)? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -586,6 +607,15 @@ fun TransferWalkTimerCard(
                 text = statusLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = c.textSecondary,
+            )
+        }
+
+        if (transfer.isMissed && onReplan != null) {
+            OneUiButton(
+                text = s.replanFrom(transfer.station.shortName),
+                onClick = onReplan,
+                style = OneUiButtonStyle.Amber,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 

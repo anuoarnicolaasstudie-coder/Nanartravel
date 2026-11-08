@@ -148,6 +148,7 @@ internal object NsApiMappers {
             crowd = mapCrowd(dto.crowdForecast),
             note = message,
             cancelled = dto.cancelled == true,
+            trainNumber = number.trim().takeIf { mode.isTrain && it.isNotEmpty() },
         )
     }
 

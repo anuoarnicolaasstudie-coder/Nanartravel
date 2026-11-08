@@ -250,7 +250,8 @@ class LiveTransitRepository(
         val code = nsStationCode(stationId)
         val cacheKey = code ?: st.id.uppercase()
         val canCallNs = apiKeyProvider().isNotBlank() && code != null
-        val canCallRegional = (st.isBusStop || st.stopCode != null) && (transitousApi != null || ovApi != null)
+        val nearMe = st.isCurrentLocation && st.location != null
+        val canCallRegional = (st.isBusStop || st.stopCode != null || nearMe) && (transitousApi != null || ovApi != null)
         if (!canCallNs && !canCallRegional) {
             stationLiveState[cacheKey] = DataSourceStatus.OFFLINE
             return emptyList()
@@ -453,6 +454,7 @@ class LiveTransitRepository(
 
     /** Departures from the regional sources: empty when there are none, null when none could be reached. */
     private suspend fun regionalDepartures(station: Station): List<Departure>? {
+        if (station.isCurrentLocation) return nearbyDepartures(station)
         // A built-in train station is only known to NS, so here no regional source can answer at all.
         if (!station.isBusStop && station.stopCode == null) return null
         val stopCode = runCatching { stopCodeFor(station) }.getOrElse { return null } ?: return emptyList()
@@ -468,6 +470,22 @@ class LiveTransitRepository(
             runCatching { OvApiService.parseStopDepartures(api.getTpcDepartures(stopCode), station) }
         }
         return fromOvApi?.getOrNull() ?: emptyList<Departure>().takeIf { fromMotis?.isSuccess == true }
+    }
+
+    /**
+     * "Near me": departures from every stop around the GPS position in one list. Each row says which stop it leaves
+     * from, because the board itself is no stop. Null when Transitous cannot be reached.
+     */
+    private suspend fun nearbyDepartures(station: Station): List<Departure>? {
+        val api = transitousApi ?: return null
+        val at = station.location ?: return null
+        return runCatching {
+            api.nearbyStoptimes("${at.lat},${at.lng}", NEARBY_RADIUS_METERS, NEARBY_COUNT).stopTimes.orEmpty().mapNotNull { dto ->
+                TransitousMappers.mapStoptime(dto, station)?.let { departure ->
+                    departure.copy(note = listOfNotNull(dto.place?.name?.trim(), departure.note).joinToString(" · "))
+                }
+            }
+        }.getOrNull()
     }
 
     /** Search results know their stop id. A built-in stop is looked up once, and has to be near its position. */
@@ -520,6 +538,8 @@ class LiveTransitRepository(
     companion object {
         private const val CACHE_TTL_MS = 45_000L
         private const val TRANSITOUS_REFRESH_MINUTES = 3
+        private const val NEARBY_RADIUS_METERS = 400
+        private const val NEARBY_COUNT = 40
         private const val DISRUPTION_TTL_MS = 120_000L
         private const val RETRY_AFTER_FAILURE_MS = 15_000L
         private const val NS_INDEX_TIMEOUT_MS = 4_000L
