@@ -1,0 +1,79 @@
+package nl.nanartravel.app.ui.map
+
+import java.time.LocalDateTime
+import nl.nanartravel.app.data.mock.MockTransitRepository
+import nl.nanartravel.app.data.model.AccessMode
+import nl.nanartravel.app.data.model.GeoPoint
+import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.planning.JourneyPlanner
+import nl.nanartravel.app.data.planning.withAccessLegs
+import nl.nanartravel.app.ui.components.rollingSegments
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RouteMapModelTest {
+
+    private val transit = MockTransitRepository()
+    private val planner = JourneyPlanner(transit)
+    private val time = LocalDateTime.of(2026, 11, 4, 9, 0)
+
+    @Test
+    fun everyLegBecomesAStyledSegmentExceptATransferInsideOneStation() {
+        val journey = planner.plan("usp", "ehv", time, TimeMode.DEPART).first { it.transfers == 1 }
+        val styles = routeSegments(journey).map { it.style }
+        assertEquals(
+            listOf(RouteSegmentStyle.BUS, RouteSegmentStyle.RAIL),
+            styles,
+        )
+    }
+
+    @Test
+    fun cyclingLegsAreBikeSegments() {
+        val options = JourneyOptions(firstMile = AccessMode.BIKE, lastMile = AccessMode.BIKE)
+        val gps = Station(Station.CURRENT_LOCATION_ID, "GPS", "GPS", location = GeoPoint(52.08, 5.15), isCurrentLocation = true)
+        val address = Station("adres", "de Rondom 1", "de Rondom 1", location = GeoPoint(51.45, 5.49), isAddress = true)
+        val raw = transit.planJourneys("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
+        val segments = routeSegments(raw.copy(from = gps, to = address).withAccessLegs(options))
+        assertEquals(RouteSegmentStyle.BIKE, segments.first().style)
+        assertEquals(RouteSegmentStyle.BIKE, segments.last().style)
+    }
+
+    @Test
+    fun aTrainFollowsItsStopsAndItsBubbleSitsAlongTheWay() {
+        val journey = planner.plan("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
+        val rail = routeSegments(journey).single { it.style == RouteSegmentStyle.RAIL }
+        assertEquals(transit.station("ut")!!.location, rail.points.first())
+        assertEquals(transit.station("ehv")!!.location, rail.points.last())
+        assertTrue(transit.station("ht")!!.location in rail.points)
+        assertTrue(rail.midpoint.lat < rail.points.first().lat && rail.midpoint.lat > rail.points.last().lat)
+    }
+
+    @Test
+    fun midpointOfAStraightLineIsItsCentre() {
+        val middle = midpointOf(listOf(GeoPoint(52.0, 5.0), GeoPoint(52.2, 5.0)))
+        assertEquals(52.1, middle.lat, 1e-6)
+        assertEquals(5.0, middle.lng, 1e-6)
+    }
+
+    @Test
+    fun navigationLinksHaveTheExactFormGoogleMapsExpects() {
+        val stop = GeoPoint(52.0894, 5.1101)
+        assertEquals("google.navigation:q=52.0894,5.1101&mode=w", googleNavigationUri(stop, TransitMode.WALK))
+        assertEquals("google.navigation:q=52.0894,5.1101&mode=b", googleNavigationUri(stop, TransitMode.BIKE))
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&destination=52.0894,5.1101&travelmode=walking",
+            googleMapsWebUrl(stop, TransitMode.WALK),
+        )
+    }
+
+    @Test
+    fun rollingTextMovesDigitsOnTheirOwn() {
+        assertEquals(listOf("Over ", "1", "2", ":", "0", "4"), rollingSegments("Over 12:04"))
+        assertEquals(listOf("Direct"), rollingSegments("Direct"))
+        assertEquals(emptyList<String>(), rollingSegments(""))
+    }
+}

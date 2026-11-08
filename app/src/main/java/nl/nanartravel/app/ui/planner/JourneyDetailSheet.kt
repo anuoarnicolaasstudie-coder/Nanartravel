@@ -1,0 +1,600 @@
+package nl.nanartravel.app.ui.planner
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import java.time.Duration
+import nl.nanartravel.app.data.model.GeoPoint
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyLeg
+import nl.nanartravel.app.data.model.TransferInfo
+import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.ui.components.CardShape
+import nl.nanartravel.app.ui.components.ChipShape
+import nl.nanartravel.app.ui.components.CrowdIndicator
+import nl.nanartravel.app.ui.components.DelayChip
+import nl.nanartravel.app.ui.components.IconDisc
+import nl.nanartravel.app.ui.components.InnerCardShape
+import nl.nanartravel.app.ui.components.LocalOneUiSheetDismiss
+import nl.nanartravel.app.ui.components.OneUiBottomSheet
+import nl.nanartravel.app.ui.components.OneUiIconButton
+import nl.nanartravel.app.ui.components.OneUiProgressBar
+import nl.nanartravel.app.ui.components.OneUiRollingText
+import nl.nanartravel.app.ui.components.PillShape
+import nl.nanartravel.app.ui.components.PlatformBadge
+import nl.nanartravel.app.ui.components.SquircleCard
+import nl.nanartravel.app.ui.components.frostedCapsule
+import nl.nanartravel.app.ui.components.oneUiBouncyClickable
+import nl.nanartravel.app.ui.map.NavigateInMapsPill
+import nl.nanartravel.app.ui.map.TransitRouteMapCard
+import nl.nanartravel.app.ui.map.TransitRouteMapDialog
+import nl.nanartravel.app.ui.i18n.currentStrings
+import nl.nanartravel.app.ui.i18n.duration
+import nl.nanartravel.app.ui.i18n.euro
+import nl.nanartravel.app.ui.i18n.platformLabel
+import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.theme.OneUiMotion
+import nl.nanartravel.app.ui.trips.JourneyTripControls
+import nl.nanartravel.app.util.hhmm
+
+/** Which part of the journey the full-screen map should show. Null means all of it. */
+private data class MapRequest(val legIndex: Int?)
+
+@Composable
+fun JourneyDetailSheet(
+    journey: Journey,
+    onDismiss: () -> Unit,
+    tripControls: JourneyTripControls = JourneyTripControls(),
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    val trip = tripControls.tripFor(journey)
+    var reminderPanelOpen by remember(journey.id) { mutableStateOf(trip?.reminderMinutes != null) }
+    var mapRequest by remember { mutableStateOf<MapRequest?>(null) }
+
+    OneUiBottomSheet(
+        onDismissRequest = onDismiss,
+        skipPartiallyExpanded = false,
+    ) {
+        val dismissSheet = LocalOneUiSheetDismiss.current
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Sheet Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = s.stepByStepTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.textSecondary,
+                    )
+                    Text(
+                        text = "${journey.from.shortName} → ${journey.to.shortName}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = c.textPrimary,
+                    )
+                }
+                OneUiIconButton(
+                    icon = if (trip != null) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (trip != null) s.removeSavedTrip else s.saveTrip,
+                    onClick = { tripControls.onToggleSaved(journey) },
+                    tint = if (trip != null) c.delayRed else c.textPrimary,
+                    container = c.cardElevated,
+                )
+                OneUiIconButton(
+                    icon = if (trip?.reminderMinutes != null) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
+                    contentDescription = s.reminderTitle,
+                    onClick = { reminderPanelOpen = !reminderPanelOpen },
+                    tint = if (trip?.reminderMinutes != null) c.amber else c.textPrimary,
+                    container = c.cardElevated,
+                )
+                OneUiIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = s.close,
+                    onClick = dismissSheet,
+                    container = c.cardElevated,
+                )
+            }
+
+            // Summary
+            SquircleCard {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OneUiRollingText(
+                            text = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = c.textPrimary,
+                        )
+                        DelayChip(delayMin = journey.maxDelayMin, showOnTime = true)
+                    }
+                    Text(
+                        text = buildString {
+                            append(s.duration(journey.durationMin))
+                            append(" · ")
+                            append(if (journey.transfers == 0) s.directShort else s.transfersShort(journey.transfers))
+                            journey.fareCents?.let { cents ->
+                                append(" · ")
+                                append(s.euro(cents))
+                                if (journey.fareIsEstimate) append("*")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.textSecondary,
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = reminderPanelOpen) {
+                ReminderPanel(journey, trip, tripControls)
+            }
+
+            // Inline NS Disruption / Maintenance warning cards
+            journey.disruptions.forEach { disruption ->
+                nl.nanartravel.app.ui.components.InlineTripDisruptionCard(
+                    disruption = disruption,
+                    compact = false,
+                )
+            }
+
+            // Step-by-step legs and transfer walk timers
+            journey.firstMile?.let { leg ->
+                AccessLegCard(leg, onShowRoute = { mapRequest = MapRequest(journey.legs.indexOf(leg)) })
+            }
+            val transitLegs = journey.transitLegs
+            transitLegs.forEachIndexed { index, leg ->
+                TransitLegTimelineCard(leg = leg)
+
+                if (index < transitLegs.lastIndex) {
+                    val nextLeg = transitLegs[index + 1]
+                    val walkLeg = journey.legs.firstOrNull {
+                        it.mode == TransitMode.WALK &&
+                            it.from.id == leg.to.id
+                    }
+                    val walkMin = walkLeg?.durationMin?.toInt()?.coerceAtLeast(1)
+                        ?: leg.to.transferWalkMinutes
+                    val windowMin = Duration.between(leg.actualArrival, nextLeg.actualDeparture).toMinutes()
+
+                    TransferWalkTimerCard(
+                        transfer = TransferInfo(
+                            station = leg.to,
+                            walkMinutes = walkMin,
+                            windowMinutes = windowMin,
+                            fromPlatform = leg.arrivalPlatform,
+                            toPlatform = nextLeg.departurePlatform,
+                            fromMode = leg.mode,
+                            toMode = nextLeg.mode,
+                            connectionMissed = nextLeg.connectionMissed,
+                        ),
+                        // Navigating is only useful when the next stop is somewhere else.
+                        navigationTarget = nextLeg.from.location.takeIf { leg.to.id != nextLeg.from.id },
+                    )
+                }
+            }
+            journey.lastMile?.let { leg ->
+                AccessLegCard(leg, onShowRoute = { mapRequest = MapRequest(journey.legs.indexOf(leg)) })
+            }
+
+            // After the itinerary: what to take matters first, where it goes second.
+            TransitRouteMapCard(journey = journey, onExpand = { mapRequest = MapRequest(null) })
+        }
+
+        mapRequest?.let { request ->
+            TransitRouteMapDialog(
+                journey = journey,
+                initialLegIndex = request.legIndex,
+                onDismiss = { mapRequest = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransitLegTimelineCard(leg: JourneyLeg) {
+    val c = Nanar.colors
+    val s = currentStrings
+    var stopsExpanded by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(if (stopsExpanded) 180f else 0f, label = "stopsChevron")
+    val lineColor = leg.operator?.let { Color(it.brandColor) } ?: c.accent
+
+    SquircleCard {
+        LegHeader(leg)
+
+        Spacer(Modifier.height(10.dp))
+
+        // Crowd and platforms. They wrap rather than squeeze each other on narrow screens.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            CrowdIndicator(level = leg.crowd, showLabel = true)
+
+            // Explicit "Spoor 15 -> Spoor 5" summary
+            if (leg.departurePlatform != null && leg.arrivalPlatform != null) {
+                val anyChanged = leg.departurePlatformChanged || leg.arrivalPlatformChanged
+                val summaryColor = if (anyChanged) c.onAmberContainer else c.textPrimary
+                Row(
+                    modifier = Modifier
+                        .frostedCapsule(if (anyChanged) c.amberContainer else c.cardElevated, ChipShape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = s.platformLabel(leg.mode, leg.departurePlatform),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = summaryColor,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = s.toWord,
+                        tint = summaryColor,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = s.platformLabel(leg.mode, leg.arrivalPlatform),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = summaryColor,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // Vertical timeline with departure, intermediate stops, and arrival
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+        ) {
+            // Left timeline rail
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(22.dp)
+                    .fillMaxHeight(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .background(lineColor, PillShape),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .weight(1f)
+                        .background(lineColor.copy(alpha = 0.65f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .background(c.accent, PillShape),
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            // Right timeline details
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Departure node
+                TimelineStopRow(
+                    stationName = leg.from.name,
+                    plannedTime = leg.plannedDeparture.hhmm(),
+                    actualTime = leg.actualDeparture.hhmm(),
+                    delayMin = leg.departureDelayMin,
+                    mode = leg.mode,
+                    platform = leg.departurePlatform,
+                    plannedPlatform = leg.plannedDeparturePlatform,
+                )
+
+                // Intermediate stops toggle
+                if (leg.intermediateStops.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .oneUiBouncyClickable(
+                                onClick = { stopsExpanded = !stopsExpanded },
+                                shape = InnerCardShape,
+                                pressedScale = OneUiMotion.CardPressedScale,
+                            )
+                            .frostedCapsule(c.cardElevated, InnerCardShape)
+                            .semantics { stateDescription = if (stopsExpanded) s.expanded else s.collapsed }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = s.intermediateStopsLabel(
+                                    leg.intermediateStops.size,
+                                    leg.mode == TransitMode.INTERCITY || leg.mode == TransitMode.SPRINTER,
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = c.textSecondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = c.textSecondary,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer { rotationZ = chevronRotation },
+                            )
+                        }
+                        AnimatedVisibility(visible = stopsExpanded) {
+                            Column(
+                                modifier = Modifier.padding(top = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                leg.intermediateStops.forEach { stopName ->
+                                    Text(
+                                        text = "· $stopName",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.textPrimary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Arrival node
+                TimelineStopRow(
+                    stationName = leg.to.name,
+                    plannedTime = leg.plannedArrival.hhmm(),
+                    actualTime = leg.actualArrival.hhmm(),
+                    delayMin = leg.arrivalDelayMin,
+                    mode = leg.mode,
+                    platform = leg.arrivalPlatform,
+                    plannedPlatform = leg.plannedArrivalPlatform,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineStopRow(
+    stationName: String,
+    plannedTime: String,
+    actualTime: String,
+    delayMin: Int,
+    mode: TransitMode,
+    platform: String?,
+    plannedPlatform: String?,
+) {
+    val c = Nanar.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stationName,
+                style = MaterialTheme.typography.titleMedium,
+                color = c.textPrimary,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (delayMin > 0) {
+                    Text(
+                        text = plannedTime,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.textTertiary,
+                        textDecoration = TextDecoration.LineThrough,
+                    )
+                    Text(
+                        text = actualTime,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.delayRed,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    DelayChip(delayMin = delayMin)
+                } else {
+                    Text(
+                        text = plannedTime,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.textSecondary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+
+        if (platform != null) {
+            PlatformBadge(
+                mode = mode,
+                platform = platform,
+                plannedPlatform = plannedPlatform,
+            )
+        }
+    }
+}
+
+/**
+ * Visual transfer-walk timer card displayed between transit legs.
+ * Shows exact walk minutes vs total transfer window with a progress bar and platform-to-platform guidance.
+ */
+@Composable
+fun TransferWalkTimerCard(
+    transfer: TransferInfo,
+    modifier: Modifier = Modifier,
+    navigationTarget: GeoPoint? = null,
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    val ratio = (transfer.walkMinutes.toFloat() / transfer.windowMinutes.coerceAtLeast(1L).toFloat())
+        .coerceIn(0.1f, 1f)
+    val slack = transfer.slackMinutes
+    val barColor = when {
+        transfer.isMissed || slack <= 1L -> c.delayRed
+        slack <= 3L -> c.amber
+        else -> c.accent
+    }
+    val statusLabel = when {
+        transfer.isMissed -> s.missedConnection
+        slack <= 1L -> s.tightTransfer
+        slack <= 3L -> s.smoothTransfer
+        else -> s.relaxedTransfer(slack)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(c.card)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconDisc(
+                icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
+                tint = c.accent,
+                container = c.accentContainer,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${s.transferAtPrefix} ${transfer.station.name}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.textPrimary,
+                )
+                Text(
+                    text = s.transferWalkSummary(transfer.walkMinutes, transfer.windowMinutes.coerceAtLeast(0)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary,
+                )
+            }
+        }
+
+        if (transfer.fromPlatform != null && transfer.toPlatform != null) {
+            Row(
+                modifier = Modifier
+                    .clip(PillShape)
+                    .background(c.cardElevated)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(Icons.Rounded.Timer, contentDescription = null, tint = barColor, modifier = Modifier.size(13.dp))
+                Text(
+                    text = "${s.platformLabel(transfer.fromMode, transfer.fromPlatform)} → " +
+                        s.platformLabel(transfer.toMode, transfer.toPlatform),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = c.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        OneUiProgressBar(progress = ratio, color = barColor)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = s.walkingTime(transfer.walkMinutes),
+                style = MaterialTheme.typography.labelSmall,
+                color = barColor,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = c.textSecondary,
+            )
+        }
+
+        if (navigationTarget != null) {
+            NavigateInMapsPill(
+                target = navigationTarget,
+                mode = TransitMode.WALK,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}

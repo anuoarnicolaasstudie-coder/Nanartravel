@@ -1,0 +1,80 @@
+package nl.nanartravel.app
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.room.Room
+import java.time.LocalDateTime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import nl.nanartravel.app.alerts.AlarmReminderScheduler
+import nl.nanartravel.app.alerts.PlatformAlertWatcher
+import nl.nanartravel.app.alerts.PlatformNotifier
+import nl.nanartravel.app.data.local.MIGRATION_1_2
+import nl.nanartravel.app.data.local.MIGRATION_2_3
+import nl.nanartravel.app.data.local.NanartravelDatabase
+import nl.nanartravel.app.data.location.LocationTracker
+import nl.nanartravel.app.data.planning.JourneyPlanner
+import nl.nanartravel.app.data.remote.NsApiService
+import nl.nanartravel.app.data.remote.OvApiService
+import nl.nanartravel.app.data.remote.TransitousApiService
+import nl.nanartravel.app.data.repository.LiveTransitRepository
+import nl.nanartravel.app.data.repository.SavedRouteRepository
+import nl.nanartravel.app.data.repository.ScheduledTripRepository
+import nl.nanartravel.app.data.repository.SettingsRepository
+import nl.nanartravel.app.data.repository.TransitRepository
+import nl.nanartravel.app.ui.i18n.stringsFor
+
+/** Manual dependency container (no DI framework needed for this app size). */
+class AppContainer(context: Context) {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val settings = SettingsRepository(context)
+    val transit: TransitRepository = LiveTransitRepository(
+        nsApi = NsApiService.create(languageProvider = { settings.language.value.code }),
+        transitousApi = TransitousApiService.create(),
+        ovApi = OvApiService.create(),
+    )
+    val planner = JourneyPlanner(transit)
+    private val database = Room.databaseBuilder(context, NanartravelDatabase::class.java, "nanartravel.db")
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+        .build()
+    val locationTracker = LocationTracker(context)
+    val savedRoutes = SavedRouteRepository(database.savedRouteDao(), transit::station, transit::registerDynamicStation)
+    val notifier = PlatformNotifier(context) { stringsFor(settings.language.value) }
+    val alertWatcher = PlatformAlertWatcher(transit, savedRoutes, notifier, appScope, settings = settings)
+    val reminderScheduler = AlarmReminderScheduler(context)
+    val scheduledTrips = ScheduledTripRepository(database.scheduledTripDao(), reminderScheduler)
+}
+
+class NanartravelApplication : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        container.notifier.createChannel()
+        container.appScope.launch {
+            container.scheduledTrips.pruneFinished(LocalDateTime.now())
+            container.scheduledTrips.resyncAlarms()
+        }
+        // Only while the app is on screen: a poll every 30 seconds in the background costs battery and data.
+        container.appScope.launch {
+            ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                container.alertWatcher.watch()
+            }
+        }
+        // Text from outside the app follows the language too: channel names and what NS sends.
+        container.appScope.launch {
+            container.settings.language.drop(1).collect {
+                container.notifier.createChannel()
+                container.transit.forceRefresh()
+            }
+        }
+    }
+}

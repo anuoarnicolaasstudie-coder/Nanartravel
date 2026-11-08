@@ -1,0 +1,74 @@
+package nl.nanartravel.app.data.repository
+
+import java.time.LocalDateTime
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import nl.nanartravel.app.data.model.Departure
+import nl.nanartravel.app.data.model.Disruption
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TimeMode
+
+enum class DataSourceStatus(val labelNl: String, val isLive: Boolean) {
+    LIVE_NS("Live NS", true),
+
+    /** Live data from another source than NS, such as Transitous for regional buses. */
+    LIVE_OTHER("Live", true),
+
+    /** No answer yet for this route or station. */
+    LOADING("", false),
+
+    /** The sources could not be reached. Any results are from before the connection was lost. */
+    OFFLINE("", false),
+}
+
+/**
+ * Source of transit data. [LiveTransitRepository] in the app. [nl.nanartravel.app.data.mock.MockTransitRepository]
+ * is sample data for tests and previews only, and must never reach a traveller.
+ */
+interface TransitRepository {
+    val stations: List<Station>
+    val boardStations: List<Station>
+    val dataRefreshEvents: StateFlow<Long>
+        get() = DefaultRefreshEvents
+
+    fun station(id: String): Station?
+
+    /** Searches Dutch train stations and regional bus/tram/metro stops across the Netherlands. */
+    suspend fun searchStations(query: String): List<Station> =
+        if (query.isBlank()) {
+            stations
+        } else {
+            stations.filter {
+                it.name.contains(query, ignoreCase = true) ||
+                    it.shortName.contains(query, ignoreCase = true)
+            }
+        }
+
+    fun planJourneys(
+        fromId: String,
+        toId: String,
+        time: LocalDateTime,
+        mode: TimeMode,
+        options: JourneyOptions = JourneyOptions.Default,
+    ): List<Journey>
+
+    fun departures(stationId: String, now: LocalDateTime, limit: Int = 25): List<Departure>
+
+    /** The first journey still to leave. */
+    fun nextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? =
+        planJourneys(fromId, toId, now, TimeMode.DEPART).firstOrNull { !it.departure.isBefore(now) }
+
+    fun dataSourceForRoute(fromId: String, toId: String): DataSourceStatus = DataSourceStatus.OFFLINE
+    fun dataSourceForStation(stationId: String): DataSourceStatus = DataSourceStatus.OFFLINE
+    fun activeDisruptionDetails(): List<Disruption> = emptyList()
+
+    /** Forces a fresh network reload of cached trips, departures, and disruptions. */
+    suspend fun forceRefresh() {}
+
+    /** Registers a dynamically discovered stop or GPS station so `station(id)` resolves it. */
+    fun registerDynamicStation(station: Station) {}
+}
+
+private val DefaultRefreshEvents = MutableStateFlow(0L)

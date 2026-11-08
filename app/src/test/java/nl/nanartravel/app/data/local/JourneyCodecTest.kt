@@ -1,0 +1,61 @@
+package nl.nanartravel.app.data.local
+
+import java.time.LocalDateTime
+import nl.nanartravel.app.data.mock.MockTransitRepository
+import nl.nanartravel.app.data.model.AccessMode
+import nl.nanartravel.app.data.model.AccessRole
+import nl.nanartravel.app.data.model.GeoPoint
+import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.planning.JourneyPlanner
+import nl.nanartravel.app.data.planning.withAccessLegs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class JourneyCodecTest {
+
+    private val transit = MockTransitRepository()
+    private val planner = JourneyPlanner(transit)
+    private val time = LocalDateTime.of(2026, 11, 4, 9, 0)
+
+    @Test
+    fun aJourneySurvivesTheRoundTripExactly() {
+        val options = JourneyOptions(firstMile = AccessMode.OV_FIETS, lastMile = AccessMode.BIKE)
+        val gps = Station(Station.CURRENT_LOCATION_ID, "GPS", "GPS", location = GeoPoint(52.08, 5.15), isCurrentLocation = true)
+        val address = Station("adres", "de Rondom 1", "de Rondom 1", location = GeoPoint(51.45, 5.49), isAddress = true)
+        // A bus and train transfer covers walking legs, bike legs, platforms and path positions in one go.
+        val journey = transit.planJourneys("usp", "ehv", time, TimeMode.DEPART).first { it.transfers > 0 }
+            .copy(from = gps, to = address)
+            .withAccessLegs(options)
+        assertEquals(journey, JourneyCodec.decode(JourneyCodec.encode(journey)))
+    }
+
+    @Test
+    fun aMadeUpWalkInATripSavedBeforeIsRemovedWhenReadingIt() {
+        val ride = planner.plan("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
+        val train = ride.legs.single()
+        val oldWalk = train.copy(
+            tripId = "last-mile",
+            mode = TransitMode.WALK,
+            operator = null,
+            from = train.to,
+            to = train.to.copy(id = "anchor-last_mile-ehv", name = "Eindpunt", shortName = "Eindpunt", location = null),
+            plannedDeparture = train.plannedArrival,
+            plannedArrival = train.plannedArrival.plusMinutes(5),
+            accessRole = AccessRole.LAST_MILE,
+        )
+        val decoded = JourneyCodec.decode(JourneyCodec.encode(ride.copy(legs = ride.legs + oldWalk)))!!
+        assertEquals(1, decoded.legs.size)
+        assertEquals(train.actualArrival, decoded.arrival)
+    }
+
+    @Test
+    fun unreadableDataGivesNullInsteadOfACrash() {
+        assertNull(JourneyCodec.decode("not json"))
+        assertNull(JourneyCodec.decode("{}"))
+        assertNull(JourneyCodec.decode("""{"id":"x","legs":[{"mode":"HOVERCRAFT"}]}"""))
+    }
+}

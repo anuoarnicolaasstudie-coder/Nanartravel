@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="canvas">#FFF2F2F6</color>
+    <color name="ic_bg">#FF000000</color>
+    <color name="ic_blue">#FF3E8BFF</color>
+    <color name="ic_amber">#FFFFB300</color>
+</resources>

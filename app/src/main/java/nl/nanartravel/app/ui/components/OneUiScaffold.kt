@@ -1,0 +1,340 @@
+package nl.nanartravel.app.ui.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.max
+import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.theme.OneUiMotion
+import nl.nanartravel.app.ui.theme.oneUiRollTransition
+
+private val TopBarHeight = 56.dp
+private val PinnedBarHeight = 52.dp
+private val TopEdgeFade = 32.dp
+private val TopEdgeOverhang = 20.dp
+private val ScrolledUnderRange = 40.dp
+
+@Composable
+fun OneUiViewingInteractionLayout(
+    title: String,
+    compactTitle: String,
+    // The theme is chosen in Settings. Kept so the screens need no change if a top-bar action returns.
+    @Suppress("UNUSED_PARAMETER") themeMode: ThemeMode,
+    @Suppress("UNUSED_PARAMETER") onCycleTheme: () -> Unit,
+    viewingContent: @Composable ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    pinnedBar: (@Composable () -> Unit)? = null,
+    itemSpacing: Dp = 12.dp,
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
+    /** Share of the screen the viewing area takes at least. A screen whose answer is in the list keeps it small. */
+    viewingFraction: Float = 0.35f,
+    minViewingHeight: Dp = 170.dp,
+    content: LazyListScope.() -> Unit,
+) {
+    val c = Nanar.colors
+    val backdrop = rememberBackdropState()
+    val listState = rememberLazyListState()
+    val layoutDirection = LocalLayoutDirection.current
+    val safeArea = WindowInsets.safeDrawing.asPaddingValues()
+    val bottomClearance = floatingBarClearance()
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val topBarBottom = safeArea.calculateTopPadding() + TopBarHeight
+        val pinnedHeight = if (pinnedBar != null) PinnedBarHeight else 0.dp
+        val viewingHeight = (maxHeight * viewingFraction).coerceIn(topBarBottom + minViewingHeight, topBarBottom + 300.dp)
+
+        var viewingItemPx by remember { mutableIntStateOf(0) }
+        val viewingScrollPx = remember(listState) {
+            {
+                if (listState.firstVisibleItemIndex == 0) {
+                    listState.firstVisibleItemScrollOffset.toFloat()
+                } else {
+                    Float.MAX_VALUE
+                }
+            }
+        }
+
+        val listBox: @Composable () -> Unit = {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = safeArea.calculateStartPadding(layoutDirection) + ScreenMargin,
+                    end = safeArea.calculateEndPadding(layoutDirection) + ScreenMargin,
+                    top = topBarBottom,
+                    bottom = bottomClearance,
+                ),
+                verticalArrangement = Arrangement.spacedBy(itemSpacing),
+            ) {
+                item(key = "viewing_area", contentType = "viewing_area") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = viewingHeight - topBarBottom + pinnedHeight)
+                            .onSizeChanged { viewingItemPx = it.height }
+                            .graphicsLayer {
+                                val scrolled = viewingScrollPx().coerceAtMost(size.height)
+                                translationY = scrolled * 0.35f
+                                alpha = (1f - scrolled / (size.height * 0.7f)).coerceIn(0f, 1f)
+                            }
+                            .padding(bottom = pinnedHeight),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        content = viewingContent,
+                    )
+                }
+                content()
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .backdropSource(backdrop)
+                .ambientBackground(c),
+        ) {
+            if (onRefresh != null) {
+                OneUiPullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    listBox()
+                }
+            } else {
+                listBox()
+            }
+        }
+
+        val edgeHeight = topBarBottom + pinnedHeight + TopEdgeOverhang
+        val scrolledUnderRangePx = with( androidx.compose.ui.platform.LocalDensity.current) { ScrolledUnderRange.toPx() }
+        val edgeMask = remember(edgeHeight) {
+            Brush.verticalGradient(
+                (edgeHeight - TopEdgeFade) / edgeHeight to Color.Black,
+                1f to Color.Transparent,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(edgeHeight)
+                .frostedGlass(
+                    backdrop = backdrop,
+                    shape = RectangleShape,
+                    tint = c.edgeTint,
+                    fallbackTint = c.canvas,
+                    blurRadius = 20.dp,
+                    mask = edgeMask,
+                    alpha = { (viewingScrollPx() / scrolledUnderRangePx).coerceIn(0f, 1f) },
+                ),
+        )
+
+        if (pinnedBar != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(PinnedBarHeight)
+                    .offset {
+                        val stuckY = topBarBottom.roundToPx()
+                        val restingY = stuckY + viewingItemPx - PinnedBarHeight.roundToPx()
+                        val scrolled = viewingScrollPx().coerceAtMost(restingY.toFloat()).toInt()
+                        IntOffset(0, max(stuckY, restingY - scrolled))
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                pinnedBar()
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = safeArea.calculateTopPadding())
+                .height(TopBarHeight)
+                .padding(start = 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .semantics { heading() }
+                        .graphicsLayer {
+                            val fraction = viewingScrollPx() / max(viewingItemPx, 1)
+                            alpha = (1f - (fraction - 0.5f) / 0.25f).coerceIn(0f, 1f)
+                        },
+                )
+                Text(
+                    text = compactTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .clearAndSetSemantics {}
+                        .graphicsLayer {
+                            val fraction = viewingScrollPx() / max(viewingItemPx, 1)
+                            alpha = ((fraction - 0.7f) / 0.25f).coerceIn(0f, 1f)
+                        },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The big centred content of a viewing area, like "All alarms are off" in One UI's Clock.
+ *
+ * @param rollingTitle set for a ticking [title] such as a countdown, so only its changed digits move.
+ * @param status shown as a capsule below the title, usually a [StatusBadge].
+ */
+@Composable
+fun OneUiHero(
+    eyebrow: String,
+    title: String,
+    modifier: Modifier = Modifier,
+    eyebrowIcon: ImageVector? = null,
+    eyebrowIconTint: Color = Nanar.colors.textSecondary,
+    dataSource: nl.nanartravel.app.data.repository.DataSourceStatus? = null,
+    subtitle: String? = null,
+    rollingTitle: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    status: (@Composable () -> Unit)? = null,
+) {
+    val c = Nanar.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier.oneUiBouncyClickable(onClick, CardShape, OneUiMotion.CardPressedScale)
+                } else {
+                    Modifier.clip(CardShape)
+                },
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (eyebrowIcon != null) {
+                Icon(
+                    imageVector = eyebrowIcon,
+                    contentDescription = null,
+                    tint = eyebrowIconTint,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            // Measured last, so the data source pill keeps its room and a long eyebrow shrinks instead.
+            OneUiRollingText(
+                text = eyebrow,
+                style = MaterialTheme.typography.labelLarge,
+                color = c.textSecondary,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (dataSource != null) {
+                DataSourcePill(status = dataSource)
+            }
+        }
+
+        if (rollingTitle) {
+            OneUiRollingText(
+                text = title,
+                style = MaterialTheme.typography.displayMedium.copy(fontSize = 42.sp),
+                color = c.textPrimary,
+            )
+        } else {
+            AnimatedContent(
+                targetState = title,
+                transitionSpec = { oneUiRollTransition() },
+                label = "heroTitle",
+                modifier = Modifier.fillMaxWidth(),
+            ) { shown ->
+                // Long station names shrink to fit instead of being cut off.
+                BasicText(
+                    text = shown,
+                    style = MaterialTheme.typography.displayMedium.merge(
+                        TextStyle(color = c.textPrimary, textAlign = TextAlign.Center, fontFeatureSettings = "tnum"),
+                    ),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = 42.sp, stepSize = 1.sp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        if (subtitle != null) {
+            OneUiRollingText(
+                text = subtitle,
+                style = MaterialTheme.typography.titleSmall,
+                color = c.accent,
+            )
+        }
+        if (status != null) {
+            Spacer(Modifier.height(4.dp))
+            status()
+        }
+    }
+}
+

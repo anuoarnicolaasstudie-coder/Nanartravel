@@ -1,0 +1,899 @@
+package nl.nanartravel.app.ui.planner
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import java.time.LocalDateTime
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.repository.DataSourceStatus
+import nl.nanartravel.app.data.repository.SavedRoute
+import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.ui.components.ChipShape
+import nl.nanartravel.app.ui.components.CrowdIndicator
+import nl.nanartravel.app.ui.components.DelayChip
+import nl.nanartravel.app.ui.components.IconDisc
+import nl.nanartravel.app.ui.components.OneUiBottomSheet
+import nl.nanartravel.app.ui.components.OneUiChip
+import nl.nanartravel.app.ui.components.OneUiEmptyCard
+import nl.nanartravel.app.ui.components.OneUiLoadingCard
+import nl.nanartravel.app.ui.components.OneUiOfflineCard
+import nl.nanartravel.app.ui.components.OneUiStaleDataNotice
+import nl.nanartravel.app.ui.components.OneUiHero
+import nl.nanartravel.app.ui.components.OneUiIconButton
+import nl.nanartravel.app.ui.components.OneUiRollingText
+import nl.nanartravel.app.ui.components.OneUiSearchField
+import nl.nanartravel.app.ui.components.OneUiSectionHeader
+import nl.nanartravel.app.ui.components.OneUiViewingInteractionLayout
+import nl.nanartravel.app.ui.components.PillShape
+import nl.nanartravel.app.ui.components.PressableSurface
+import nl.nanartravel.app.ui.components.ScreenMargin
+import nl.nanartravel.app.ui.components.SquircleCard
+import nl.nanartravel.app.ui.components.StatusBadge
+import nl.nanartravel.app.ui.components.fullBleed
+import nl.nanartravel.app.ui.components.groupedShape
+import nl.nanartravel.app.ui.components.oneUiBouncyClickable
+import nl.nanartravel.app.ui.components.CollapsibleDisruptionBanner
+import nl.nanartravel.app.ui.components.InlineTripDisruptionCard
+import nl.nanartravel.app.ui.i18n.countdown
+import nl.nanartravel.app.ui.i18n.currentStrings
+import nl.nanartravel.app.ui.i18n.duration
+import nl.nanartravel.app.ui.i18n.euro
+import nl.nanartravel.app.ui.i18n.platformLabel
+import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.theme.OneUiMotion
+import nl.nanartravel.app.ui.theme.oneUiRollTransition
+import nl.nanartravel.app.ui.trips.JourneyTripControls
+import nl.nanartravel.app.util.hhmm
+
+private enum class StationPickerTarget { FROM, TO }
+
+@Composable
+fun PlannerScreen(
+    state: PlannerUiState,
+    themeMode: ThemeMode,
+    onCycleTheme: () -> Unit,
+    onSwapStations: () -> Unit,
+    onSelectFrom: (Station) -> Unit,
+    onSelectTo: (Station) -> Unit,
+    onSelectSavedRoute: (SavedRoute) -> Unit,
+    onSetQueryMoment: (TimeMode, LocalDateTime) -> Unit,
+    onStepTimeMinutes: (Long) -> Unit,
+    onResetTimeNow: (TimeMode) -> Unit,
+    onApplyOptions: (JourneyOptions) -> Unit,
+    onLoadEarlier: () -> Unit,
+    onLoadLater: () -> Unit,
+    onToggleSaveCurrentRoute: () -> Unit,
+    onSelectJourney: (Journey) -> Unit,
+    onDismissJourney: () -> Unit,
+    modifier: Modifier = Modifier,
+    tripControls: JourneyTripControls = JourneyTripControls(),
+    onRefresh: (() -> Unit)? = null,
+    onUseCurrentLocation: (Boolean) -> Unit = {},
+    onSearchStations: (String) -> Unit = {},
+) {
+    val s = currentStrings
+    var pickerTarget by rememberSaveable { mutableStateOf<StationPickerTarget?>(null) }
+    var showTimeSheet by rememberSaveable { mutableStateOf(false) }
+    var showOptionsSheet by rememberSaveable { mutableStateOf(false) }
+    var pendingGpsAsOrigin by remember { mutableStateOf(true) }
+    val locationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+    ) { _ ->
+        onUseCurrentLocation(pendingGpsAsOrigin)
+    }
+    val requestCurrentLocation: (Boolean) -> Unit = { asOrigin ->
+        pendingGpsAsOrigin = asOrigin
+        locationPermissionLauncher.launch(
+            arrayOf(
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+        )
+    }
+
+    OneUiViewingInteractionLayout(
+        title = s.tabPlanner,
+        compactTitle = "${state.fromStation.shortName} → ${state.toStation.shortName}",
+        themeMode = themeMode,
+        onCycleTheme = onCycleTheme,
+        modifier = modifier,
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
+        // The answer is in the list, so the header only takes the room its content needs.
+        viewingFraction = 0.2f,
+        minViewingHeight = 120.dp,
+        viewingContent = {
+            PlannerViewingHeader(
+                nextCommute = state.nextCommute,
+                fallbackFrom = state.fromStation,
+                fallbackTo = state.toStation,
+                dataSource = state.dataSource,
+                activeDisruptionSummary = state.activeDisruptionSummary,
+                activeDisruptions = state.activeDisruptions,
+                onClickCommute = { state.nextCommute?.journey?.let(onSelectJourney) },
+            )
+        },
+    ) {
+        // Quick-tap saved route pills
+        if (state.savedRoutes.isNotEmpty()) {
+            item(key = "saved_pills", contentType = "saved_pills") {
+                SavedRoutePillsRow(
+                    savedRoutes = state.savedRoutes,
+                    currentFromId = state.fromStation.id,
+                    currentToId = state.toStation.id,
+                    onSelectRoute = onSelectSavedRoute,
+                )
+            }
+        }
+
+        // Thumb-friendly "Van / Naar" search card
+        item(key = "search_card", contentType = "search_card") {
+            VanNaarSearchCard(
+                fromStation = state.fromStation,
+                toStation = state.toStation,
+                timeLabel = plannerTimeLabel(state, s),
+                isCustomTime = state.customDateTime != null,
+                options = state.options,
+                isSaved = state.isCurrentRouteSaved,
+                onPickFrom = { pickerTarget = StationPickerTarget.FROM },
+                onPickTo = { pickerTarget = StationPickerTarget.TO },
+                onUseCurrentLocation = { requestCurrentLocation(true) },
+                onSwap = onSwapStations,
+                onOpenTimeSheet = { showTimeSheet = true },
+                onOpenOptions = { showOptionsSheet = true },
+                onStepMinutes = onStepTimeMinutes,
+                onToggleSave = onToggleSaveCurrentRoute,
+            )
+        }
+
+        item(key = "results_header", contentType = "section_header") {
+            OneUiSectionHeader(
+                title = s.travelAdviceHeader(state.journeys.size),
+            )
+        }
+
+        if (state.journeys.isEmpty()) {
+            item(key = "no_journeys", contentType = "empty") {
+                when (state.dataSource) {
+                    DataSourceStatus.LOADING -> OneUiLoadingCard(s.loadingJourneys, Modifier.animateItem())
+                    DataSourceStatus.OFFLINE -> OneUiOfflineCard(onRefresh, Modifier.animateItem())
+                    DataSourceStatus.LIVE_NS, DataSourceStatus.LIVE_OTHER -> OneUiEmptyCard(
+                        icon = Icons.Rounded.SearchOff,
+                        title = s.noJourneysTitle,
+                        message = s.noJourneysMessage,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        } else {
+            if (state.dataSource == DataSourceStatus.OFFLINE) {
+                item(key = "stale_notice", contentType = "note") {
+                    OneUiStaleDataNotice(onRefresh, Modifier.animateItem())
+                }
+            }
+            item(key = "load_earlier", contentType = "pager") {
+                ResultsPagerButton(
+                    text = s.earlier,
+                    icon = Icons.Rounded.KeyboardArrowUp,
+                    enabled = state.canLoadEarlier,
+                    onClick = onLoadEarlier,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+
+        items(items = state.journeys, key = { it.id }, contentType = { "journey" }) { journey ->
+            JourneyOptionCard(
+                journey = journey,
+                onClick = { onSelectJourney(journey) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
+        if (state.journeys.isNotEmpty()) {
+            item(key = "load_later", contentType = "pager") {
+                ResultsPagerButton(
+                    text = s.later,
+                    icon = Icons.Rounded.KeyboardArrowDown,
+                    enabled = state.canLoadLater,
+                    onClick = onLoadLater,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+        if (state.journeys.any { it.fareIsEstimate }) {
+            item(key = "fare_note", contentType = "note") {
+                Text(
+                    text = s.estimatedFareNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Nanar.colors.textTertiary,
+                    modifier = Modifier
+                        .animateItem()
+                        .padding(horizontal = 8.dp),
+                )
+            }
+        }
+    }
+
+    // Expandable step-by-step timeline BottomSheet
+    if (state.selectedJourney != null) {
+        JourneyDetailSheet(
+            journey = state.selectedJourney,
+            onDismiss = onDismissJourney,
+            tripControls = tripControls,
+        )
+    }
+
+    if (showTimeSheet) {
+        DateTimePickerSheet(
+            initialMode = state.timeMode,
+            initialMoment = state.queryDateTime,
+            today = state.today,
+            onConfirm = onSetQueryMoment,
+            onNow = onResetTimeNow,
+            onDismiss = { showTimeSheet = false },
+        )
+    }
+
+    if (showOptionsSheet) {
+        JourneyOptionsSheet(
+            initial = state.options,
+            onApply = onApplyOptions,
+            onDismiss = { showOptionsSheet = false },
+        )
+    }
+
+    // Station picker BottomSheet
+    if (pickerTarget != null) {
+        val isFrom = pickerTarget == StationPickerTarget.FROM
+        StationPickerSheet(
+            title = if (isFrom) s.pickOriginTitle else s.pickDestinationTitle,
+            stations = state.stations,
+            searchResults = state.stationSearchResults,
+            isSearching = state.isSearchingStations,
+            onSearchStations = onSearchStations,
+            currentLocationStation = state.currentLocationStation,
+            onUseCurrentLocation = {
+                requestCurrentLocation(isFrom)
+                pickerTarget = null
+            },
+            onSelect = { station ->
+                if (isFrom) {
+                    onSelectFrom(station)
+                } else {
+                    onSelectTo(station)
+                }
+                pickerTarget = null
+            },
+            onDismiss = { pickerTarget = null },
+        )
+    }
+}
+
+@Composable
+private fun PlannerViewingHeader(
+    nextCommute: NextCommuteInfo?,
+    fallbackFrom: Station,
+    fallbackTo: Station,
+    dataSource: nl.nanartravel.app.data.repository.DataSourceStatus,
+    activeDisruptionSummary: String?,
+    activeDisruptions: List<nl.nanartravel.app.data.model.Disruption> = emptyList(),
+    onClickCommute: () -> Unit,
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (nextCommute != null) {
+            val firstLeg = nextCommute.journey.transitLegs.firstOrNull()
+            OneUiHero(
+                eyebrow = "${s.nextTripPrefix} · ${nextCommute.route.label}",
+                eyebrowIcon = Icons.Rounded.PushPin,
+                eyebrowIconTint = c.amber,
+                dataSource = nextCommute.dataSource,
+                title = "${s.inPrefix} ${heroCountdown(rememberSecondsUntil(nextCommute.departure), s)}",
+                rollingTitle = true,
+                subtitle = firstLeg?.let { leg ->
+                    buildString {
+                        append(nextCommute.journey.departure.hhmm())
+                        if (leg.departurePlatform != null && leg.arrivalPlatform != null) {
+                            append(" · ${s.platformLabel(leg.mode, leg.departurePlatform)} → ${leg.arrivalPlatform}")
+                        }
+                    }
+                },
+                onClick = onClickCommute,
+                status = {
+                    StatusBadge(
+                        text = commuteStatusText(nextCommute, s),
+                        ok = !nextCommute.isDisrupted,
+                        severe = nextCommute.isSevere,
+                    )
+                },
+            )
+        } else {
+            OneUiHero(
+                eyebrow = s.tabPlanner,
+                dataSource = dataSource,
+                title = "${fallbackFrom.shortName} → ${fallbackTo.shortName}",
+                // Saying nothing while loading: "no delays" would be a promise without any data behind it.
+                status = if (dataSource == DataSourceStatus.LOADING) {
+                    null
+                } else {
+                    {
+                        when {
+                            dataSource == DataSourceStatus.OFFLINE -> StatusBadge(text = s.offlineStatus, ok = false)
+                            activeDisruptionSummary != null -> StatusBadge(text = s.nsNotice(activeDisruptionSummary), ok = false)
+                            else -> StatusBadge(text = s.noDelaysOnRoute, ok = true)
+                        }
+                    }
+                },
+            )
+        }
+        if (activeDisruptions.isNotEmpty()) {
+            CollapsibleDisruptionBanner(
+                disruptions = activeDisruptions,
+                modifier = Modifier.padding(horizontal = ScreenMargin),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SavedRoutePillsRow(
+    savedRoutes: List<SavedRoute>,
+    currentFromId: String,
+    currentToId: String,
+    onSelectRoute: (SavedRoute) -> Unit,
+) {
+    val c = Nanar.colors
+    Row(
+        modifier = Modifier
+            .fullBleed()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = ScreenMargin),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        savedRoutes.forEach { route ->
+            OneUiChip(
+                text = route.label,
+                selected = route.from.id == currentFromId && route.to.id == currentToId,
+                onClick = { onSelectRoute(route) },
+                leadingIcon = if (route.pinned) Icons.Rounded.PushPin else null,
+                leadingIconTint = c.amber,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VanNaarSearchCard(
+    fromStation: Station,
+    toStation: Station,
+    timeLabel: String,
+    isCustomTime: Boolean,
+    options: JourneyOptions,
+    isSaved: Boolean,
+    onPickFrom: () -> Unit,
+    onPickTo: () -> Unit,
+    onUseCurrentLocation: () -> Unit,
+    onSwap: () -> Unit,
+    onOpenTimeSheet: () -> Unit,
+    onOpenOptions: () -> Unit,
+    onStepMinutes: (Long) -> Unit,
+    onToggleSave: () -> Unit,
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    var swapCount by remember { mutableIntStateOf(0) }
+    val rotation by animateFloatAsState(
+        targetValue = swapCount * 180f,
+        animationSpec = spring(),
+        label = "swapRotation",
+    )
+
+    SquircleCard(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                StationFieldRow(
+                    label = s.fromLabel,
+                    station = fromStation,
+                    dotColor = c.accent,
+                    onClick = onPickFrom,
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 22.dp),
+                    color = c.divider,
+                    thickness = 1.dp,
+                )
+                StationFieldRow(
+                    label = s.toLabel,
+                    station = toStation,
+                    dotColor = c.amber,
+                    onClick = onPickTo,
+                )
+            }
+
+            // The two route actions share a rail, so they can never crowd out the time controls.
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OneUiIconButton(
+                    icon = Icons.Rounded.SwapVert,
+                    contentDescription = s.swapLabel,
+                    onClick = {
+                        swapCount++
+                        onSwap()
+                    },
+                    tint = c.accent,
+                    container = c.accentContainer,
+                    iconModifier = Modifier.graphicsLayer { rotationZ = rotation },
+                )
+                OneUiIconButton(
+                    icon = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    contentDescription = if (isSaved) s.routeSavedLabel else s.saveRouteLabel,
+                    onClick = onToggleSave,
+                    tint = if (isSaved) c.amber else c.textSecondary,
+                    container = if (isSaved) c.amberContainer else c.cardElevated,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // The From field already names the address, so the chip only says what it does.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OneUiChip(
+                text = s.currentLocation,
+                selected = fromStation.isCurrentLocation,
+                onClick = onUseCurrentLocation,
+                leadingIcon = Icons.Rounded.MyLocation,
+                leadingIconTint = if (fromStation.isCurrentLocation) c.onAccent else c.accent,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.weight(1f))
+            OptionsPill(
+                firstMile = options.firstMile,
+                lastMile = options.lastMile,
+                changedCount = options.changedCount,
+                onOpenOptions = onOpenOptions,
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        TimeStepperRow(
+            timeLabel = timeLabel,
+            isCustomTime = isCustomTime,
+            onStepMinutes = onStepMinutes,
+            onOpenTimeSheet = onOpenTimeSheet,
+        )
+    }
+}
+
+@Composable
+private fun TimeStepperRow(
+    timeLabel: String,
+    isCustomTime: Boolean,
+    onStepMinutes: (Long) -> Unit,
+    onOpenTimeSheet: () -> Unit,
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        TimeStepButton(label = "−15 min", onClickLabel = s.fifteenMinutesEarlier) { onStepMinutes(-15) }
+
+        PressableSurface(
+            onClick = onOpenTimeSheet,
+            shape = PillShape,
+            color = if (isCustomTime) c.amberContainer else c.cardElevated,
+            onClickLabel = s.chooseDateTime,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = if (isCustomTime) c.amber else c.accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                OneUiRollingText(
+                    text = timeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isCustomTime) c.onAmberContainer else c.textPrimary,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
+
+        TimeStepButton(label = "+15 min", onClickLabel = s.fifteenMinutesLater) { onStepMinutes(15) }
+    }
+}
+
+@Composable
+private fun TimeStepButton(label: String, onClickLabel: String, onClick: () -> Unit) {
+    val c = Nanar.colors
+    PressableSurface(
+        onClick = onClick,
+        shape = PillShape,
+        color = c.cardElevated,
+        onClickLabel = onClickLabel,
+        modifier = Modifier.fillMaxHeight(),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = c.textSecondary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun StationFieldRow(
+    label: String,
+    station: Station,
+    dotColor: Color,
+    onClick: () -> Unit,
+) {
+    val c = Nanar.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .oneUiBouncyClickable(onClick, ChipShape, OneUiMotion.CardPressedScale)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .background(dotColor, PillShape),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = c.textSecondary,
+            )
+            Text(
+                text = station.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = stationIcon(station),
+            contentDescription = null,
+            tint = if (station.isCurrentLocation) c.accent else c.textTertiary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun JourneyOptionCard(
+    journey: Journey,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    val firstLeg = journey.transitLegs.firstOrNull() ?: journey.legs.first()
+    val depDelay = firstLeg.departureDelayMin
+
+    SquircleCard(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+        // Times and delay wrap onto a second line on narrow screens instead of being cut off.
+        Row(modifier = Modifier.fillMaxWidth()) {
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (depDelay > 0) {
+                    Text(
+                        text = journey.plannedDeparture.hhmm(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.textTertiary,
+                        textDecoration = TextDecoration.LineThrough,
+                    )
+                }
+                AnimatedContent(
+                    targetState = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
+                    transitionSpec = { oneUiRollTransition() },
+                    label = "journeyTimes",
+                ) { times ->
+                    Text(
+                        text = times,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = if (depDelay > 0) c.delayRed else c.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                DelayChip(delayMin = journey.maxDelayMin)
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = s.duration(journey.durationMin),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (journey.fareCents != null) {
+                    Text(
+                        text = s.euro(journey.fareCents) + if (journey.fareIsEstimate) "*" else "",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                // The busiest ride decides, also when the plan starts with a tram that has no forecast.
+                CrowdIndicator(level = journey.transitLegs.mapNotNull { it.crowd }.maxByOrNull { it.persons })
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        JourneyFlowRow(journey)
+        Spacer(Modifier.height(10.dp))
+        JourneySummaryRow(journey)
+
+        if (journey.hasMissedConnection) {
+            Spacer(Modifier.height(8.dp))
+            StatusBadge(text = s.missedConnection, ok = false, severe = true)
+        }
+
+        if (journey.disruptions.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            InlineTripDisruptionCard(
+                disruption = journey.disruptions.first(),
+                compact = true,
+            )
+        }
+    }
+}
+
+@Composable
+fun StationPickerSheet(
+    title: String,
+    stations: List<Station>,
+    onSelect: (Station) -> Unit,
+    onDismiss: () -> Unit,
+    searchResults: List<Station> = emptyList(),
+    isSearching: Boolean = false,
+    onSearchStations: (String) -> Unit = {},
+    currentLocationStation: Station? = null,
+    onUseCurrentLocation: (() -> Unit)? = null,
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(query) {
+        onSearchStations(query)
+    }
+    val filtered = remember(stations, searchResults, query) {
+        if (query.isBlank()) {
+            stations
+        } else if (searchResults.isNotEmpty()) {
+            searchResults
+        } else {
+            stations.filter {
+                it.name.contains(query, ignoreCase = true) ||
+                    it.shortName.contains(query, ignoreCase = true)
+            }
+        }
+    }
+
+    OneUiBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = c.textPrimary,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+
+            OneUiSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = s.searchStationPlaceholder,
+            )
+
+            if (onUseCurrentLocation != null) {
+                OneUiChip(
+                    text = currentLocationStation?.name ?: s.useCurrentLocation,
+                    selected = currentLocationStation != null,
+                    onClick = onUseCurrentLocation,
+                    leadingIcon = Icons.Rounded.MyLocation,
+                    leadingIconTint = c.accent,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+
+            if (filtered.isEmpty()) {
+                Text(
+                    text = if (isSearching) s.searchingPlaces else s.noPlacesFound,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.textSecondary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                )
+            }
+
+            // Yields height to the keyboard rather than pushing the search field off-screen.
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 420.dp),
+            ) {
+                itemsIndexed(
+                    items = filtered,
+                    key = { _, station -> station.id },
+                    contentType = { _, _ -> "station" },
+                ) { index, station ->
+                    StationPickerRow(
+                        station = station,
+                        index = index,
+                        count = filtered.size,
+                        onClick = { onSelect(station) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StationPickerRow(
+    station: Station,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .oneUiBouncyClickable(onClick, groupedShape(index, count), OneUiMotion.CardPressedScale)
+            .background(c.card),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconDisc(
+                icon = stationIcon(station),
+                tint = if (station.isBusStop && !station.isCurrentLocation) c.amber else c.accent,
+                container = if (station.isBusStop && !station.isCurrentLocation) c.amberContainer else c.accentContainer,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = station.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.textPrimary,
+                )
+                Text(
+                    text = when {
+                        station.isCurrentLocation -> s.currentLocation
+                        station.isAddress -> s.addressSubtitle
+                        station.isBusStop -> s.busTramStopSubtitle
+                        else -> s.trainStationSubtitle
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary,
+                )
+            }
+            // Only a built-in station's id is a code people know, like UT. Search results have internal ids.
+            if (station.isTransitStop && station.stopCode == null && !station.isBusStop) {
+                Text(
+                    text = station.id.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textTertiary,
+                )
+            }
+        }
+        if (index < count - 1) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 66.dp, end = 14.dp),
+                color = c.divider,
+                thickness = 1.dp,
+            )
+        }
+    }
+}

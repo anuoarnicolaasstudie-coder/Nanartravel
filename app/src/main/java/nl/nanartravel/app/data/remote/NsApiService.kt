@@ -1,0 +1,81 @@
+package nl.nanartravel.app.data.remote
+
+import java.util.concurrent.TimeUnit
+import nl.nanartravel.app.BuildConfig
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.GET
+import retrofit2.http.Query
+
+/**
+ * Retrofit client for the official NS Reisinformatie API.
+ * Base URL: https://gateway.apiportal.ns.nl/reisinformatie-api/
+ */
+interface NsApiService {
+
+    @GET("api/v2/departures")
+    suspend fun getDepartures(
+        @Query("station") stationCode: String,
+        @Query("maxJourneys") maxJourneys: Int = 35,
+    ): NsDeparturesResponse
+
+    @GET("api/v3/trips")
+    suspend fun getTrips(
+        @Query("fromStation") fromCode: String? = null,
+        @Query("toStation") toCode: String? = null,
+        @Query("dateTime") dateTime: String? = null,
+        @Query("searchForArrival") searchForArrival: Boolean? = null,
+        @Query("addChangeTime") addChangeTime: Int? = null,
+        @Query("searchForAccessibleTrip") searchForAccessibleTrip: Boolean? = null,
+    ): NsTripsResponse
+
+    @GET("api/v2/stations")
+    suspend fun getStations(): NsStationsResponse
+
+    @GET("api/v3/disruptions")
+    suspend fun getDisruptions(
+        @Query("isActive") isActive: Boolean = true,
+    ): List<NsDisruptionDto>
+
+    companion object {
+        const val BASE_URL = "https://gateway.apiportal.ns.nl/reisinformatie-api/"
+        val USER_AGENT: String = buildString {
+            append("Nanartravel/0.9-beta (Android; nl.nanartravel.app")
+            BuildConfig.REQUEST_CONTACT.takeIf { it.isNotBlank() }?.let { append("; ").append(it) }
+            append(")")
+        }
+
+        /** @param languageProvider "nl" or "en": NS translates disruptions and messages when asked to. */
+        fun create(
+            apiKeyProvider: () -> String = { BuildConfig.NS_API_KEY },
+            languageProvider: () -> String = { "nl" },
+        ): NsApiService {
+            val authInterceptor = Interceptor { chain ->
+                val language = languageProvider()
+                val url = chain.request().url.newBuilder().addQueryParameter("lang", language).build()
+                val request = chain.request().newBuilder()
+                    .url(url)
+                    .header("Accept-Language", language)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Ocp-Apim-Subscription-Key", apiKeyProvider())
+                    .header("Accept", "application/json")
+                    .build()
+                chain.proceed(request)
+            }
+            val client = OkHttpClient.Builder()
+                .addInterceptor(authInterceptor)
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build()
+
+            return Retrofit.Builder()
+                .baseUrl(BASE_URL)
+                .client(client)
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+                .create(NsApiService::class.java)
+        }
+    }
+}

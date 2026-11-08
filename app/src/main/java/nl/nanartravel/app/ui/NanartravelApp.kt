@@ -1,0 +1,323 @@
+package nl.nanartravel.app.ui
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import nl.nanartravel.app.AppContainer
+import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.ui.components.AppTab
+import nl.nanartravel.app.ui.components.FloatingBarEdgeFade
+import nl.nanartravel.app.ui.components.OneUiFloatingBar
+import nl.nanartravel.app.ui.components.PlatformAlertBanner
+import nl.nanartravel.app.ui.components.backdropSource
+import nl.nanartravel.app.ui.components.rememberBackdropState
+import nl.nanartravel.app.ui.departures.DeparturesScreen
+import nl.nanartravel.app.ui.departures.DeparturesViewModel
+import nl.nanartravel.app.ui.i18n.currentStrings
+import nl.nanartravel.app.ui.i18n.stringsFor
+import nl.nanartravel.app.ui.planner.PlannerScreen
+import nl.nanartravel.app.ui.planner.PlannerViewModel
+import nl.nanartravel.app.ui.saved.SavedScreen
+import nl.nanartravel.app.ui.saved.SavedViewModel
+import nl.nanartravel.app.ui.settings.SettingsScreen
+import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.trips.JourneyTripControls
+import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
+import nl.nanartravel.app.data.model.Journey
+
+@Composable
+fun NanartravelApp(
+    container: AppContainer,
+    themeMode: ThemeMode,
+    onCycleTheme: () -> Unit,
+    openTripId: Long? = null,
+    onTripOpened: () -> Unit = {},
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    val context = LocalContext.current
+    var currentTab by rememberSaveable { mutableStateOf(AppTab.PLANNER) }
+    var showAddRouteSheet by rememberSaveable { mutableStateOf(false) }
+
+    val plannerVm: PlannerViewModel = viewModel(
+        factory = PlannerViewModel.Factory(
+            transit = container.transit,
+            savedRepo = container.savedRoutes,
+            locationTracker = container.locationTracker,
+            settings = container.settings,
+        ),
+    )
+    val departuresVm: DeparturesViewModel = viewModel(
+        factory = DeparturesViewModel.Factory(
+            transit = container.transit,
+            settings = container.settings,
+        ),
+    )
+    val savedVm: SavedViewModel = viewModel(
+        factory = SavedViewModel.Factory(container.transit, container.savedRoutes, container.alertWatcher),
+    )
+
+    val tripsVm: ScheduledTripsViewModel = viewModel(
+        factory = ScheduledTripsViewModel.Factory(container.scheduledTrips, container.notifier) {
+            stringsFor(container.settings.language.value)
+        },
+    )
+    val scheduledTrips by tripsVm.trips.collectAsStateWithLifecycle()
+    // The journey whose test reminder waits for the answer to the notification permission.
+    var pendingTestReminder by remember { mutableStateOf<Journey?>(null) }
+
+    val savedAlertCountFlow = remember(container.savedRoutes) {
+        container.savedRoutes.routes
+            .map { routes -> routes.count { it.platformAlerts } }
+            .distinctUntilChanged()
+    }
+    val savedAlertCount by savedAlertCountFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val activeAlert by container.alertWatcher.activeAlert.collectAsStateWithLifecycle()
+
+    // Request POST_NOTIFICATIONS on Android 13+ when needed
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { granted ->
+            pendingTestReminder?.let { journey ->
+                if (granted) {
+                    tripsVm.testReminder(journey)
+                } else {
+                    Toast.makeText(context, s.notificationsOff, Toast.LENGTH_SHORT).show()
+                }
+            }
+            pendingTestReminder = null
+        },
+    )
+
+    // Asked when the traveller turns on an alert or reminder, when it is clear what it is for.
+    val requestNotificationPermissionIfNeeded = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !container.notifier.canNotify()) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Back goes home first, so only the Planner tab leaves the app. Open sheets handle Back themselves.
+    BackHandler(enabled = currentTab != AppTab.PLANNER) { currentTab = AppTab.PLANNER }
+
+    val tripControls = remember(scheduledTrips) {
+        JourneyTripControls(
+            trips = scheduledTrips,
+            onToggleSaved = tripsVm::toggleSaved,
+            onSetReminder = { journey, minutes ->
+                if (minutes != null) requestNotificationPermissionIfNeeded()
+                tripsVm.setReminder(journey, minutes)
+            },
+            onSetTransferAlerts = { journey, enabled ->
+                if (enabled) requestNotificationPermissionIfNeeded()
+                tripsVm.setTransferAlerts(journey, enabled)
+            },
+            onTestReminder = { journey ->
+                if (container.notifier.canNotify()) {
+                    tripsVm.testReminder(journey)
+                } else {
+                    pendingTestReminder = journey
+                    requestNotificationPermissionIfNeeded()
+                }
+            },
+        )
+    }
+
+    // Arriving from a reminder notification: show that trip in the Opgeslagen tab.
+    LaunchedEffect(openTripId) {
+        if (openTripId != null) currentTab = AppTab.SAVED
+    }
+    val requestedTrip = openTripId?.let { id -> scheduledTrips.firstOrNull { it.id == id } }
+
+    val backdrop = rememberBackdropState()
+    // Keeps each tab's scroll position when switching between them.
+    val tabStates = rememberSaveableStateHolder()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Screens draw edge to edge and scroll under the floating elements below, which blur them.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .backdropSource(backdrop)
+                .background(c.canvas),
+        ) {
+            AnimatedContent(
+                targetState = currentTab,
+                transitionSpec = {
+                    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                    (
+                        slideInVertically(
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
+                            initialOffsetY = { fullHeight -> (fullHeight * 0.05f * direction).toInt() },
+                        ) + fadeIn(tween(180))
+                        ) togetherWith (
+                        slideOutVertically(
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
+                            targetOffsetY = { fullHeight -> (-fullHeight * 0.04f * direction).toInt() },
+                        ) + fadeOut(tween(120))
+                        ) using SizeTransform(clip = false)
+                },
+                label = "activeTab",
+            ) { tab ->
+                tabStates.SaveableStateProvider(tab.name) {
+                    when (tab) {
+                        AppTab.PLANNER -> {
+                            val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
+                            PlannerScreen(
+                                state = plannerState,
+                                themeMode = themeMode,
+                                onCycleTheme = onCycleTheme,
+                                onSwapStations = plannerVm::swapStations,
+                                onSelectFrom = plannerVm::selectFromStation,
+                                onSelectTo = plannerVm::selectToStation,
+                                onSelectSavedRoute = plannerVm::selectSavedRoute,
+                                onSetQueryMoment = plannerVm::setQueryMoment,
+                                onStepTimeMinutes = plannerVm::stepTimeMinutes,
+                                onResetTimeNow = plannerVm::resetToNow,
+                                onApplyOptions = plannerVm::setOptions,
+                                onLoadEarlier = plannerVm::loadEarlier,
+                                onLoadLater = plannerVm::loadLater,
+                                onToggleSaveCurrentRoute = plannerVm::toggleSaveCurrentRoute,
+                                onSelectJourney = plannerVm::openJourneyDetails,
+                                onDismissJourney = plannerVm::dismissJourneyDetails,
+                                tripControls = tripControls,
+                                onRefresh = plannerVm::refresh,
+                                onUseCurrentLocation = { asOrigin ->
+                                    plannerVm.useCurrentLocation(asOrigin) {
+                                        Toast.makeText(context, s.locationUnavailable, Toast.LENGTH_LONG).show()
+                                    }
+                                },
+                                onSearchStations = plannerVm::searchStations,
+                            )
+                        }
+
+                        AppTab.DEPARTURES -> {
+                            val departuresState by departuresVm.uiState.collectAsStateWithLifecycle()
+                            DeparturesScreen(
+                                state = departuresState,
+                                themeMode = themeMode,
+                                onCycleTheme = onCycleTheme,
+                                onSelectStation = departuresVm::selectStation,
+                                onSelectModeFilter = departuresVm::setModeFilter,
+                                onRefresh = departuresVm::refresh,
+                                onSearchStations = departuresVm::searchStations,
+                            )
+                        }
+
+                        AppTab.SAVED -> {
+                            val savedState by savedVm.uiState.collectAsStateWithLifecycle()
+                            SavedScreen(
+                                state = savedState,
+                                themeMode = themeMode,
+                                onCycleTheme = onCycleTheme,
+                                showAddSheet = showAddRouteSheet,
+                                onDismissAddSheet = { showAddRouteSheet = false },
+                                onTogglePinned = savedVm::togglePinned,
+                                onTogglePlatformAlerts = { route, enabled ->
+                                    if (enabled) requestNotificationPermissionIfNeeded()
+                                    savedVm.setPlatformAlerts(route, enabled)
+                                },
+                                onDeleteRoute = savedVm::deleteRoute,
+                                onAddRoute = { from, to, pinned, alerts ->
+                                    if (alerts) requestNotificationPermissionIfNeeded()
+                                    savedVm.addRoute(from, to, pinned, alerts)
+                                },
+                                onOpenInPlanner = { route ->
+                                    plannerVm.selectSavedRoute(route)
+                                    currentTab = AppTab.PLANNER
+                                },
+                                tripControls = tripControls,
+                                onDeleteTrip = tripsVm::delete,
+                                requestedTrip = requestedTrip,
+                                onRequestedTripShown = onTripOpened,
+                                onRefresh = savedVm::refresh,
+                                onSearchStations = savedVm::searchStations,
+                            )
+                        }
+
+                        AppTab.SETTINGS -> {
+                            val language by container.settings.language.collectAsStateWithLifecycle()
+                            val platformAlerts by container.settings.platformChangeAlertsEnabled.collectAsStateWithLifecycle()
+                            val departureReminders by container.settings.departureRemindersEnabled.collectAsStateWithLifecycle()
+                            val disruptionWarnings by container.settings.disruptionWarningsEnabled.collectAsStateWithLifecycle()
+                            val walkingSpeed by container.settings.defaultWalkingSpeed.collectAsStateWithLifecycle()
+                            SettingsScreen(
+                                language = language,
+                                onSelectLanguage = container.settings::setLanguage,
+                                themeMode = themeMode,
+                                onSelectTheme = container.settings::setThemeMode,
+                                onCycleTheme = onCycleTheme,
+                                platformAlertsEnabled = platformAlerts,
+                                onSetPlatformAlerts = container.settings::setPlatformChangeAlertsEnabled,
+                                departureRemindersEnabled = departureReminders,
+                                onSetDepartureReminders = container.settings::setDepartureRemindersEnabled,
+                                disruptionWarningsEnabled = disruptionWarnings,
+                                onSetDisruptionWarnings = container.settings::setDisruptionWarningsEnabled,
+                                defaultWalkingSpeed = walkingSpeed,
+                                onSetWalkingSpeed = container.settings::setDefaultWalkingSpeed,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        FloatingBarEdgeFade(
+            backdrop = backdrop,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+        ) {
+            // Amber in-app banner when a platform change occurs on an alert-enabled route
+            PlatformAlertBanner(
+                alert = activeAlert,
+                onDismiss = container.alertWatcher::dismiss,
+                backdrop = backdrop,
+            )
+
+            OneUiFloatingBar(
+                currentTab = currentTab,
+                savedAlertCount = savedAlertCount,
+                onSelectTab = { currentTab = it },
+                backdrop = backdrop,
+                showAddRoute = currentTab == AppTab.SAVED,
+                onAddRoute = { showAddRouteSheet = true },
+            )
+        }
+    }
+}

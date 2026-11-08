@@ -1,0 +1,358 @@
+# Nanartravel — 9292 upgrade handoff
+
+**Read this first if you are continuing this work (any AI model or human).**
+It is updated after every completed step, so the checklist below is the source of truth.
+There is no git repo here, so `git diff` is not available: use the checklist and file map.
+
+## CURRENT WORK: review plan (start here)
+**Goal, in the user's words:** "a nicer 9292 app that fits my Samsung phone's UI aesthetics", for personal use and maybe a
+few friends or family. **Not a commercial or public product.** So no store listing, backend, analytics or crash service.
+
+**The user has authorised every phase below: do not ask before continuing to the next one.** They expect rate limits
+to interrupt the work, so this file must always show where things stand.
+
+**How to continue (any AI model):**
+1. Take the first unticked box below. Read the file map and the matching item in "Critical review".
+2. Do only that item. Keep every file write or edit under 90 lines per tool call.
+3. Run the build (see Build). Fix failures. Check it on the emulator if the item changes the UI or behaviour.
+4. Tick the box, add anything the next person must know, and `git commit`. Then take the next box.
+
+**Emulator rules (learned the hard way):** the user's own phone may be attached over wireless adb. Run `adb devices` and
+always use `adb -s emulator-5554`. Do not use the IDE's screenshot or input tools then: they act on the phone. Screenshots:
+`adb -s emulator-5554 shell screencap -p /sdcard/s.png`, `adb -s emulator-5554 pull /sdcard/s.png <temp file>`, then read the
+file. Send one or two inputs at a time and check the top activity first: a blind tap script once ended up in a Google sign-in
+prompt. Text typed before a sheet opens lands on the screen and can flip the theme.
+
+**Data rules:** Transitous allows non-commercial use, needs attribution and a contact in the User-Agent, and treats more
+than 720 `/plan` calls a day as heavy, so stay light. Never put the user's email in a request unless they ask.
+
+**No git here.** Git is not installed, and its installer needs an administrator prompt that only the user can answer (winget
+with `--scope user` still asks, and hangs until killed). Do not retry. Instead, rollback snapshots are zips in
+`..\OvReisplanner-snapshots\`, made after each phase, without `local.properties`. If git appears later, do 0a and commit.
+`REQUEST_CONTACT` in `local.properties` is optional: an email or website for the Transitous User-Agent, the user's to choose.
+
+**Emulator speed:** after an install it can stay on the splash for 15 s or more with a load above 10, and the keyboard drops
+keystrokes the first time it opens. Wait, look at a screenshot, and retype. This is not an app bug.
+
+### Phase 0: safety
+Checked on the emulator: 0b (Tiel, Station with 7 repeated trips no longer crashes), 0d, 0f, and the Room 2 to 3 migration (all 4
+routes kept). The rest is covered by unit tests or reading the code, and should be looked at on the next emulator pass.
+- [x] 0a. Git repo (branch `main`) with `local.properties` and signing keys ignored. Commit after every ticked box. Before
+  each commit, check that `git grep --cached` finds neither key from `local.properties`. The zip snapshots are no longer needed.
+- [x] 0b. Crash fix: repeated trips on a Transitous board (test stop: Tiel, Station)
+- [x] 0c. Saved routes with a searched stop or address survive a restart (`fromStationJson`, `toStationJson`, Room v3)
+- [x] 0d. Back goes to the Planner tab before leaving the app
+- [x] 0e. First run: no seeded routes, language follows the device, no notification prompt at start, last search remembered
+- [x] 0f. Nav bar no longer shifts on the Saved tab: the add button floats above it
+- [x] 0g. Departure rows expand to show the whole message
+- [x] 0h. The Next trip pill describes that trip, not the current search
+- [x] 0i. Missed connections are shown, using NS `changePossible` and `reachable` as well
+- [x] 0j. A trip with a cancelled leg is no longer offered
+- [x] 0k. Reminders read live data when they fire, and the Settings switch works
+- [x] 0l. Platform alerts stop polling in the background, the banner expires, no repeats after a restart
+- [x] 0m. Add-route searches online, the picker has searching and no-results states
+- [x] 0n. Journey cards show the busiest train's crowd level
+- [x] 0o. Settings: data sources and attribution, plus a contact option for the Transitous User-Agent
+
+### Phase 1: fast and clear
+**Checkpoint 2026-11-06:** 1a to 1h are written, built and unit-tested (green), snapshot `phase1-partial.zip`. **None of it
+has been seen on screen yet**: the emulator thrashed (load 46, host about 1 GB free RAM) and even `adb logcat` hung. Next
+person: first install and look at the Planner (header, Options pill, Earlier pill, countdown), Saved, Departures (a bus
+stop has no IC filter) and Settings, fix what looks wrong, then tick 1a to 1h and go on with 1i. Close other programs or
+restart the PC first if free RAM is under 3 GB.
+In progress: 1a and 1b are written (`minuteTickerFlow` in `util/Time.kt`, `rememberSecondsUntil` and `heroCountdown` in
+`PlannerControls.kt`, `TRANSITOUS_REFRESH_MINUTES` in `LiveTransitRepository`). Tick them once the build passes and the
+emulator shows the countdown moving and the idle frame count low (`dumpsys gfxinfo nl.nanartravel.app reset`, wait 20 s).
+1c and 1d are written too: `viewingFraction` on `OneUiViewingInteractionLayout`, `OptionsPill` replaces the first/last mile
+pills, centred `ResultsPagerButton`. The emulator froze on 2026-11-06 and was cold-booted. If `adb devices` hangs, run
+`adb kill-server`, then `adb start-server`. If it stays offline, stop `qemu-system-x86_64` and start
+`emulator -avd Medium_Phone_API_37.0 -no-snapshot-load`.
+1e to 1h are written and build green: map after the itinerary and no navigate button on the map card, Saved header shows
+the next saved trip and no "0 routes" flash (`isLoaded`), Departures filters only show modes on the board, delays of 3 min
+or less are amber (`MINOR_DELAY_MINUTES`), Settings header smaller without double titles, theme button gone from the top bar.
+**Memory:** the PC has 15.5 GB, often about 1 GB free. During a build the emulator's system server crashes (`Can't find
+service: package`). So build, then `./gradlew.bat --stop`, wait for `adb shell service check package` to say found, then install.
+- [ ] 1a. Clock split from data: journeys recalculated per minute, countdown ticks on its own, nothing renders when idle
+- [ ] 1b. Fewer requests: Transitous routes refresh every few minutes, not every minute
+- [ ] 1c. Results-first Planner: compact search summary that expands, smaller header, Options holds first and last mile
+- [ ] 1d. Compact journey cards, small Earlier and Later controls
+- [ ] 1e. Journey sheet: itinerary first, map after it, Google Maps button only where there is a walk to navigate
+- [ ] 1f. Saved: one clear model and a useful header
+- [ ] 1g. Departures: only filters that apply, calmer delay colours, no ticking seconds, right wording
+- [ ] 1h. Settings: normal header, no double labels. Theme button removed from the top bar
+- [ ] 1i. Picker: recent places, Home and Work
+- [ ] 1j. Accessibility: contrast, 48 dp targets, large text, landscape
+
+### Phase 2: trip companion
+- [ ] 2a. Start trip mode with a live ongoing notification (Android Live Update, check Now Bar on the user's phone)
+- [ ] 2b. "Leave in 4 min" counts to the door-to-door departure
+- [ ] 2c. Missed connection offers a replan from the transfer station
+- [ ] 2d. Background checks for saved trips and alert routes (WorkManager)
+- [ ] 2e. Departures near me (Transitous `stoptimes?center&radius`)
+- [ ] 2f. Tap a departure: stops (NS `v2/journey`), train make-up (`virtual-train-api/api/v1/trein/{n}`), message
+- [ ] 2g. Home screen widget and app shortcuts
+
+### Phase 3: signature design
+- [ ] 3a. Journey ribbon: legs sized by time in real line colours (Transitous `routeColor`)
+- [ ] 3b. Card morphs into the sheet, tab fade-through, list entrance
+- [ ] 3c. Living header: glow follows status and time of day
+- [ ] 3d. Platform flip: split-flap digit and its own haptic, only on a real change
+- [ ] 3e. Train strip: real carriages and facilities in the journey sheet
+- [ ] 3f. Live dot: the train on map and timeline (NS `virtual-train-api/api/vehicle`, Transitous `map/trips`)
+- [ ] 3g. Journey-shaped loading cards, route draw-in, animated splash
+
+### Phase 4: depth
+- [ ] 4a. OV-fiets stock and station facilities (`places-api/v2/ovfiets`, `places-api/v2/places`)
+- [ ] 4b. Disruption overview (`v3/disruptions`, `v3/disruptions/station/{code}`)
+- [ ] 4c. Via station, first class, discount (trip params `viaStation`, `travelClass`, `discount`)
+- [ ] 4d. Share and add to calendar (NS sends `shareUrl`), arrivals board (`v2/arrivals`)
+- [ ] 4e. Signed release build with R8 for the user's phone and for sharing with friends and family
+
+## Rules from the user (do not break these)
+- **Every file write/edit must be under 90 lines per tool call** (they time out otherwise).
+  Split long files into small ones, or write the first chunk and append with further edits.
+- All UI copy goes through **`AppStrings`** (Dutch and English, `ui/i18n`). Never hardcode a sentence, also not in
+  a content description, toast, notification or mapper. Style is One UI 9 (see `ui/components`, `Nanar.colors`).
+- Finish by running `./gradlew.bat assembleDebug testDebugUnitTest` and fixing every failure.
+
+## Build
+The shell has no `JAVA_HOME`. Set it per command, do not change it globally:
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'; ./gradlew.bat assembleDebug testDebugUnitTest --console=plain
+```
+Baseline before this work: BUILD SUCCESSFUL, all tests green.
+
+Build pitfalls learned the hard way:
+- Run builds **in the background and poll** (`runInBackground`, short waits). Tool calls that block for about a
+  minute or more time out. Do not use the IDE `gradle_build` tool: it times out while Gradle keeps running.
+- **Never run two builds at once**: they race in `app/build` (`stripDebugDebugSymbols` NoSuchFileException).
+- `maps-compose` is pinned to **8.3.1**. 8.4.0 and later are built with Kotlin 2.4, which the project's Kotlin
+  2.2.10 compiler cannot read (`Unresolved reference 'with'` everywhere is that symptom).
+
+## Environment facts
+- `local.properties` holds `NS_API_KEY` and `MAPS_API_KEY`. Both are set. Never print or commit them.
+- Emulator `emulator-5554` is attached and usable for testing.
+- Baseline APK (Room DB **version 1**) for the migration test:
+  `%TEMP%\nanartravel-baseline\app-debug-v1db.apk`. Install it, launch, install the new build, launch:
+  the seeded saved routes must survive.
+
+## Critical review (2026-11-05)
+Tested on the emulator and read in the code. Timing figures are from the emulator's debug build, so they overstate it.
+
+**Bugs reproduced:** opening Tiel, Station crashes (`Key ... was already used`, 3 of 39 sampled stops had the trigger) | a saved
+route to a searched address disappears after a restart and cannot be deleted (5 became 4) | Back leaves the app from every
+tab | new users get 4 seeded routes with alerts on, Dutch on an English device, and a notification prompt at once | the nav
+bar shifts on Saved, so a tap on Settings hits a gap | departure messages are cut off and cannot be opened | the Next trip
+pill shows the status of the current search.
+
+**Bugs from the code, not triggered live:** transfer time forced to at least the walk, so a missed connection never shows,
+and NS `changePossible` and `reachable` are ignored | a trip with a cancelled leg shows the other legs as if it works |
+reminders use the saved snapshot | the reminder switch in Settings is never read | platform alerts die with the process, poll
+every 30 s in the background until then, and the banner never expires | add-route cannot search online, and search has no
+loading or empty state | journey cards hide the crowd level when the first leg is a tram or bus.
+
+**Design:** the first journey starts about 85% down the Planner, unreadable at 150% text, and in landscape the search card is
+hidden | the pinned countdown and the search compete as two trips | the journey sheet opens on a map and a big Google Maps
+button, with the train further down | Saved has four overlapping ideas (bookmark, heart, pin, bell) and a header saying "4 saved
+routes" under "Saved routes" under "Saved" | Departures treats +1 min like +27 min, ticks seconds, and offers IC filters on bus
+stops | Settings has a third of the screen empty and names each section twice | the theme button is a stray top-right control |
+contrast: light "On time" 3.37:1, light tertiary 3.24:1, light amber 3.99:1, dark tertiary 4.0:1 (small text needs 4.5:1) | pin and
+delete are 40 dp and time controls 44 dp (48 recommended) | "First mile" is jargon and truncates.
+
+**Keep:** no fake data, the loading and offline states, press feedback, the gliding nav capsule, the wheel picker, the transfer
+card, light mode, and the map's route fit.
+
+**Performance:** 252 frames in 20 idle seconds (rolling digits every second) and the Planner recalculates on the main thread
+every second. 56% of idle and 68% of scrolling frames janky, cold start 2.7 to 7.7 s. Re-measure on the user's S25 Ultra with a
+release build before trusting these.
+
+**Data the NS key can read (all tested, 200):** `v2/arrivals`, `v2/journey?train=`, `v2/price` (with first-class difference),
+`v3/disruptions/station/{code}`, trip params `viaStation`, `discount`, `travelClass`, `excludeHighSpeedTrains` (accepted, not
+checked that results change), `virtual-train-api/api/v1/trein/{n}` (carriages, facilities, seats, bike spots),
+`virtual-train-api/api/vehicle` (318 trains with position, speed, heading), `places-api/v2/ovfiets?station_code=`,
+`places-api/v2/places`. Unused trip fields: `shareUrl`, `punctuality`, `bicycleSpotCount`, `shorterStock`, `partCancelled`.
+
+**Transitous, tested:** `routeColor` on 773 of 1,212 departures, `stoptimes?center=&radius=&n=`, `map/stops`, `map/trips`,
+`withFares=true` on `plan`. A cancelled trip is flagged by Transitous in 14 of 19 cases where OVapi says cancelled.
+
+**Not verified:** Samsung's Now Bar support for third-party apps (test on the phone), and NS's own terms (behind the portal login).
+
+## The request (5 upgrades)
+1. **Motion**: reusable `Modifier.oneUiBouncyClickable` (buttons 0.94f, cards 0.97f,
+   `spring(DampingRatioMediumBouncy, StiffnessMedium)`, `collectIsPressedAsState`, haptic ticks) on all
+   buttons, `SquircleCard`s, route pills, toggles. `AnimatedContent` (vertical slide + fade) on time
+   counters, delay badges, tab switches. `Modifier.animateItem()` on departure and trip lists.
+2. **Planner**: time pill opens a bottom sheet with scroll-wheel hour/minute picker, `< Vandaag >` stepper,
+   `Nu` / `Annuleren` / `OK`. "Opties" sheet: `Begin: Lopen/Fiets/OV-fiets`, `Eind: Lopen/Fiets`,
+   `Toegankelijke reis`, `Haltes dichtbij`, extra transfer `0,2,5,10,15 min`. Results show `€ 12,40`
+   estimates and `Eerder` / `Later` pagination.
+3. **Reminders**: Room `ScheduledTripEntity` in `SavedRouteDb` (timed journey, heart/bell in
+   `JourneyDetailSheet`). "Herinnering voor vertrek" `5/10/15/30 min` plus transfer alerts, via AlarmManager
+   and `PlatformNotifier`. "Test vertrek-herinnering" button previews the countdown notification now.
+4. **Map**: first/last-mile legs in the timeline (`6 min (400m) lopen -> Route >`). `TransitRouteMap`
+   (`GoogleMap`): dotted walking, solid `#3E8BFF` rail, `#FFB300` bus, travel-time bubbles. Pill
+   "Navigeer in Google Maps" on walking legs and the map card: `google.navigation:q=lat,lng&mode=w`,
+   `setPackage("com.google.android.apps.maps")`, browser fallback.
+5. **Verify**: `./gradlew.bat assembleDebug testDebugUnitTest`, fix everything.
+
+Reference screenshots are 9292 (options screen, results, time dialog, journey timeline, full-screen map).
+
+## Design decisions (already made, do not re-litigate)
+- **`Journey` stays the domain object.** First/last-mile legs are `JourneyLeg`s with
+  `accessRole = FIRST_MILE/LAST_MILE`, set by a pure function (`Journey.withAccessLegs(options)`).
+- **A journey to or from a stop has no walk at that end** (user's explicit bug report, this replaces the earlier
+  estimated walks around a made-up anchor point). Access legs exist only for the GPS position and addresses
+  (`Station.isTransitStop == false`), plus real walks a planner returns to a different stop.
+  `withoutWalksInsideStops` removes a walk that stays inside the requested station: Transitous gets coordinates
+  for built-in stations and otherwise ends with `WALK Eindhoven Centraal -> END`. Search results go by stop id.
+- **`JourneyPlanner`** (`data/planning`) wraps `TransitRepository`: decorates, attaches fares, applies
+  `Haltes dichtbij` (prefers walks up to 500 m) and does Eerder/Later paging (always `distinctBy { id }`,
+  LazyColumn keys crash on duplicates). It no longer shifts the query time.
+- **Options that change feasibility go to the repository** (`planJourneys(..., options)`): extra transfer
+  time and accessibility (adds transfer buffer). Live NS: `addChangeTime`, `searchForAccessibleTrip`.
+- **Walking times.** A planner's own walk is kept, unless the traveller chose another mode, the accessible option
+  or another walking speed: then it is worked out from the distance. `Toegankelijke reis` adds 5 min transfer
+  buffer and a slower walking pace.
+- **No sample data in the app.** `MockTransitRepository` is for tests and previews only; `LiveTransitRepository` uses it just
+  as the catalog of built-in stations. No answer means an empty list plus `DataSourceStatus.LOADING` or `OFFLINE`. A source
+  answering "no journeys" counts as live. The last answer per search bridges a new minute and a lost connection (up to 60 min,
+  departed trips are filtered out), under a notice that the times may be out of date. A failed source is retried after 15 s, or
+  right away through `forceRefresh`. Built-in bus stops find their Transitous stop id by name, within 1.5 km of their position.
+- **Crowd.** Show nothing rather than guess. NS sends `crowdForecast` on trips (LOW, MEDIUM, HIGH, UNKNOWN), not on departures.
+- **NS links.** `api/v2/stations` is downloaded once, on the first search. Matching is by name, else within 300 m. Without it
+  a station simply stays on Transitous. NS is only asked for routes where both ends have an NS code.
+- **Place search.** Transitous returns only ten results, so `placeBias` 5 is what keeps other countries out, and the `country`
+  filter removes the rest. Stops sort before addresses before removing duplicates by name, or the city of Dordrecht would
+  hide its station. Cross-border stations such as Dusseldorf are not searchable.
+- **NS details on other routes.** NS refuses coordinates for good: `API_KEY_NOT_ALLOWED_TO_PLAN_DOOR_TO_DOOR`, a limit of
+  the key. So Transitous plans the route, and NS is asked station to station about each stretch of trains. A train is the same
+  by number and planned time (NS may prefix 30). Routes appear first and fill in after, so NS never delays them. The fare is
+  real only if NS has a trip with exactly those trains. With a bus or tram it goes in `liveTrainFareCents` and the total
+  stays an estimate. A train NS calls off removes the route. Test with `adb -s emulator-5554` when a phone is also attached.
+- **Train types.** Sneltrein counts as Intercity and Stoptrein as Sprinter, on both NS and Transitous data. Keep them aligned.
+- **NS messages.** NS leaves a few in Dutch whatever language is asked for. New ones stay as sent and can be added to
+  `EnglishServiceMessages`: a Dutch warning is better than a hidden one.
+- **Disruptions.** NS gives the whole line (`section`) and the affected part (`consequence`). A train is affected when it
+  covers part of that stretch, also without stopping there; starting or ending next to it does not count. NS replacement
+  buses (mode bus, operator NS) match on the town before the comma in their stop name. Regular buses and trams never match.
+  Announcements without sections match whole station names in the title. The planner header shows only what affects a
+  journey on screen, and the `Storingen & werkzaamheden` setting also hides the warnings on cards.
+- **Language.** `NsApiService` sends `Accept-Language` and `lang`, so NS returns English disruptions and messages.
+  Changing language clears the caches and renames the notification channels (`NanartravelApplication`). View
+  models and mappers hand over data, and the UI formats it through `ui/i18n/AppStringsFormats.kt`.
+- **Fares** are estimates (`FareEstimator`): NS degressive per-km table over haversine distance x 1.15, bus
+  base + per-km, OV-fiets rental surcharge. Shown as `€ 12,40*` with a footnote. A real NS `productFare`, when
+  the API returns one, wins and drops the asterisk.
+- **Map**: in-sheet preview with gestures off and a touch-eating overlay (a MapView inside a scrolling sheet
+  fights for drags) plus a full-screen `Dialog` with gestures on and a leg strip, as in 9292.
+  `SchematicRouteMap` (Canvas) is the fallback when the key is blank, in previews, or without Play services.
+- **Reminders**: `AlarmManager`, exact when allowed, otherwise `setAndAllowWhileIdle`; the panel offers a link
+  to the exact-alarm setting. Resync on app start, boot, and exact-alarm permission change. The reminder is
+  relative to the door-to-door departure.
+- **Scheduled trips** store the whole journey as JSON (`JourneyCodec`), so a saved trip can reopen its full
+  timeline without the network. Room goes from v1 to v2 with a real migration (never destructive).
+- **Press feedback**: `collectIsPressedAsState` alone misses quick taps inside a LazyColumn, because press and
+  release are emitted within one frame. `oneUiBouncy` also holds the squish for 90 ms per `Press` interaction.
+- **Search card**: the Vertrek/Aankomst segmented control moved into the time sheet (as in the screenshot),
+  the pill shows the mode. The ±15 min buttons stay.
+
+## File map (under `app/src/main/java/nl/nanartravel/app/`)
+New:
+- `ui/theme/OneUiMotion.kt`: press scales, the bounce spring, `oneUiRollTransition`
+- `ui/components/OneUiBouncyClickable.kt`: `Modifier.oneUiBouncy`, `Modifier.oneUiBouncyClickable`
+- `ui/components/OneUiRollingText.kt`: digits that roll, for clocks and countdowns
+- `ui/components/OneUiWheelPicker.kt`: looping scroll wheel
+- `data/model/Geo.kt` (`GeoPoint`), `data/model/JourneyOptions.kt` (`AccessMode`, `JourneyOptions`)
+- `data/mock/MockCoordinates.kt`: station positions
+- `data/planning/`: `AccessLegs.kt` (`withAccessLegs`), `FareEstimator.kt`, `JourneyPlanner.kt`
+- `data/local/JourneyCodec.kt`, `data/repository/ScheduledTripRepository.kt`
+- `alerts/`: `ReminderPlanner.kt` (pure), `AlarmReminderScheduler.kt`, `DepartureReminderReceiver.kt`
+- `ui/trips/ScheduledTripsViewModel.kt` (also `JourneyTripControls`), `ui/saved/ScheduledTripCard.kt`
+- `ui/planner/`: `DateTimePickerSheet.kt`, `JourneyOptionsSheet.kt`, `PlannerControls.kt`, `ReminderPanel.kt`,
+  `AccessLegCard.kt`
+- `ui/map/`: `RouteMapModel.kt` (pure), `GoogleMapsNavigation.kt`, `TransitRouteMap.kt`, `SchematicRouteMap.kt`,
+  `TransitRouteMapCard.kt`, `TransitRouteMapDialog.kt`
+- `util/Formatting.kt`
+
+Changed: `data/local/SavedRouteDb.kt` (v2, `MIGRATION_1_2`), `data/model/Models.kt`, both transit repositories,
+`data/remote/NsApi*`, `alerts/PlatformNotifier.kt`, `NanartravelApplication.kt`, `MainActivity.kt`,
+`ui/NanartravelApp.kt`, `ui/NanartravelPreviews.kt`, `ui/planner/` (`PlannerScreen`, `PlannerViewModel`,
+`JourneyDetailSheet`), `ui/saved/SavedScreen.kt`, `ui/departures/DeparturesScreen.kt`,
+`ui/components/` (`Controls`, `Squircle`, `Badges`, `FloatingBar`, `OneUiScaffold`, `OneUiSheet`),
+`AndroidManifest.xml`, `res/values/strings.xml`, `app/build.gradle.kts`, `gradle/libs.versions.toml`.
+
+## Checklist (update after each step)
+- [x] 0a. Baseline build green, baseline APK saved
+- [x] 0b. Maps dependencies, manifest placeholder, permissions
+- [x] 1a. `OneUiMotion`, `OneUiBouncyClickable`, `OneUiRollingText`
+- [x] 1b. Applied to `PressableSurface`, `SquircleCard`, switch, segments, tabs, hero, rows
+- [x] 1c. `AnimatedContent` on hero, delay chip, tabs, time rows, time pill; `animateItem()` on lists
+- [x] 2a. Models: `GeoPoint`, `Station.location`, `JourneyOptions`, leg/journey fields, coordinates
+- [x] 2b. Repos take options (mock + live), `JourneyPlanner`, `withAccessLegs`, `FareEstimator`
+- [x] 2c. ViewModel: date+time, options, paging
+- [x] 2d. UI: wheel picker + time sheet, options sheet, search card, price, Eerder/Later
+- [x] 3a. Room v2 + migration, `JourneyCodec`, `ScheduledTripRepository` (verified `MIGRATION_1_2` matches `NanartravelDatabase_Impl`)
+- [x] 3b. `ReminderPlanner`, `AlarmReminderScheduler`, `DepartureReminderReceiver`, `showReminder`, manifest
+- [x] 3c. UI: heart/bell, `ReminderPanel`, test button, Saved-tab list, deep link from notification
+- [x] 4a. `RouteMapModel`, `GoogleMapsNavigation`
+- [x] 4b. `TransitRouteMap`, `SchematicRouteMap`, map card, full-screen dialog
+- [x] 4c. Access-leg cards in the timeline, Navigeer pills
+- [x] 5a. New unit tests written (`JourneyPlannerTest`, `FareEstimatorTest`, `JourneyCodecTest`,
+  `ReminderPlannerTest`, `ScheduledTripRepositoryTest`, `RouteMapModelTest`, `PlannerViewModelTest`)
+- [x] 5b. `assembleDebug testDebugUnitTest` green (re-run after any further change)
+- [x] 5c. Emulator verified: Room migration from the baseline APK keeps all 4 routes, time sheet, options
+  (live NS accepts the new params, real fare shown), reminder panel, test notification with countdown, alarm
+  armed in `dumpsys alarm` and `DepartureReminderReceiver` broadcast tested, notification deep link opens
+  `JourneyDetailSheet` on `Opgeslagen` tab, Saved-tab trip, real Google map with bubbles and dotted leg
+  (in light and dark mode), Google Maps intent, and `Eerder` / `Later` pagination
+- [x] 5d. Final review, unused imports cleaned up, this file marked complete
+- [x] 6a. v0.9 Beta — Live Dutch Bus, Tram & Metro Integration (`TransitousApiService`, `OvApiService`, `NsApiService` with `User-Agent: Nanartravel/0.9-beta (Android; nl.nanartravel.app)`, regional operators GVB/RET/HTM/Arriva/Qbuzz/EBS/Connexxion, live NL station & stop autocomplete)
+- [x] 6b. v0.9 Beta — Precise Location Permission & Door-to-Door GPS Routing (`LocationTracker` with `FusedLocationProviderClient` + `Geocoder`, 1-tap `"Huidige locatie"` chip in `PlannerScreen` & `StationPickerSheet`, exact `originLat`/`originLng` & `destinationLat`/`destinationLng`)
+- [x] 6c. v0.9 Beta — Live NS Disruptions, Calamities & Maintenance (`GET api/v3/disruptions?isActive=true`, `CollapsibleDisruptionBanner` in Viewing Area header, `InlineTripDisruptionCard` on affected journeys in `PlannerScreen` & `JourneyDetailSheet`)
+- [x] 6d. v0.9 Beta — One UI Pull-to-Refresh (`OneUiPullToRefreshBox` with `#17171A` container, `#3E8BFF` electric-blue arc indicator, and haptic threshold tick on `PlannerScreen`, `DeparturesScreen`, and `SavedScreen`)
+- [x] 6e. v0.9 Beta — Beta Polish (removed `"Test spooralert"`, `"Test vertrek-herinnering"`, `"Tik voor stap-voor-stap tijdlijn"`, and `"Offline Mock"` debug pills)
+- [x] 6f. v0.9 Beta — Dedicated `SettingsScreen` (`Instellingen`) via the 4th bottom tab (the top-right gear was removed in 7b) with instant `Nederlands` / `English` switch (`AppStrings` / `LocalAppStrings`), theme selector, notification master switches, and default walking speed (`WalkingSpeed`)
+- [x] 7a. English everywhere: all hardcoded copy moved to `AppStrings`, plus NS text, notifications and date, price and hour formats
+- [x] 7b. Top-right settings button removed, settings only in the bottom bar
+- [x] 7c. Plan card: `JourneyFlowRow` (every step, chevrons that wrap with the next step), `JourneySummaryRow` (no orphan arrow)
+- [x] 7d. Journey sheet: `LegHeader` shows the service and destination large, as in 9292
+- [x] 7e. Bogus walk at a station removed (see design decisions). Trips saved earlier are cleaned when read (`JourneyCodec`)
+- [x] 7f. `assembleDebug testDebugUnitTest` green, verified on the emulator in English for current location to Eindhoven Centraal
+
+- [x] 8a. Disruptions only warn when a journey uses the affected stretch (`AffectedSection`), see design decisions
+- [x] 8b. No more fake location: without a position the search stays as it was and a toast says why
+- [x] 8c. Unknown operators get neutral `Operator.OTHER` and their own name (`JourneyLeg.operatorName`), not NS branding
+- [x] 8d. Search results labelled by kind: station, stop, or address (`Station.isAddress`, `stationIcon`)
+- [x] 11a. No made-up crowd levels: `crowd` is nullable and only NS trip forecasts fill it. NS departure boards send none
+- [x] 11b. Searched train stations link to NS (`NsStationIndex`, `Station.nsCode`), and the pill says `Live` for other sources
+- [x] 11c. Cancelled departures: struck-through time, red label, counted in the header. NS operator abbreviations understood
+- [x] 12a. Cancelled buses and trams: `cancelled`/`tripCancelled` from Transitous reach the board, verified at Amsterdam,
+  Zaanstraat. Routes over a cancelled leg are dropped, and OVapi's `CANCEL` status is read
+- [x] 12b. GPS and address routes get NS details per train (`NsTrainDetails.kt`, `NsTrainLookup.kt`), see design decisions
+- [x] 10a. Place search limited to the Netherlands and biased to the GPS position or the middle of the country. Addresses
+  show their town. Results stay out of the station lists until chosen, and typing waits 250 ms and cancels the previous search
+- [x] 10b. Train types: Transitous regional rail split by route name, NS replacement buses (`BST`, `BSN`) count as buses,
+  departure badges show the real category
+- [x] 10c. The NS messages that stay Dutch in English are translated by `serviceMessage`
+- [x] 9a. Sample data never reaches the traveller: loading, offline and stale states in Planner, Departures and Saved
+  (`DataStateCards.kt`), verified on the emulator in airplane mode, also the recovery with `Try again`
+
+Known, not changed yet:
+- Transitous misses some cancellations: of 19 trips OVapi called off, it flagged 14. OVapi cannot fill the gap: the
+  fallback in `regionalDepartures` sends it Transitous ids and gets 404, so it never answers (found 2026-11-05). Only stops
+  with an id like `nl-OpenOV_NL:S:50000370` contain the OVapi code, most do not. Its parser also invents platform "A".
+- A train NS does not mention stays as Transitous gave it (8 of 73 legs in the measurement, mostly short hops NS plans
+  differently). Whether NS `trips` ever flags a cancelled train is unconfirmed: 123 trips showed none.
+- NS numbers some trains with a 30 in front, so the app can show `IC 303553`. This is what NS sends, also on station routes.
+- Trips saved before this change can still show "Quiet", until they are pruned 24 hours after arrival.
+
+Fixes that came out of emulator testing:
+- NS returns trips from *before* the requested time. `JourneyPlanner.plan` and `nextJourney` now drop them (it
+  showed journeys that had already left, and the hero read "Over 00:00"). Baseline had the "Over 00:00" bug too.
+- Full-screen map: `contentPadding` keeps the route clear of the back button and strip; dialog window sets its own
+  status bar icon colour. Reminder selector is a one-row segmented control.
+
+Testing tips: `uiautomator dump` fails on this app because the UI ticks every second, so use screenshots and
+coordinates (device pixels are screenshot pixels x 1.2). Screens need a moment: take the screenshot after a wait.
+The IDE's AI policy blocks reading `app/build/test-results`; test failures are in the Gradle console output.
+

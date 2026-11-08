@@ -1,0 +1,110 @@
+package nl.nanartravel.app.data.repository
+
+import android.content.Context
+import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import nl.nanartravel.app.data.model.WalkingSpeed
+import nl.nanartravel.app.ui.i18n.AppLanguage
+
+enum class ThemeMode(val labelNl: String, val labelEn: String = labelNl) {
+    SYSTEM("Systeem", "System"),
+    LIGHT("Licht", "Light"),
+    DARK("Donker (AMOLED)", "Dark (AMOLED)"),
+}
+
+/** Persistent preferences for language, theme, notification master toggles, and commute defaults. */
+class SettingsRepository(context: Context) {
+    private val prefs = context.getSharedPreferences("nanartravel_settings", Context.MODE_PRIVATE)
+
+    private val _themeMode = MutableStateFlow(
+        runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "") }.getOrDefault(ThemeMode.SYSTEM),
+    )
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _language = MutableStateFlow(
+        runCatching { AppLanguage.valueOf(prefs.getString(KEY_LANGUAGE, null) ?: "") }.getOrDefault(deviceLanguage()),
+    )
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
+    private val _platformChangeAlertsEnabled = MutableStateFlow(prefs.getBoolean(KEY_PLATFORM_ALERTS, true))
+    val platformChangeAlertsEnabled: StateFlow<Boolean> = _platformChangeAlertsEnabled.asStateFlow()
+
+    private val _departureRemindersEnabled = MutableStateFlow(prefs.getBoolean(KEY_DEPARTURE_REMINDERS, true))
+    val departureRemindersEnabled: StateFlow<Boolean> = _departureRemindersEnabled.asStateFlow()
+
+    private val _disruptionWarningsEnabled = MutableStateFlow(prefs.getBoolean(KEY_DISRUPTION_WARNINGS, true))
+    val disruptionWarningsEnabled: StateFlow<Boolean> = _disruptionWarningsEnabled.asStateFlow()
+
+    private val _defaultWalkingSpeed = MutableStateFlow(
+        runCatching { WalkingSpeed.valueOf(prefs.getString(KEY_WALKING_SPEED, null) ?: "") }
+            .getOrDefault(WalkingSpeed.NORMAL),
+    )
+    val defaultWalkingSpeed: StateFlow<WalkingSpeed> = _defaultWalkingSpeed.asStateFlow()
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME, mode.name).apply()
+        _themeMode.value = mode
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        prefs.edit().putString(KEY_LANGUAGE, language.name).apply()
+        _language.value = language
+    }
+
+    fun setPlatformChangeAlertsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PLATFORM_ALERTS, enabled).apply()
+        _platformChangeAlertsEnabled.value = enabled
+    }
+
+    fun setDepartureRemindersEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DEPARTURE_REMINDERS, enabled).apply()
+        _departureRemindersEnabled.value = enabled
+    }
+
+    fun setDisruptionWarningsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DISRUPTION_WARNINGS, enabled).apply()
+        _disruptionWarningsEnabled.value = enabled
+    }
+
+    fun setDefaultWalkingSpeed(speed: WalkingSpeed) {
+        prefs.edit().putString(KEY_WALKING_SPEED, speed.name).apply()
+        _defaultWalkingSpeed.value = speed
+    }
+
+    /** The last search as written by [nl.nanartravel.app.data.local.JourneyCodec], or null for none. */
+    val lastFromStationJson: String? get() = prefs.getString(KEY_LAST_FROM, null)
+    val lastToStationJson: String? get() = prefs.getString(KEY_LAST_TO, null)
+
+    fun setLastSearch(fromJson: String?, toJson: String?) {
+        prefs.edit().apply {
+            fromJson?.let { putString(KEY_LAST_FROM, it) }
+            toJson?.let { putString(KEY_LAST_TO, it) }
+        }.apply()
+    }
+
+    /** Platform changes already announced, so a restart does not announce them again. */
+    fun notifiedAlertKeys(): List<String> =
+        prefs.getString(KEY_NOTIFIED_ALERTS, null)?.split(ALERT_KEY_SEPARATOR).orEmpty()
+
+    fun setNotifiedAlertKeys(keys: List<String>) {
+        prefs.edit().putString(KEY_NOTIFIED_ALERTS, keys.joinToString(ALERT_KEY_SEPARATOR)).apply()
+    }
+
+    private fun deviceLanguage(): AppLanguage =
+        if (Locale.getDefault().language == "nl") AppLanguage.NL else AppLanguage.EN
+
+    private companion object {
+        const val KEY_THEME = "theme_mode"
+        const val KEY_LANGUAGE = "app_language"
+        const val KEY_PLATFORM_ALERTS = "master_platform_alerts"
+        const val KEY_DEPARTURE_REMINDERS = "master_departure_reminders"
+        const val KEY_DISRUPTION_WARNINGS = "master_disruption_warnings"
+        const val KEY_WALKING_SPEED = "default_walking_speed"
+        const val KEY_LAST_FROM = "last_from_station"
+        const val KEY_LAST_TO = "last_to_station"
+        const val KEY_NOTIFIED_ALERTS = "notified_alert_keys"
+        const val ALERT_KEY_SEPARATOR = "\n"
+    }
+}

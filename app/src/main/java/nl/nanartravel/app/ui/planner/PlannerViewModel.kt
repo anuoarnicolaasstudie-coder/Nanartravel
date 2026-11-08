@@ -1,0 +1,446 @@
+package nl.nanartravel.app.ui.planner
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import nl.nanartravel.app.data.local.JourneyCodec
+import nl.nanartravel.app.data.location.LocationTracker
+import nl.nanartravel.app.data.model.Disruption
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.planning.JourneyPlanner
+import nl.nanartravel.app.data.planning.withAccessLegs
+import nl.nanartravel.app.data.repository.SavedRoute
+import nl.nanartravel.app.data.repository.SavedRouteRepository
+import nl.nanartravel.app.data.repository.SettingsRepository
+import nl.nanartravel.app.data.repository.TransitRepository
+import nl.nanartravel.app.ui.i18n.AppLanguage
+import nl.nanartravel.app.ui.i18n.stringsFor
+import nl.nanartravel.app.util.minuteTickerFlow
+
+@Immutable
+data class NextCommuteInfo(
+    val route: SavedRoute,
+    val journey: Journey,
+    /** When to count down to. The countdown ticks in the UI, so the rest of the screen can stay still. */
+    val departure: LocalDateTime = journey.departure,
+    /** Title of an NS notice on this route, if there is one. */
+    val disruptionTitle: String?,
+    /** The times are from before the connection was lost, so "on time" cannot be promised. */
+    val isOffline: Boolean = false,
+    /** The source of this trip's times, which can differ from that of the search below it. */
+    val dataSource: nl.nanartravel.app.data.repository.DataSourceStatus =
+        nl.nanartravel.app.data.repository.DataSourceStatus.LIVE_NS,
+) {
+    val delayMin: Int get() = journey.maxDelayMin
+    val platformChanged: Boolean get() = journey.hasPlatformChange
+    val isDisrupted: Boolean get() = isOffline || delayMin > 0 || platformChanged || disruptionTitle != null
+    val isSevere: Boolean get() = !isOffline && delayMin > 0
+}
+
+@Immutable
+data class PlannerUiState(
+    val stations: List<Station> = emptyList(),
+    val stationSearchResults: List<Station> = emptyList(),
+    val isSearchingStations: Boolean = false,
+    val fromStation: Station,
+    val toStation: Station,
+    val timeMode: TimeMode = TimeMode.DEPART,
+    /** The moment chosen in the time sheet, or null for "Nu". */
+    val customDateTime: LocalDateTime? = null,
+    val queryDateTime: LocalDateTime = LocalDateTime.now(),
+    val today: LocalDate = queryDateTime.toLocalDate(),
+    val options: JourneyOptions = JourneyOptions.Default,
+    val canLoadEarlier: Boolean = true,
+    val canLoadLater: Boolean = true,
+    val journeys: List<Journey> = emptyList(),
+    val savedRoutes: List<SavedRoute> = emptyList(),
+    val isCurrentRouteSaved: Boolean = false,
+    val nextCommute: NextCommuteInfo? = null,
+    val selectedJourney: Journey? = null,
+    val dataSource: nl.nanartravel.app.data.repository.DataSourceStatus =
+        nl.nanartravel.app.data.repository.DataSourceStatus.LOADING,
+    val activeDisruptionSummary: String? = null,
+    val activeDisruptions: List<Disruption> = emptyList(),
+    val isRefreshing: Boolean = false,
+    val currentLocationStation: Station? = null,
+)
+
+/** The "Storingen & werkzaamheden" setting hides the warnings on a journey too. */
+private fun Journey.withWarnings(show: Boolean): Journey =
+    if (show || disruptions.isEmpty()) this else copy(disruptions = emptyList())
+
+private fun Station.withLocationLabel(label: String): Station {
+    if (!isCurrentLocation) return this
+    val address = name.substringAfter(" • ", "")
+    return if (address.isEmpty()) copy(name = label, shortName = label) else copy(name = "$label • $address")
+}
+
+class PlannerViewModel(
+    private val transit: TransitRepository,
+    private val savedRepo: SavedRouteRepository,
+    private val nowProvider: () -> LocalDateTime = LocalDateTime::now,
+    enableLiveTicker: Boolean = true,
+    private val planner: JourneyPlanner = JourneyPlanner(transit),
+    private val locationTracker: LocationTracker? = null,
+    private val settings: SettingsRepository? = null,
+) : ViewModel() {
+
+    private val defaultFrom = rememberedStation(settings?.lastFromStationJson)
+        ?: transit.station("ut") ?: transit.stations.first()
+    private val defaultTo = rememberedStation(settings?.lastToStationJson)
+        ?: transit.station("ehv") ?: transit.stations.drop(1).first()
+
+    /** A place from the last search. A searched stop or address has to be made known again after a restart. */
+    private fun rememberedStation(json: String?): Station? {
+        val stored = json?.let(JourneyCodec::decodeStation) ?: return null
+        return transit.station(stored.id) ?: stored.also(transit::registerDynamicStation)
+    }
+
+    private data class QueryParams(
+        val from: Station,
+        val to: Station,
+        val timeMode: TimeMode,
+        val customDateTime: LocalDateTime?,
+        val options: JourneyOptions = JourneyOptions.Default,
+        val earlierPages: Int = 0,
+        val laterPages: Int = 0,
+        val selectedJourney: Journey? = null,
+        val isRefreshing: Boolean = false,
+        val stationSearchResults: List<Station> = emptyList(),
+        val isSearchingStations: Boolean = false,
+        val currentLocationStation: Station? = null,
+    )
+
+    private val queryParams = MutableStateFlow(
+        QueryParams(
+            from = defaultFrom,
+            to = defaultTo,
+            timeMode = TimeMode.DEPART,
+            customDateTime = null,
+            options = JourneyOptions.Default.copy(
+                walkingSpeed = settings?.defaultWalkingSpeed?.value ?: JourneyOptions.Default.walkingSpeed,
+            ),
+        ),
+    )
+
+    private var searchJob: Job? = null
+
+    private val locationLabel: String
+        get() = stringsFor(settings?.language?.value ?: AppLanguage.NL).currentLocation
+
+    init {
+        settings?.let { source ->
+            viewModelScope.launch {
+                source.language.drop(1).collect { relabelCurrentLocation() }
+            }
+            // The GPS position goes stale, so that end keeps the last place the traveller picked by name.
+            viewModelScope.launch {
+                queryParams.map { it.from to it.to }.distinctUntilChanged().drop(1).collect { (from, to) ->
+                    source.setLastSearch(
+                        from.takeUnless { it.isCurrentLocation }?.let(JourneyCodec::encodeStation),
+                        to.takeUnless { it.isCurrentLocation }?.let(JourneyCodec::encodeStation),
+                    )
+                }
+            }
+        }
+    }
+
+    /** The label of the GPS position is part of its name, so it has to follow a change of language. */
+    private fun relabelCurrentLocation() {
+        val label = locationLabel
+        queryParams.update { current ->
+            current.copy(
+                from = current.from.withLocationLabel(label),
+                to = current.to.withLocationLabel(label),
+                currentLocationStation = current.currentLocationStation?.withLocationLabel(label),
+            )
+        }
+        queryParams.value.currentLocationStation?.let(transit::registerDynamicStation)
+    }
+
+    private val clockFlow = if (enableLiveTicker) {
+        minuteTickerFlow(nowProvider)
+    } else {
+        MutableStateFlow(nowProvider())
+    }
+
+    val uiState: StateFlow<PlannerUiState> = combine(
+        queryParams,
+        savedRepo.routes,
+        clockFlow,
+        transit.dataRefreshEvents,
+    ) { params, savedRoutes, now, _ ->
+        val effectiveTime = params.customDateTime ?: now
+        val showDisruptions = settings?.disruptionWarningsEnabled?.value ?: true
+        val journeys = journeysFor(params, effectiveTime).map { it.withWarnings(showDisruptions) }
+        val sourceStatus = transit.dataSourceForRoute(params.from.id, params.to.id)
+
+        val primaryRoute = savedRoutes.firstOrNull { it.pinned } ?: savedRoutes.firstOrNull()
+        val commuteJourney = primaryRoute
+            ?.let { transit.nextJourney(it.from.id, it.to.id, now) }
+            ?.withWarnings(showDisruptions)
+        val nextCommute = if (primaryRoute != null && commuteJourney != null) {
+            NextCommuteInfo(
+                route = primaryRoute,
+                journey = commuteJourney,
+                disruptionTitle = commuteJourney.disruptions.firstOrNull()?.title,
+                isOffline = transit.dataSourceForRoute(primaryRoute.from.id, primaryRoute.to.id) ==
+                    nl.nanartravel.app.data.repository.DataSourceStatus.OFFLINE,
+                dataSource = transit.dataSourceForRoute(primaryRoute.from.id, primaryRoute.to.id),
+            )
+        } else {
+            null
+        }
+
+        // Only what affects a journey on screen, so the header and the cards always agree.
+        val routeDisruptions = (journeys + listOfNotNull(commuteJourney)).flatMap { it.disruptions }.distinctBy { it.id }
+        val routeDisruption = routeDisruptions.firstOrNull()?.title
+
+        // Prefers fresh data, but stays open on the snapshot once the journey has left the results.
+        val selected = params.selectedJourney?.let { shown -> journeys.find { it.id == shown.id } ?: shown }
+
+        PlannerUiState(
+            stations = transit.stations,
+            stationSearchResults = params.stationSearchResults,
+            isSearchingStations = params.isSearchingStations,
+            fromStation = params.from,
+            toStation = params.to,
+            timeMode = params.timeMode,
+            customDateTime = params.customDateTime,
+            queryDateTime = effectiveTime.withSecond(0).withNano(0),
+            today = now.toLocalDate(),
+            options = params.options,
+            canLoadEarlier = params.earlierPages < MAX_EXTRA_PAGES,
+            canLoadLater = params.laterPages < MAX_EXTRA_PAGES,
+            journeys = journeys,
+            savedRoutes = savedRoutes,
+            isCurrentRouteSaved = savedRoutes.any {
+                it.from.id == params.from.id && it.to.id == params.to.id
+            },
+            nextCommute = nextCommute,
+            selectedJourney = selected,
+            dataSource = sourceStatus,
+            activeDisruptionSummary = routeDisruption,
+            activeDisruptions = routeDisruptions,
+            isRefreshing = params.isRefreshing,
+            currentLocationStation = params.currentLocationStation,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = run {
+            val now = nowProvider()
+            val initialJourneys = planner.plan(defaultFrom.id, defaultTo.id, now, TimeMode.DEPART)
+            PlannerUiState(
+                stations = transit.stations,
+                fromStation = defaultFrom,
+                toStation = defaultTo,
+                queryDateTime = now,
+                journeys = initialJourneys,
+            )
+        },
+    )
+
+    private fun journeysFor(params: QueryParams, time: LocalDateTime): List<Journey> {
+        val fromId = params.from.id
+        val toId = params.to.id
+        var journeys = planner.plan(fromId, toId, time, params.timeMode, params.options)
+        repeat(params.earlierPages) { journeys = planner.earlier(journeys, fromId, toId, params.options) + journeys }
+        repeat(params.laterPages) { journeys = journeys + planner.later(journeys, fromId, toId, params.options) }
+        return journeys
+    }
+
+    /** Applies a change to the search itself, which starts the Eerder/Later paging over. */
+    private fun updateSearch(change: (QueryParams) -> QueryParams) {
+        queryParams.update { change(it).copy(earlierPages = 0, laterPages = 0) }
+    }
+
+    fun swapStations() {
+        updateSearch { it.copy(from = it.to, to = it.from) }
+    }
+
+    fun selectFromStation(station: Station) {
+        transit.registerDynamicStation(station)
+        updateSearch { current ->
+            if (station.id == current.to.id) {
+                current.copy(from = station, to = current.from)
+            } else {
+                current.copy(from = station)
+            }
+        }
+    }
+
+    fun selectToStation(station: Station) {
+        transit.registerDynamicStation(station)
+        updateSearch { current ->
+            if (station.id == current.from.id) {
+                current.copy(to = station, from = current.to)
+            } else {
+                current.copy(to = station)
+            }
+        }
+    }
+
+    fun selectSavedRoute(route: SavedRoute) {
+        updateSearch { it.copy(from = route.from, to = route.to) }
+    }
+
+    fun setTimeMode(mode: TimeMode) {
+        updateSearch { it.copy(timeMode = mode) }
+    }
+
+    /** Applies the time sheet's choice. */
+    fun setQueryMoment(mode: TimeMode, moment: LocalDateTime) {
+        updateSearch { it.copy(timeMode = mode, customDateTime = moment) }
+    }
+
+    fun resetToNow(mode: TimeMode) {
+        updateSearch { it.copy(timeMode = mode, customDateTime = null) }
+    }
+
+    fun stepTimeMinutes(deltaMinutes: Long) {
+        val current = uiState.value.queryDateTime
+        updateSearch { it.copy(customDateTime = current.plusMinutes(deltaMinutes)) }
+    }
+
+    fun setOptions(options: JourneyOptions) {
+        updateSearch { it.copy(options = options) }
+    }
+
+    fun loadEarlier() {
+        queryParams.update { it.copy(earlierPages = (it.earlierPages + 1).coerceAtMost(MAX_EXTRA_PAGES)) }
+    }
+
+    fun loadLater() {
+        queryParams.update { it.copy(laterPages = (it.laterPages + 1).coerceAtMost(MAX_EXTRA_PAGES)) }
+    }
+
+    fun openJourneyDetails(journey: Journey) {
+        queryParams.update { it.copy(selectedJourney = journey.withAccessLegs(it.options)) }
+    }
+
+    fun dismissJourneyDetails() {
+        queryParams.update { it.copy(selectedJourney = null) }
+    }
+
+    fun toggleSaveCurrentRoute() {
+        val state = uiState.value
+        viewModelScope.launch {
+            val existing = state.savedRoutes.firstOrNull {
+                it.from.id == state.fromStation.id && it.to.id == state.toStation.id
+            }
+            if (existing != null) {
+                savedRepo.delete(existing.id)
+            } else {
+                savedRepo.save(state.fromStation.id, state.toStation.id, pinned = true)
+            }
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            queryParams.update { it.copy(isRefreshing = true) }
+            try {
+                if (queryParams.value.from.isCurrentLocation || queryParams.value.to.isCurrentLocation) {
+                    val refreshed = locationTracker?.refreshLocation(locationLabel)
+                    if (refreshed != null) {
+                        transit.registerDynamicStation(refreshed)
+                        queryParams.update { current ->
+                            current.copy(
+                                from = if (current.from.isCurrentLocation) refreshed else current.from,
+                                to = if (current.to.isCurrentLocation) refreshed else current.to,
+                                currentLocationStation = refreshed,
+                            )
+                        }
+                    }
+                }
+                transit.forceRefresh()
+            } finally {
+                queryParams.update { it.copy(isRefreshing = false) }
+            }
+        }
+    }
+
+    /** @param onUnavailable called when there is no position, which leaves the search as it was. */
+    fun useCurrentLocation(asOrigin: Boolean = true, onUnavailable: () -> Unit = {}) {
+        val labelPrefix = locationLabel
+        viewModelScope.launch {
+            val resolved = locationTracker?.refreshLocation(labelPrefix)
+            if (resolved == null) {
+                onUnavailable()
+                return@launch
+            }
+            transit.registerDynamicStation(resolved)
+            queryParams.update { current ->
+                if (asOrigin) {
+                    current.copy(
+                        from = resolved,
+                        currentLocationStation = resolved,
+                        earlierPages = 0,
+                        laterPages = 0,
+                    )
+                } else {
+                    current.copy(
+                        to = resolved,
+                        currentLocationStation = resolved,
+                        earlierPages = 0,
+                        laterPages = 0,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Waits for a pause in typing, and drops the search before it so a slow answer cannot overwrite a newer one. */
+    fun searchStations(query: String) {
+        searchJob?.cancel()
+        queryParams.update { it.copy(isSearchingStations = query.trim().length >= MIN_SEARCH_LENGTH) }
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            val results = transit.searchStations(query)
+            queryParams.update { it.copy(stationSearchResults = results, isSearchingStations = false) }
+        }
+    }
+
+    private companion object {
+        /** Keeps the per-second recalculation cheap, as every page is another search. */
+        const val MAX_EXTRA_PAGES = 6
+        const val SEARCH_DEBOUNCE_MS = 250L
+        const val MIN_SEARCH_LENGTH = 2
+    }
+
+    class Factory(
+        private val transit: TransitRepository,
+        private val savedRepo: SavedRouteRepository,
+        private val locationTracker: LocationTracker? = null,
+        private val settings: SettingsRepository? = null,
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            PlannerViewModel(
+                transit = transit,
+                savedRepo = savedRepo,
+                locationTracker = locationTracker,
+                settings = settings,
+            ) as T
+    }
+}

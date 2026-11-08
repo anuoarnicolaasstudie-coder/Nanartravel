@@ -1,0 +1,73 @@
+package nl.nanartravel.app.ui.trips
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import java.time.LocalDateTime
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import nl.nanartravel.app.alerts.PlatformNotifier
+import nl.nanartravel.app.alerts.ReminderPlanner
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.repository.ScheduledTrip
+import nl.nanartravel.app.data.repository.ScheduledTripRepository
+import nl.nanartravel.app.ui.i18n.AppStrings
+
+/** What the journey sheet needs to save a trip and set its reminders, from whichever tab it opens in. */
+@Immutable
+data class JourneyTripControls(
+    val trips: List<ScheduledTrip> = emptyList(),
+    val onToggleSaved: (Journey) -> Unit = {},
+    val onSetReminder: (Journey, Int?) -> Unit = { _, _ -> },
+    val onSetTransferAlerts: (Journey, Boolean) -> Unit = { _, _ -> },
+    val onTestReminder: (Journey) -> Unit = {},
+) {
+    fun tripFor(journey: Journey): ScheduledTrip? = trips.firstOrNull { it.journey.id == journey.id }
+}
+
+class ScheduledTripsViewModel(
+    private val repository: ScheduledTripRepository,
+    private val notifier: PlatformNotifier,
+    private val strings: () -> AppStrings,
+) : ViewModel() {
+
+    val trips: StateFlow<List<ScheduledTrip>> = repository.trips.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
+    fun toggleSaved(journey: Journey) {
+        viewModelScope.launch { repository.toggleSaved(journey) }
+    }
+
+    fun setReminder(journey: Journey, minutes: Int?) {
+        viewModelScope.launch { repository.setReminder(journey, minutes) }
+    }
+
+    fun setTransferAlerts(journey: Journey, enabled: Boolean) {
+        viewModelScope.launch { repository.setTransferAlerts(journey, enabled) }
+    }
+
+    fun delete(trip: ScheduledTrip) {
+        viewModelScope.launch { repository.delete(trip.id) }
+    }
+
+    /** "Test vertrek-herinnering": shows the real notification for this journey straight away. */
+    fun testReminder(journey: Journey) {
+        notifier.showReminder(ReminderPlanner.previewMessage(journey, LocalDateTime.now(), strings()))
+    }
+
+    class Factory(
+        private val repository: ScheduledTripRepository,
+        private val notifier: PlatformNotifier,
+        private val strings: () -> AppStrings,
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            ScheduledTripsViewModel(repository, notifier, strings) as T
+    }
+}

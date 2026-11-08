@@ -1,0 +1,183 @@
+package nl.nanartravel.app.data.planning
+
+import java.time.Duration
+import java.time.LocalDateTime
+import nl.nanartravel.app.data.mock.MockTransitRepository
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.repository.TransitRepository
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class JourneyPlannerTest {
+
+    private val planner = JourneyPlanner(MockTransitRepository())
+    private val time = LocalDateTime.of(2026, 11, 4, 9, 0)
+
+    @Test
+    fun aSearchBetweenStationsStartsAndEndsWithARide() {
+        val journeys = planner.plan("ut", "ehv", time, TimeMode.DEPART)
+        assertFalse(journeys.isEmpty())
+        journeys.forEach { journey ->
+            assertTrue(journey.legs.first().isTransit)
+            assertTrue(journey.legs.last().isTransit)
+            // The mock lets a search match departures up to one minute before the requested time.
+            assertFalse(journey.plannedDeparture.isBefore(time.minusMinutes(1)))
+        }
+    }
+
+    @Test
+    fun arriveModeIsDoorToDoorToo() {
+        val target = LocalDateTime.of(2026, 11, 4, 12, 0)
+        val journeys = planner.plan("asdz", "ehv", target, TimeMode.ARRIVE)
+        assertFalse(journeys.isEmpty())
+        assertTrue(journeys.all { !it.arrival.isAfter(target) })
+    }
+
+    @Test
+    fun addingAccessLegsTwiceChangesNothing() {
+        val once = planner.plan("ut", "ehv", time, TimeMode.DEPART).first()
+        assertSame(once, once.withAccessLegs())
+    }
+
+    /** Answers as if the search started at a GPS position, this many metres from the first stop. */
+    private class FromGpsRepository(
+        private val metersByMinute: (Int) -> Int,
+        private val mock: MockTransitRepository = MockTransitRepository(),
+    ) : TransitRepository by mock {
+        private val gps = Station(
+            id = Station.CURRENT_LOCATION_ID,
+            name = "GPS",
+            shortName = "GPS",
+            isCurrentLocation = true,
+        )
+
+        override fun planJourneys(
+            fromId: String,
+            toId: String,
+            time: LocalDateTime,
+            mode: TimeMode,
+            options: JourneyOptions,
+        ): List<Journey> = mock.planJourneys(fromId, toId, time, mode, options).map { journey ->
+            val first = journey.legs.first()
+            val walk = first.copy(
+                tripId = "walk-${first.tripId}",
+                mode = TransitMode.WALK,
+                operator = null,
+                from = gps,
+                to = first.from,
+                plannedArrival = first.plannedDeparture,
+                arrivalDelayMin = first.departureDelayMin,
+                distanceMeters = metersByMinute(first.plannedDeparture.minute),
+            )
+            journey.copy(from = gps, legs = listOf(walk) + journey.legs)
+        }
+
+        override fun nextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? = null
+    }
+
+    @Test
+    fun stopsNearbyPrefersJourneysWithAShortWalk() {
+        val repo = FromGpsRepository(metersByMinute = { minute -> if (minute < 30) 300 else 900 })
+        val all = JourneyPlanner(repo).plan("ut", "ehv", time, TimeMode.DEPART)
+        val near = JourneyPlanner(repo).plan("ut", "ehv", time, TimeMode.DEPART, JourneyOptions(stopsNearby = true))
+        assertTrue(all.any { it.firstMile!!.distanceMeters!! > 500 } && near.isNotEmpty())
+        assertTrue(near.all { it.firstMile!!.distanceMeters!! <= 500 })
+    }
+
+    @Test
+    fun stopsNearbyStillShowsSomethingWhenEveryWalkIsLong() {
+        val repo = FromGpsRepository(metersByMinute = { 900 })
+        val near = JourneyPlanner(repo).plan("ut", "ehv", time, TimeMode.DEPART, JourneyOptions(stopsNearby = true))
+        assertFalse(near.isEmpty())
+    }
+
+    @Test
+    fun extraTransferTimeLeavesThatMarginAtEveryTransfer() {
+        val options = JourneyOptions(extraTransferMinutes = 15)
+        val journeys = planner.plan("usp", "ehv", time, TimeMode.DEPART, options)
+        assertFalse(journeys.isEmpty())
+        journeys.flatMap { journey ->
+            journey.legs.filter { it.mode == TransitMode.WALK && it.accessRole == null }.map { walk ->
+                val next = journey.transitLegs.first { it.from.id == walk.to.id }
+                Duration.between(walk.actualArrival, next.actualDeparture).toMinutes()
+            }
+        }.forEach { margin -> assertTrue("margin was $margin", margin >= 15) }
+    }
+
+    /** Answers like the live NS API, which also returns trips from the wrong side of the requested time. */
+    private class AroundTheTimeRepository(
+        private val mock: MockTransitRepository = MockTransitRepository(),
+    ) : TransitRepository by mock {
+        override fun planJourneys(
+            fromId: String,
+            toId: String,
+            time: LocalDateTime,
+            mode: TimeMode,
+            options: JourneyOptions,
+        ): List<Journey> {
+            // Far enough back to include trips that arrive before the requested time.
+            val earlier = mock.planJourneys(fromId, toId, time.minusHours(2), TimeMode.DEPART, options)
+            val later = mock.planJourneys(fromId, toId, time, TimeMode.DEPART, options)
+            return (earlier + later).distinctBy { it.id }
+        }
+
+        override fun nextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? =
+            super<TransitRepository>.nextJourney(fromId, toId, now)
+    }
+
+    @Test
+    fun tripsOnTheWrongSideOfTheRequestedTimeAreDropped() {
+        val around = AroundTheTimeRepository()
+        val departing = JourneyPlanner(around).plan("ut", "ehv", time, TimeMode.DEPART)
+        assertFalse(departing.isEmpty())
+        assertTrue(departing.all { !it.departure.isBefore(time.minusMinutes(1)) })
+
+        val arriving = JourneyPlanner(around).plan("ut", "ehv", time, TimeMode.ARRIVE)
+        assertFalse(arriving.isEmpty())
+        assertTrue(arriving.all { !it.arrival.isAfter(time) })
+    }
+
+    @Test
+    fun nextJourneySkipsTrainsThatHaveAlreadyLeft() {
+        val next = AroundTheTimeRepository().nextJourney("ut", "ehv", time)!!
+        assertFalse(next.departure.isBefore(time))
+    }
+
+    @Test
+    fun laterAndEarlierPagesExtendTheListWithoutDuplicates() {
+        val first = planner.plan("ut", "ehv", time, TimeMode.DEPART)
+        val later = planner.later(first, "ut", "ehv", JourneyOptions.Default)
+        val earlier = planner.earlier(first, "ut", "ehv", JourneyOptions.Default)
+        assertFalse(later.isEmpty())
+        assertFalse(earlier.isEmpty())
+        assertTrue(later.all { !it.departure.isBefore(first.last().departure) })
+        assertTrue(earlier.all { it.departure.isBefore(first.first().departure) })
+        val all = earlier + first + later
+        assertEquals(all.size, all.distinctBy { it.id }.size)
+    }
+
+    @Test
+    fun earlierPageSitsRightBeforeTheListWithoutSkippingJourneys() {
+        val first = planner.plan("ut", "ehv", time, TimeMode.DEPART)
+        val earlier = planner.earlier(first, "ut", "ehv", JourneyOptions.Default)
+        val lastEarlier = earlier.last().departure
+        val skipped = planner.plan("ut", "ehv", lastEarlier, TimeMode.DEPART)
+            .filter { it.departure.isAfter(lastEarlier) && it.departure.isBefore(first.first().departure) }
+        assertTrue("skipped ${skipped.map { it.id }}", skipped.isEmpty())
+    }
+
+    @Test
+    fun earlierCrossesTheNightWhenNoServiceRuns() {
+        val morning = planner.plan("ut", "ehv", LocalDateTime.of(2026, 11, 4, 5, 30), TimeMode.DEPART)
+        val earlier = planner.earlier(morning, "ut", "ehv", JourneyOptions.Default)
+        assertFalse(earlier.isEmpty())
+        assertTrue(earlier.all { it.departure.isBefore(morning.first().departure) })
+    }
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nanartravel launcher: blue train front with amber headlight bar on AMOLED black -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/ic_blue"
+        android:pathData="M40,32h28a10,10 0,0 1,10 10v22a8,8 0,0 1,-8 8H38a8,8 0,0 1,-8 -8V42a10,10 0,0 1,10 -10z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M37,40h34v12H37z" />
+    <path
+        android:fillColor="@color/ic_amber"
+        android:pathData="M37,60h8v4h-8zM63,60h8v4h-8z" />
+    <path
+        android:fillColor="@color/ic_blue"
+        android:pathData="M40,72l-6,8h5l5,-6h20l5,6h5l-6,-8z" />
+</vector>

@@ -1,0 +1,160 @@
+package nl.nanartravel.app.ui.departures
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import java.time.LocalDateTime
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import nl.nanartravel.app.data.model.Departure
+import nl.nanartravel.app.data.model.Disruption
+import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.repository.SettingsRepository
+import nl.nanartravel.app.data.repository.TransitRepository
+import nl.nanartravel.app.util.HhMm
+import nl.nanartravel.app.util.minuteTickerFlow
+
+@Immutable
+data class DeparturesUiState(
+    val boardStations: List<Station> = emptyList(),
+    val allStations: List<Station> = emptyList(),
+    val stationSearchResults: List<Station> = emptyList(),
+    val isSearchingStations: Boolean = false,
+    val selectedStation: Station,
+    val selectedModeFilter: TransitMode? = null,
+    /** The kinds of transport on this board. Filters for anything else would only ever show an empty list. */
+    val availableModes: Set<TransitMode> = emptySet(),
+    val liveClockText: String = "",
+    val departures: List<Departure> = emptyList(),
+    val platformChangeCount: Int = 0,
+    val delayedCount: Int = 0,
+    val cancelledCount: Int = 0,
+    val dataSource: nl.nanartravel.app.data.repository.DataSourceStatus =
+        nl.nanartravel.app.data.repository.DataSourceStatus.LOADING,
+    val activeDisruptions: List<Disruption> = emptyList(),
+    val isRefreshing: Boolean = false,
+)
+
+class DeparturesViewModel(
+    private val transit: TransitRepository,
+    private val nowProvider: () -> LocalDateTime = LocalDateTime::now,
+    private val settings: SettingsRepository? = null,
+) : ViewModel() {
+
+    private val defaultStation = transit.boardStations.first()
+    private val selectedStation = MutableStateFlow(defaultStation)
+    private val selectedMode = MutableStateFlow<TransitMode?>(null)
+    private val isRefreshing = MutableStateFlow(false)
+    private val searchResults = MutableStateFlow<List<Station>>(emptyList())
+    private val isSearching = MutableStateFlow(false)
+    private var searchJob: Job? = null
+
+    val uiState: StateFlow<DeparturesUiState> = combine(
+        selectedStation,
+        selectedMode,
+        minuteTickerFlow(nowProvider),
+        transit.dataRefreshEvents,
+        combine(isRefreshing, searchResults, isSearching) { r, s, busy -> Triple(r, s, busy) },
+    ) { station, modeFilter, now, _, (refreshing, results, searching) ->
+        val all = transit.departures(station.id, now, limit = 28)
+        val filtered = if (modeFilter == null) all else all.filter { it.mode == modeFilter }
+        val showDisruptions = settings?.disruptionWarningsEnabled?.value ?: true
+        val disruptions = if (showDisruptions) {
+            transit.activeDisruptionDetails().filter { it.affectsStation(station) }
+        } else {
+            emptyList()
+        }
+        val boards = if (transit.boardStations.any { it.id == station.id }) {
+            transit.boardStations
+        } else {
+            listOf(station) + transit.boardStations
+        }
+        DeparturesUiState(
+            boardStations = boards,
+            allStations = transit.stations,
+            stationSearchResults = results,
+            isSearchingStations = searching,
+            selectedStation = station,
+            selectedModeFilter = modeFilter,
+            availableModes = all.map { it.mode }.toSet(),
+            liveClockText = now.format(HhMm),
+            departures = filtered,
+            platformChangeCount = all.count { it.platformChanged },
+            delayedCount = all.count { it.delayMin > 0 && !it.cancelled },
+            cancelledCount = all.count { it.cancelled },
+            dataSource = transit.dataSourceForStation(station.id),
+            activeDisruptions = disruptions,
+            isRefreshing = refreshing,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = run {
+            val now = nowProvider()
+            val all = transit.departures(defaultStation.id, now, limit = 28)
+            DeparturesUiState(
+                boardStations = transit.boardStations,
+                allStations = transit.stations,
+                selectedStation = defaultStation,
+                liveClockText = now.format(HhMm),
+                departures = all,
+                platformChangeCount = all.count { it.platformChanged },
+                delayedCount = all.count { it.delayMin > 0 },
+            )
+        },
+    )
+
+    fun selectStation(station: Station) {
+        transit.registerDynamicStation(station)
+        selectedStation.value = station
+    }
+
+    fun setModeFilter(mode: TransitMode?) {
+        selectedMode.value = mode
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            isRefreshing.value = true
+            try {
+                transit.forceRefresh()
+            } finally {
+                isRefreshing.value = false
+            }
+        }
+    }
+
+    /** Waits for a pause in typing, and drops the search before it so a slow answer cannot overwrite a newer one. */
+    fun searchStations(query: String) {
+        searchJob?.cancel()
+        isSearching.value = query.trim().length >= MIN_SEARCH_LENGTH
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            // An address has no departures of its own.
+            searchResults.value = transit.searchStations(query).filterNot { it.isAddress }
+            isSearching.value = false
+        }
+    }
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 250L
+        const val MIN_SEARCH_LENGTH = 2
+    }
+
+    class Factory(
+        private val transit: TransitRepository,
+        private val settings: SettingsRepository? = null,
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            DeparturesViewModel(transit = transit, settings = settings) as T
+    }
+}
