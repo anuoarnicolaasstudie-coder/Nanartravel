@@ -223,7 +223,10 @@ fun JourneyDetailSheet(
             }
             val transitLegs = journey.transitLegs
             transitLegs.forEachIndexed { index, leg ->
-                TransitLegTimelineCard(leg = leg)
+                TransitLegTimelineCard(
+                    leg = leg,
+                    loadTrainComposition = tripControls.loadTrainComposition,
+                )
 
                 if (index < transitLegs.lastIndex) {
                     val nextLeg = transitLegs[index + 1]
@@ -271,12 +274,23 @@ fun JourneyDetailSheet(
 }
 
 @Composable
-private fun TransitLegTimelineCard(leg: JourneyLeg) {
+private fun TransitLegTimelineCard(
+    leg: JourneyLeg,
+    loadTrainComposition: (suspend (String) -> nl.nanartravel.app.data.model.TrainDetails?)? = null,
+) {
     val c = Nanar.colors
     val s = currentStrings
     var stopsExpanded by remember { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(if (stopsExpanded) 180f else 0f, label = "stopsChevron")
     val lineColor = leg.brandColor?.let(::Color) ?: c.accent
+    val trainDetails by androidx.compose.runtime.produceState<nl.nanartravel.app.data.model.TrainDetails?>(
+        initialValue = null,
+        key1 = leg.trainNumber,
+        key2 = loadTrainComposition,
+    ) {
+        val number = leg.trainNumber
+        value = if (number != null && loadTrainComposition != null) loadTrainComposition(number) else null
+    }
 
     SquircleCard {
         LegHeader(leg)
@@ -327,6 +341,11 @@ private fun TransitLegTimelineCard(leg: JourneyLeg) {
                     )
                 }
             }
+        }
+
+        trainDetails?.takeIf { it.carriages != null }?.let { details ->
+            Spacer(Modifier.height(12.dp))
+            TrainStrip(details = details, accentColor = lineColor)
         }
 
         Spacer(Modifier.height(14.dp))

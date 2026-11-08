@@ -52,17 +52,18 @@ class TrainDetailsTest {
     fun theMakeUpComesFromAllParts() {
         val composition = NsCompositionDto(
             materieeldelen = listOf(
-                NsTrainPartDto(faciliteiten = listOf("WIFI", "TOILET"), zitplaatsen = NsSeatsDto(fietsplekken = 6)),
-                NsTrainPartDto(faciliteiten = listOf("WIFI", "STILTE"), zitplaatsen = NsSeatsDto(fietsplekken = 4)),
+                NsTrainPartDto(type = "VIRM", faciliteiten = listOf("WIFI", "TOILET"), zitplaatsen = NsSeatsDto(fietsplekken = 6)),
+                NsTrainPartDto(type = "VIRM", faciliteiten = listOf("WIFI", "STILTE"), zitplaatsen = NsSeatsDto(fietsplekken = 4)),
             ),
             ingekort = true,
             lengteInMeters = 216,
         )
-        val details = TrainDetails.of(null, composition, "Utrecht Centraal")
+        val details = TrainDetails.ofComposition(composition)
         assertEquals(2, details.carriages)
         assertEquals(216, details.lengthMeters)
         assertEquals(setOf("WIFI", "TOILET", "STILTE"), details.facilities)
         assertEquals(10, details.bikeSpots)
         assertTrue(details.shortened)
+        assertEquals(listOf("VIRM", "VIRM"), details.units.map { it.type })
     }
 }

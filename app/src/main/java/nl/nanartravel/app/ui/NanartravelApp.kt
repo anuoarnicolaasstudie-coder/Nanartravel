@@ -166,6 +166,11 @@ fun NanartravelApp(
                     requestNotificationPermissionIfNeeded()
                 }
             },
+            loadTrainComposition = { trainNumber ->
+                withContext(Dispatchers.IO) {
+                    runCatching { container.trainInfo.getComposition(trainNumber) }.getOrNull()?.let(TrainDetails::ofComposition)
+                }
+            },
         )
     }
 

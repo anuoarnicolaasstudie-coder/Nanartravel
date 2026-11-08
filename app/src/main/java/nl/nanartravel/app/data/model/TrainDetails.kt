@@ -14,7 +14,14 @@ data class UpcomingStop(
     val cancelled: Boolean,
 )
 
-/** What the board shows when a train departure is opened: where it stops next, and what kind of train it is. */
+/** One coupled unit/carriage in a train's make-up (`materieeldelen`). */
+data class CarriageUnit(
+    val type: String? = null,
+    val facilities: Set<String> = emptySet(),
+    val bikeSpots: Int = 0,
+)
+
+/** What the board or journey sheet shows about a train: where it stops next, and its real carriages and facilities. */
 data class TrainDetails(
     val stops: List<UpcomingStop> = emptyList(),
     val carriages: Int? = null,
@@ -23,8 +30,12 @@ data class TrainDetails(
     /** NS codes such as WIFI, TOILET, STILTE, FIETS, TOEGANKELIJK. */
     val facilities: Set<String> = emptySet(),
     val bikeSpots: Int? = null,
+    val units: List<CarriageUnit> = emptyList(),
 ) {
     companion object {
+        /** Make-up of a train alone, for the journey sheet where the stops are already on the leg. */
+        fun ofComposition(composition: NsCompositionDto?): TrainDetails = of(null, composition, "")
+
         /** Stops after [fromStationName] where the train stops. Passing stations are left out. */
         fun of(journey: NsJourneyResponse?, composition: NsCompositionDto?, fromStationName: String): TrainDetails {
             val all = journey?.payload?.stops.orEmpty()
@@ -44,6 +55,13 @@ data class TrainDetails(
                     )
                 }
             val parts = composition?.materieeldelen.orEmpty()
+            val units = parts.map { part ->
+                CarriageUnit(
+                    type = part.type?.trim()?.takeIf { it.isNotEmpty() },
+                    facilities = part.faciliteiten.orEmpty().toSet(),
+                    bikeSpots = part.zitplaatsen?.fietsplekken ?: 0,
+                )
+            }
             return TrainDetails(
                 stops = stops,
                 carriages = parts.size.takeIf { it > 0 },
@@ -51,6 +69,7 @@ data class TrainDetails(
                 shortened = composition?.ingekort == true,
                 facilities = parts.flatMap { it.faciliteiten.orEmpty() }.toSet(),
                 bikeSpots = parts.sumOf { it.zitplaatsen?.fietsplekken ?: 0 }.takeIf { it > 0 },
+                units = units,
             )
         }
     }

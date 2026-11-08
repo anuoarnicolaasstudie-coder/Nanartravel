@@ -35,15 +35,8 @@ internal fun DepartureDetails(departure: Departure, load: TrainDetailsLoader, mo
             Text(s.loadingTrainDetails, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             return@Column
         }
-        val makeUp = listOfNotNull(
-            shown.carriages?.let { s.carriagesLabel(it, shown.lengthMeters) },
-            shown.facilities.mapNotNull { s.facilityLabels[it] }.takeIf { it.isNotEmpty() }?.joinToString(", "),
-        ).joinToString(" · ")
-        if (makeUp.isNotEmpty()) {
-            Text(makeUp, style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
-        }
-        if (shown.shortened) {
-            Text(s.shorterTrain, style = MaterialTheme.typography.bodySmall, color = c.amber, fontWeight = FontWeight.Bold)
+        if (shown.carriages != null) {
+            nl.nanartravel.app.ui.planner.TrainStrip(details = shown)
         }
         if (shown.stops.isNotEmpty()) {
             Text(

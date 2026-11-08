@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import nl.nanartravel.app.alerts.PlatformNotifier
 import nl.nanartravel.app.alerts.ReminderPlanner
 import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.data.repository.ScheduledTripRepository
 import nl.nanartravel.app.ui.i18n.AppStrings
@@ -28,6 +29,7 @@ data class JourneyTripControls(
     val activeJourneyId: String? = null,
     val onStartTrip: (Journey) -> Unit = {},
     val onStopTrip: () -> Unit = {},
+    val loadTrainComposition: (suspend (String) -> TrainDetails?)? = null,
 ) {
     fun tripFor(journey: Journey): ScheduledTrip? = trips.firstOrNull { it.journey.id == journey.id }
 }
