@@ -92,7 +92,7 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 - [x] 2g. Home screen widget (`NextTripWidget`, refreshed by `TripCheckWorker` and on app open) and app shortcuts (`shortcuts.xml`)
 
 ### Phase 3: signature design
-- [ ] 3a. Journey ribbon: legs sized by time in real line colours (Transitous `routeColor`)
+- [x] 3a. Journey ribbon: legs sized by time in real line colours (Transitous `routeColor`)
 - [ ] 3b. Card morphs into the sheet, tab fade-through, list entrance
 - [ ] 3c. Living header: glow follows status and time of day
 - [ ] 3d. Platform flip: split-flap digit and its own haptic, only on a real change

@@ -276,7 +276,7 @@ private fun TransitLegTimelineCard(leg: JourneyLeg) {
     val s = currentStrings
     var stopsExpanded by remember { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(if (stopsExpanded) 180f else 0f, label = "stopsChevron")
-    val lineColor = leg.operator?.let { Color(it.brandColor) } ?: c.accent
+    val lineColor = leg.brandColor?.let(::Color) ?: c.accent
 
     SquircleCard {
         LegHeader(leg)

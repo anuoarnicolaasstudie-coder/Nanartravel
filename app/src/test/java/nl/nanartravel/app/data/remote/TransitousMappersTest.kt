@@ -142,4 +142,29 @@ class TransitousMappersTest {
         val board = OvApiService.parseStopDepartures(root, stop)
         assertEquals(listOf(true, false), board.map { it.cancelled }.sortedDescending())
     }
+
+    @Test
+    fun routeColorIsParsedIntoOpaqueArgbOnLegsAndDepartures() {
+        val stop = Station("nl-1", "Rijksmuseum", "Rijksmuseum", isBusStop = true, stopCode = "nl-1")
+        val dep = TransitousMappers.mapStoptime(
+            TransitousStopEventDto(
+                place = TransitousPlaceDto(scheduledDeparture = "2026-11-05T10:42:00Z", departure = "2026-11-05T10:42:00Z"),
+                mode = "TRAM",
+                routeShortName = "2",
+                routeColor = "#E30613",
+            ),
+            stop,
+        )!!
+        assertEquals(0xFFE30613L, dep.routeColor)
+
+        val colouredLeg = trainLeg.copy(routeColor = "0066CC")
+        val journey = TransitousMappers.mapItinerary(
+            TransitousItineraryDto(legs = listOf(colouredLeg)),
+            ut,
+            ehv,
+        ) { null }!!
+        assertEquals(0xFF0066CCL, journey.legs.single().routeColor)
+        assertEquals(0xFF0066CCL, journey.legs.single().brandColor)
+        assertEquals(0xFFFFFFFFL, journey.legs.single().onBrandColor)
+    }
 }

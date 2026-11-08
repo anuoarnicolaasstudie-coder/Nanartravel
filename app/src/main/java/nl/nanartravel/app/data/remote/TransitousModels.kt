@@ -31,6 +31,8 @@ data class TransitousLegDto(
     val cancelled: Boolean? = null,
     /** The train number for trains, the same one NS uses. */
     val tripShortName: String? = null,
+    /** Six-digit hex line colour from GTFS, such as "0066CC". */
+    val routeColor: String? = null,
 )
 
 data class TransitousPlaceDto(
@@ -80,4 +82,5 @@ data class TransitousStopEventDto(
     /** Not calling here: either this stop is skipped or, with [tripCancelled], the whole trip is off. */
     val cancelled: Boolean? = null,
     val tripCancelled: Boolean? = null,
+    val routeColor: String? = null,
 )

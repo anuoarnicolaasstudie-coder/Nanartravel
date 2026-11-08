@@ -111,6 +111,7 @@ internal object TransitousMappers {
             crowd = null,
             note = dto.agencyName,
             cancelled = dto.cancelled == true || dto.tripCancelled == true,
+            routeColor = parseRouteColor(dto.routeColor),
         )
     }
 
@@ -201,8 +202,13 @@ internal object TransitousMappers {
             distanceMeters = leg.distance?.roundToInt(),
             operatorName = leg.agencyName?.trim()?.removeSuffix("-eu")?.takeIf { operator == Operator.OTHER && it.isNotEmpty() },
             trainNumber = leg.tripShortName?.trim()?.takeIf { mode.isTrain && it.isNotEmpty() },
+            routeColor = if (isAccess) null else parseRouteColor(leg.routeColor),
         )
     }
+
+    /** Six-digit hex colour from GTFS (`"0066CC"` or `"#0066CC"`), as an opaque ARGB Long. */
+    fun parseRouteColor(raw: String?): Long? =
+        raw?.trim()?.removePrefix("#")?.takeIf { it.length == 6 }?.toLongOrNull(16)?.let { 0xFF000000L or it }
 
     private fun resolvePlace(
         place: TransitousPlaceDto,

@@ -92,6 +92,7 @@ private data class StoredLeg(
     val accessMode: String?,
     // Absent in trips saved by older versions, which then read as null.
     val operatorName: String?,
+    val routeColor: Long?,
 ) {
     fun toLeg() = JourneyLeg(
         tripId = tripId,
@@ -116,6 +117,7 @@ private data class StoredLeg(
         accessRole = accessRole?.let(AccessRole::valueOf),
         accessMode = accessMode?.let(AccessMode::valueOf),
         operatorName = operatorName,
+        routeColor = routeColor,
     )
 
     companion object {
@@ -142,6 +144,7 @@ private data class StoredLeg(
             accessRole = l.accessRole?.name,
             accessMode = l.accessMode?.name,
             operatorName = l.operatorName,
+            routeColor = l.routeColor,
         )
     }
 }

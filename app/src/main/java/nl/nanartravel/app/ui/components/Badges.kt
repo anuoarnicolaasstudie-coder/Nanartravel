@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.data.model.CrowdLevel
 import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.model.onBrandColorFor
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.i18n.platformLabel
@@ -52,7 +53,7 @@ fun modeIcon(mode: TransitMode): ImageVector = when (mode) {
     TransitMode.BIKE -> Icons.AutoMirrored.Rounded.DirectionsBike
 }
 
-/** Operator/line badge: NS yellow "IC"/"SPR", U-OV red "12", Hermes blue "401". */
+/** Operator/line badge: NS yellow "IC"/"SPR", U-OV red "12", Hermes blue "401", or the feed's own [routeColor]. */
 @Composable
 fun OperatorBadge(
     operator: Operator,
@@ -60,9 +61,10 @@ fun OperatorBadge(
     label: String,
     modifier: Modifier = Modifier,
     showOperatorName: Boolean = false,
+    routeColor: Long? = null,
 ) {
-    val bg = Color(operator.brandColor).copy(alpha = 0.88f)
-    val fg = Color(operator.onBrandColor)
+    val bg = Color(routeColor ?: operator.brandColor).copy(alpha = 0.88f)
+    val fg = Color(routeColor?.let(::onBrandColorFor) ?: operator.onBrandColor)
     Row(
         modifier = modifier
             .frostedCapsule(bg, ChipShape)

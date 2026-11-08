@@ -113,6 +113,8 @@ data class JourneyLeg(
     val trainNumber: String? = null,
     /** The source says this ride cannot be reached from the one before it. */
     val connectionMissed: Boolean = false,
+    /** Line colour from the feed (e.g. Transitous `routeColor`) as an opaque ARGB Long. */
+    val routeColor: Long? = null,
 ) {
     val actualDeparture: LocalDateTime = plannedDeparture.plusMinutes(departureDelayMin.toLong())
     val actualArrival: LocalDateTime = plannedArrival.plusMinutes(arrivalDelayMin.toLong())
@@ -124,6 +126,17 @@ data class JourneyLeg(
             arrivalPlatform != plannedArrivalPlatform
     val durationMin: Long = Duration.between(actualDeparture, actualArrival).toMinutes()
     val isTransit: Boolean = mode != TransitMode.WALK && mode != TransitMode.BIKE
+    val brandColor: Long? = routeColor ?: operator?.brandColor
+    val onBrandColor: Long? = routeColor?.let(::onBrandColorFor) ?: operator?.onBrandColor
+}
+
+/** Contrasting text/icon colour (dark ink on bright lines like NS yellow, white on dark lines). */
+fun onBrandColorFor(argb: Long): Long {
+    val r = (argb shr 16) and 0xFF
+    val g = (argb shr 8) and 0xFF
+    val b = argb and 0xFF
+    val luma = 0.299 * r + 0.587 * g + 0.114 * b
+    return if (luma > 155.0) 0xFF0A0D14 else 0xFFFFFFFF
 }
 
 @Immutable
@@ -195,6 +208,8 @@ data class Departure(
     val cancelled: Boolean = false,
     /** NS trains only: opens the train's stops and make-up. */
     val trainNumber: String? = null,
+    /** Line colour from the feed (e.g. Transitous `routeColor`) as an opaque ARGB Long. */
+    val routeColor: Long? = null,
 ) {
     val actualTime: LocalDateTime = plannedTime.plusMinutes(delayMin.toLong())
     val platformChanged: Boolean = platform != plannedPlatform

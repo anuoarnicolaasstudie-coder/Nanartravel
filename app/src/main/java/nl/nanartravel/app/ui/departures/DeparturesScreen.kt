@@ -411,6 +411,7 @@ private fun DepartureRow(
                         operator = departure.operator,
                         mode = departure.mode,
                         label = if (departure.mode == TransitMode.BUS) "Bus ${departure.badgeLabel}".trim() else departure.badgeLabel,
+                        routeColor = departure.routeColor,
                     )
                     Text(
                         text = detail,

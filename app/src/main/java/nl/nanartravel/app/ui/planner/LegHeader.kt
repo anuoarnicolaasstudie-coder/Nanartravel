@@ -34,8 +34,8 @@ internal fun LegHeader(leg: JourneyLeg, modifier: Modifier = Modifier) {
     ) {
         IconDisc(
             icon = modeIcon(leg.mode),
-            tint = leg.operator?.let { Color(it.onBrandColor) } ?: c.accent,
-            container = leg.operator?.let { Color(it.brandColor) } ?: c.accentContainer,
+            tint = leg.onBrandColor?.let(::Color) ?: c.accent,
+            container = leg.brandColor?.let(::Color) ?: c.accentContainer,
             size = 48.dp,
             iconSize = 26.dp,
         )

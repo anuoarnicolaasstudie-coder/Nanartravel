@@ -1,9 +1,14 @@
 package nl.nanartravel.app.ui.planner
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -15,11 +20,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import java.time.Duration
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.ui.components.ChipShape
 import nl.nanartravel.app.ui.components.OperatorBadge
+import nl.nanartravel.app.ui.components.PillShape
 import nl.nanartravel.app.ui.components.PlatformBadge
 import nl.nanartravel.app.ui.components.frostedCapsule
 import nl.nanartravel.app.ui.components.modeIcon
@@ -28,44 +36,90 @@ import nl.nanartravel.app.ui.i18n.lineName
 import nl.nanartravel.app.ui.theme.Nanar
 
 /**
- * The plan at a glance, every step in order: walk › Tram 21 › walk › Intercity. Each chevron belongs to the
- * step after it, so a line that wraps on a narrow screen still starts by showing that the plan continues.
+ * The plan at a glance: a time-proportional ribbon in each line's own colour, followed by every step in order
+ * (walk › Tram 21 › walk › Intercity). Each chevron belongs to the step after it, so a line that wraps on a
+ * narrow screen still starts by showing that the plan continues.
  */
 @Composable
 internal fun JourneyFlowRow(journey: Journey, modifier: Modifier = Modifier) {
     val c = Nanar.colors
-    FlowRow(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        journey.legs.forEachIndexed { index, leg ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (index > 0) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = c.textTertiary,
-                        modifier = Modifier.size(16.dp),
-                    )
+        JourneyRibbon(journey)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            journey.legs.forEachIndexed { index, leg ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (index > 0) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = c.textTertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    if (leg.isTransit) RideStep(leg) else OnFootStep(leg)
                 }
-                if (leg.isTransit) RideStep(leg) else OnFootStep(leg)
             }
         }
     }
 }
 
-/** A ride stands out in the colours of its operator. */
+/** Proportional timeline ribbon: each leg's width matches its duration, coloured by `routeColor` or operator. */
+@Composable
+internal fun JourneyRibbon(journey: Journey, modifier: Modifier = Modifier) {
+    if (journey.legs.isEmpty()) return
+    val c = Nanar.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        journey.legs.forEachIndexed { index, leg ->
+            if (index > 0) {
+                val waitMin = Duration.between(journey.legs[index - 1].actualArrival, leg.actualDeparture).toMinutes()
+                if (waitMin >= 2) {
+                    Box(
+                        modifier = Modifier
+                            .weight(waitMin.toFloat())
+                            .fillMaxHeight()
+                            .background(c.textTertiary.copy(alpha = 0.22f), PillShape),
+                    )
+                }
+            }
+            val segColor = if (leg.isTransit) {
+                leg.brandColor?.let(::Color) ?: c.accent
+            } else {
+                c.textTertiary.copy(alpha = 0.42f)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(leg.durationMin.coerceAtLeast(2).toFloat())
+                    .fillMaxHeight()
+                    .background(segColor, PillShape),
+            )
+        }
+    }
+}
+
+/** A ride stands out in the colours of its line or operator. */
 @Composable
 private fun RideStep(leg: JourneyLeg) {
     val c = Nanar.colors
     val line = currentStrings.lineName(leg)
-    if (leg.operator != null) {
-        OperatorBadge(operator = leg.operator, mode = leg.mode, label = line)
+    val op = leg.operator ?: nl.nanartravel.app.data.model.Operator.OTHER.takeIf { leg.routeColor != null }
+    if (op != null) {
+        OperatorBadge(operator = op, mode = leg.mode, label = line, routeColor = leg.routeColor)
     } else {
         Row(
             modifier = Modifier
