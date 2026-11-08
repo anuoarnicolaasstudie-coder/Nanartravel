@@ -111,6 +111,7 @@ private fun GoogleRouteMap(
         position = CameraPosition.fromLatLngZoom(segments.first().points.first().toLatLng(), 9f)
     }
     var mapLoaded by remember { mutableStateOf(false) }
+    val drawProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     // The small preview needs its height for the route, the full map has room for a wider margin.
     val paddingPx = with(LocalDensity.current) { (if (interactive) 56.dp else 28.dp).roundToPx() }
 
@@ -123,6 +124,8 @@ private fun GoogleRouteMap(
             .build()
         val update = CameraUpdateFactory.newLatLngBounds(bounds, paddingPx)
         if (interactive) cameraState.animate(update, 600) else cameraState.move(update)
+        drawProgress.snapTo(0f)
+        drawProgress.animateTo(1f, androidx.compose.animation.core.tween(540))
     }
 
     GoogleMap(
@@ -133,10 +136,14 @@ private fun GoogleRouteMap(
         onMapLoaded = { mapLoaded = true },
         contentPadding = contentPadding,
     ) {
-        segments.forEach { segment ->
+        val progress = drawProgress.value
+        segments.forEachIndexed { segIndex, segment ->
+            val segCount = segments.size.coerceAtLeast(1)
+            val segProgress = ((progress * segCount) - segIndex).coerceIn(0f, 1f)
+            if (segProgress <= 0f) return@forEachIndexed
             val dotted = segment.style == RouteSegmentStyle.WALK || segment.style == RouteSegmentStyle.BIKE
             Polyline(
-                points = remember(segment) { segment.points.map { it.toLatLng() } },
+                points = trimPoints(segment.points, segProgress).map { it.toLatLng() },
                 color = lineColor(segment.style, c.textPrimary),
                 width = if (dotted) 12f else 14f,
                 pattern = if (dotted) listOf(Dot(), Gap(18f)) else null,

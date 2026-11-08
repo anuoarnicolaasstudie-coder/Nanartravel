@@ -63,15 +63,29 @@ internal fun SchematicRouteMap(
     val s = currentStrings
     val measurer = rememberTextMeasurer()
     val bubbleStyle = MaterialTheme.typography.labelMedium.copy(color = c.textPrimary)
+    val inPreview = androidx.compose.ui.platform.LocalInspectionMode.current
+    val drawProgress = androidx.compose.runtime.remember {
+        androidx.compose.animation.core.Animatable(if (inPreview) 1f else 0f)
+    }
+    androidx.compose.runtime.LaunchedEffect(segments) {
+        if (!inPreview) {
+            drawProgress.snapTo(0f)
+            drawProgress.animateTo(1f, androidx.compose.animation.core.tween(540))
+        }
+    }
 
     Box(modifier = modifier.background(c.cardElevated).clipToBounds()) {
         Canvas(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
             val focused = segments.filter { it.legIndex == focusedLegIndex }.ifEmpty { segments }
             val project = fitToArea(focused.flatMap { it.points }, size, margin = 44.dp.toPx())
-            segments.forEach { segment ->
+            val progress = drawProgress.value
+            segments.forEachIndexed { segIndex, segment ->
+                val segCount = segments.size.coerceAtLeast(1)
+                val segProgress = ((progress * segCount) - segIndex).coerceIn(0f, 1f)
+                if (segProgress <= 0f) return@forEachIndexed
                 val dotted = segment.style == RouteSegmentStyle.WALK || segment.style == RouteSegmentStyle.BIKE
                 val line = Path()
-                segment.points.map(project).forEachIndexed { index, point ->
+                trimPoints(segment.points, segProgress).map(project).forEachIndexed { index, point ->
                     if (index == 0) line.moveTo(point.x, point.y) else line.lineTo(point.x, point.y)
                 }
                 drawPath(

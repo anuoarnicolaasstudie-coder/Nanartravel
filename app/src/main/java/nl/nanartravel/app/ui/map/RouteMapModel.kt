@@ -91,3 +91,24 @@ internal fun pointAlong(points: List<GeoPoint>, fraction: Double): GeoPoint {
     }
     return points.last()
 }
+
+/** Returns the prefix of [points] up to [fraction] (0..1) of its total distance, for route draw-in. */
+internal fun trimPoints(points: List<GeoPoint>, fraction: Float): List<GeoPoint> {
+    if (points.size < 2 || fraction >= 0.999f) return points
+    if (fraction <= 0.001f) return listOf(points.first(), points.first())
+    val hops = points.zipWithNext { a, b -> a.distanceMetersTo(b) }
+    var remaining = hops.sum() * fraction.toDouble().coerceIn(0.0, 1.0)
+    val result = mutableListOf(points.first())
+    hops.forEachIndexed { index, length ->
+        if (remaining <= length && length > 0) {
+            val f = remaining / length
+            val a = points[index]
+            val b = points[index + 1]
+            result += GeoPoint(a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f)
+            return result
+        }
+        result += points[index + 1]
+        remaining -= length
+    }
+    return result
+}

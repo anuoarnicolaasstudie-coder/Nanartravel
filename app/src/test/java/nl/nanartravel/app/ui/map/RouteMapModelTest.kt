@@ -90,4 +90,13 @@ class RouteMapModelTest {
         val gpsPos = GeoPoint(51.80, 5.25)
         assertEquals(listOf(gpsPos), livePositionsOf(withTrainNum, halfway, mapOf("3500" to gpsPos)))
     }
+
+    @Test
+    fun trimPointsSlicesPolylineProportionallyByDistance() {
+        val pts = listOf(GeoPoint(52.0, 5.0), GeoPoint(52.1, 5.0), GeoPoint(52.2, 5.0))
+        val half = trimPoints(pts, 0.5f)
+        assertEquals(52.0, half.first().lat, 1e-6)
+        assertEquals(52.1, half.last().lat, 1e-3)
+        assertEquals(pts, trimPoints(pts, 1f))
+    }
 }

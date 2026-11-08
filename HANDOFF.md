@@ -98,7 +98,7 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 - [x] 3d. Platform flip: split-flap digit and its own haptic, only on a real change (`PlatformBadge`)
 - [x] 3e. Train strip: real carriages and facilities in the journey sheet (`TrainStrip`, `CarriageUnit`)
 - [x] 3f. Live dot: the train on map and timeline (`NsTrainInfoService.getVehicles`, `legProgressAt`, `livePositionsOf`)
-- [ ] 3g. Journey-shaped loading cards, route draw-in, animated splash
+- [x] 3g. Journey-shaped loading cards, route draw-in, animated splash (`JourneySkeletonCard`, `trimPoints`, `avd_splash_train.xml`)
 
 ### Phase 4: depth
 - [ ] 4a. OV-fiets stock and station facilities (`places-api/v2/ovfiets`, `places-api/v2/places`)
