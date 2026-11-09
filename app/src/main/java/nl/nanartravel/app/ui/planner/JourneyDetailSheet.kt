@@ -107,8 +107,20 @@ fun JourneyDetailSheet(
     val headings by androidx.compose.runtime.produceState(emptyMap(), journey.id, tripControls.loadVehicleHeadings) {
         value = tripControls.loadVehicleHeadings?.invoke().orEmpty()
     }
-    val liveVehicles = remember(journey, vehicles, headings) {
+    val simulatedProgress by androidx.compose.runtime.produceState(0.25f, journey.id, tripControls.simulatedRouteProgress) {
+        tripControls.simulatedRouteProgress?.collect { value = it }
+    }
+    val liveVehicles = remember(journey, vehicles, headings, simulatedProgress, mapRequest?.legIndex) {
         nl.nanartravel.app.ui.map.liveVehiclesOf(journey, java.time.LocalDateTime.now(), vehicles, headings)
+            .ifEmpty {
+                listOfNotNull(
+                    nl.nanartravel.app.ui.map.interpolateVehicleAlongJourney(
+                        journey = journey,
+                        fraction = simulatedProgress,
+                        focusedLegIndex = mapRequest?.legIndex,
+                    ),
+                )
+            }
     }
     val livePositions = remember(liveVehicles) { liveVehicles.map { it.position } }
 

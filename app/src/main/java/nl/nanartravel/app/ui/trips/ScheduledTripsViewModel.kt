@@ -33,6 +33,7 @@ data class JourneyTripControls(
     val loadVehiclePositions: (suspend () -> Map<String, nl.nanartravel.app.data.model.GeoPoint>)? = null,
     val loadVehicleHeadings: (suspend () -> Map<String, Float>)? = null,
     val loadStationFacilities: (suspend (nl.nanartravel.app.data.model.Station) -> nl.nanartravel.app.data.model.StationFacilities?)? = null,
+    val simulatedRouteProgress: kotlinx.coroutines.flow.Flow<Float>? = null,
 ) {
     fun tripFor(journey: Journey): ScheduledTrip? = trips.firstOrNull { it.journey.id == journey.id }
 }
@@ -69,6 +70,21 @@ class ScheduledTripsViewModel(
     fun testReminder(journey: Journey) {
         notifier.showReminder(ReminderPlanner.previewMessage(journey, LocalDateTime.now(), strings()))
     }
+
+    /**
+     * Streams a smooth 0..1 interpolation fraction along a route polyline (~60-second loop) so the 3D
+     * tilted camera chase (`tilt = 60f`, `zoom = 17.5f`) and `flat = true` directional marker rotation
+     * can be previewed on any journey (e.g. Utrecht Centraal → Eindhoven / Sittard) when live GPS is absent.
+     */
+    fun simulatedRouteProgressFlow(stepMs: Long = 1_200L, stepsPerCycle: Int = 50): kotlinx.coroutines.flow.Flow<Float> =
+        kotlinx.coroutines.flow.flow {
+            var tick = 0
+            while (true) {
+                emit((tick % stepsPerCycle).toFloat() / stepsPerCycle.toFloat())
+                kotlinx.coroutines.delay(stepMs)
+                tick++
+            }
+        }
 
     class Factory(
         private val repository: ScheduledTripRepository,

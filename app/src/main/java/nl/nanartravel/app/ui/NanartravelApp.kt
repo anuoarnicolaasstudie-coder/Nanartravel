@@ -209,6 +209,7 @@ fun NanartravelApp(
                     }
                 }
             },
+            simulatedRouteProgress = tripsVm.simulatedRouteProgressFlow(),
         )
     }
 

@@ -38,7 +38,41 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
+import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.ui.i18n.currentStrings
+
+/**
+ * Convenience overload that maps a [Journey]'s walking/cycling legs to `walkingPolylines` and its
+ * train/bus/tram/metro legs to `transitPolylines`, using [liveVehicle] (or an interpolated vehicle
+ * at [simulatedFraction] along the primary transit leg, e.g. Utrecht Centraal → Eindhoven/Sittard)
+ * to drive the 3D tilted camera chase and `flat = true` directional marker rotation.
+ */
+@Composable
+fun Nanartravel3DRouteMap(
+    journey: Journey,
+    modifier: Modifier = Modifier,
+    liveVehicle: LiveVehicleMarker? = null,
+    simulatedFraction: Float = 0.25f,
+) {
+    val walkingPolylines = remember(journey) { walkingPolylinesOf(journey) }
+    val transitPolylines = remember(journey) { transitPolylinesOf(journey) }
+    val activeVehicle = liveVehicle ?: remember(journey, simulatedFraction) {
+        interpolateVehicleAlongJourney(journey, simulatedFraction)
+    }
+    val nextVehicle = remember(journey, simulatedFraction) {
+        interpolateVehicleAlongJourney(journey, (simulatedFraction + 0.04f).coerceAtMost(1f))
+    }
+    val pos = activeVehicle?.position ?: journey.from.location ?: nl.nanartravel.app.data.model.GeoPoint(52.0894, 5.1101)
+    Nanartravel3DRouteMap(
+        walkingPolylines = walkingPolylines,
+        transitPolylines = transitPolylines,
+        vehiclePosition = LatLng(pos.lat, pos.lng),
+        nextStopPosition = nextVehicle?.position?.let { LatLng(it.lat, it.lng) },
+        explicitBearing = activeVehicle?.bearing,
+        vehicleLabel = activeVehicle?.lineName.orEmpty(),
+        modifier = modifier,
+    )
+}
 
 @Composable
 fun Nanartravel3DRouteMap(

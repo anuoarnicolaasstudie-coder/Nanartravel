@@ -36,6 +36,42 @@ fun routeSegments(journey: Journey): List<RouteSegment> =
         RouteSegment(index, styleOf(leg), points, leg.durationMin, midpointOf(points))
     }
 
+/** Maps a [Journey]'s walking/cycling access & transfer legs into Google Maps `LatLng` polylines. */
+fun walkingPolylinesOf(journey: Journey): List<List<com.google.android.gms.maps.model.LatLng>> =
+    routeSegments(journey)
+        .filter { it.style == RouteSegmentStyle.WALK || it.style == RouteSegmentStyle.BIKE }
+        .map { seg -> seg.points.map { com.google.android.gms.maps.model.LatLng(it.lat, it.lng) } }
+
+/** Maps a [Journey]'s train/bus/tram/metro legs into Google Maps `LatLng` polylines. */
+fun transitPolylinesOf(journey: Journey): List<List<com.google.android.gms.maps.model.LatLng>> =
+    routeSegments(journey)
+        .filter { it.style == RouteSegmentStyle.RAIL || it.style == RouteSegmentStyle.BUS }
+        .map { seg -> seg.points.map { com.google.android.gms.maps.model.LatLng(it.lat, it.lng) } }
+
+/**
+ * Interpolates a simulated vehicle along the active or primary transit leg of [journey] at [fraction]
+ * (`0f`..`1f`), returning its current position, next lookahead position, and auto-calculated compass
+ * bearing (`SphericalUtil.computeHeading`) so 3D camera chase and `flat = true` marker rotation can be
+ * previewed even before departure or without live GPS.
+ */
+fun interpolateVehicleAlongJourney(
+    journey: Journey,
+    fraction: Float,
+    focusedLegIndex: Int? = null,
+): LiveVehicleMarker? {
+    val segments = routeSegments(journey)
+    val seg = segments.firstOrNull { it.legIndex == focusedLegIndex && (it.style == RouteSegmentStyle.RAIL || it.style == RouteSegmentStyle.BUS) }
+        ?: segments.firstOrNull { it.style == RouteSegmentStyle.RAIL || it.style == RouteSegmentStyle.BUS }
+        ?: segments.firstOrNull()
+        ?: return null
+    val clamped = fraction.coerceIn(0f, 1f).toDouble()
+    val pos = pointAlong(seg.points, clamped)
+    val nextPos = pointAlong(seg.points, (clamped + 0.04).coerceAtMost(1.0))
+    val bearing = if (pos != nextPos) computeCompassBearing(pos, nextPos) else headingAlongPath(seg.points, pos)
+    val leg = journey.legs.getOrNull(seg.legIndex)
+    return LiveVehicleMarker(position = pos, bearing = bearing, lineName = leg?.lineName)
+}
+
 /** Where to send the traveller for a journey as a whole: the stop they have to get to first. */
 fun firstStopOf(journey: Journey): GeoPoint? = journey.transitLegs.firstOrNull()?.from?.location
 

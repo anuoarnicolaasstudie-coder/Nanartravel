@@ -134,6 +134,22 @@ class RouteMapModelTest {
         val bearing = TransitMapUtils.calculateBearing(pts[0], pts[1])
         assertTrue(bearing in 0f..360f)
     }
+
+    @Test
+    fun walkingAndTransitPolylinesSplitJourneyLegsAndInterpolateVehicleAlongUtrechtToEindhoven() {
+        val options = JourneyOptions(firstMile = AccessMode.WALK, lastMile = AccessMode.WALK)
+        val gps = Station(Station.CURRENT_LOCATION_ID, "GPS", "GPS", location = GeoPoint(52.085, 5.105), isCurrentLocation = true)
+        val address = Station("adres", "de Rondom 1", "de Rondom 1", location = GeoPoint(51.45, 5.49), isAddress = true)
+        val raw = transit.planJourneys("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
+        val journey = raw.copy(from = gps, to = address).withAccessLegs(options)
+        assertEquals(2, walkingPolylinesOf(journey).size)
+        assertEquals(1, transitPolylinesOf(journey).size)
+        val vStart = interpolateVehicleAlongJourney(journey, 0.1f)!!
+        val vMid = interpolateVehicleAlongJourney(journey, 0.5f)!!
+        assertTrue(vStart.position.lat > vMid.position.lat)
+        assertTrue(vMid.bearing in 140f..220f)
+    }
 }
+
 
 
