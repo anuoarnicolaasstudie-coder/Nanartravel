@@ -124,5 +124,16 @@ class RouteMapModelTest {
         val explicit = liveVehiclesOf(j, halfway, mapOf("3500" to GeoPoint(51.80, 5.25)), mapOf("3500" to 135f)).single()
         assertEquals(135f, explicit.bearing, 0.01f)
     }
+
+    @Test
+    fun transitMapUtilsDecodesEncodedPolylinesAndComputesBearings() {
+        val pts = TransitMapUtils.decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@")
+        assertEquals(3, pts.size)
+        assertEquals(38.5, pts.first().latitude, 1e-4)
+        assertEquals(-120.2, pts.first().longitude, 1e-4)
+        val bearing = TransitMapUtils.calculateBearing(pts[0], pts[1])
+        assertTrue(bearing in 0f..360f)
+    }
 }
+
 

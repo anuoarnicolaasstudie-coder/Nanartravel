@@ -66,11 +66,10 @@ data class LiveVehicleMarker(
  */
 fun computeCompassBearing(from: GeoPoint, to: GeoPoint): Float {
     if (from == to) return 0f
-    val raw = com.google.maps.android.SphericalUtil.computeHeading(
+    return TransitMapUtils.calculateBearing(
         com.google.android.gms.maps.model.LatLng(from.lat, from.lng),
         com.google.android.gms.maps.model.LatLng(to.lat, to.lng),
     )
-    return ((raw % 360.0 + 360.0) % 360.0).toFloat()
 }
 
 /**
