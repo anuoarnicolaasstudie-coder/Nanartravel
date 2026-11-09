@@ -156,7 +156,7 @@ fun PlatformBadge(
         if (changed) {
             Spacer(Modifier.width(4.dp))
             Text(
-                text = plannedPlatform!!,
+                text = plannedPlatform.orEmpty(),
                 style = MaterialTheme.typography.labelSmall,
                 color = fg.copy(alpha = 0.6f),
                 textDecoration = TextDecoration.LineThrough,

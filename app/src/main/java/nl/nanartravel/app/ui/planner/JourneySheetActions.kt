@@ -1,0 +1,91 @@
+package nl.nanartravel.app.ui.planner
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import java.time.LocalDateTime
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.repository.ScheduledTrip
+import nl.nanartravel.app.ui.components.OneUiButton
+import nl.nanartravel.app.ui.components.OneUiButtonStyle
+import nl.nanartravel.app.ui.components.OneUiIconButton
+import nl.nanartravel.app.ui.i18n.currentStrings
+import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.trips.JourneyTripControls
+
+/**
+ * What to do with the journey in the sheet: start it, keep it, be reminded. Pinned under the scrolling timeline, so
+ * these stay within thumb reach however far the sheet is pulled up or scrolled. The reminder choices open right above
+ * the bell that asks for them.
+ */
+@Composable
+internal fun JourneySheetActions(
+    journey: Journey,
+    trip: ScheduledTrip?,
+    tripControls: JourneyTripControls,
+    reminderPanelOpen: Boolean,
+    onToggleReminderPanel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Nanar.colors
+    val s = currentStrings
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AnimatedVisibility(visible = reminderPanelOpen) {
+            ReminderPanel(journey, trip, tripControls)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // A trip that has not arrived yet can be followed step by step in a live notification.
+            if (journey.arrival.isAfter(LocalDateTime.now())) {
+                val running = tripControls.activeJourneyId == journey.id
+                OneUiButton(
+                    text = if (running) s.stopTrip else s.startTrip,
+                    onClick = { if (running) tripControls.onStopTrip() else tripControls.onStartTrip(journey) },
+                    icon = if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    style = if (running) OneUiButtonStyle.Tonal else OneUiButtonStyle.Primary,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            OneUiIconButton(
+                icon = if (trip != null) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = if (trip != null) s.removeSavedTrip else s.saveTrip,
+                onClick = { tripControls.onToggleSaved(journey) },
+                tint = if (trip != null) c.delayRed else c.textPrimary,
+                container = c.cardElevated,
+            )
+            OneUiIconButton(
+                icon = if (trip?.reminderMinutes != null) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
+                contentDescription = s.reminderTitle,
+                onClick = onToggleReminderPanel,
+                tint = if (trip?.reminderMinutes != null) c.amber else c.textPrimary,
+                container = c.cardElevated,
+            )
+        }
+    }
+}

@@ -50,6 +50,7 @@ import nl.nanartravel.app.ui.departures.DeparturesScreen
 import nl.nanartravel.app.ui.departures.DeparturesViewModel
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.stringsFor
+import nl.nanartravel.app.ui.map.VehicleFix
 import nl.nanartravel.app.ui.planner.PlannerScreen
 import nl.nanartravel.app.ui.planner.PlannerViewModel
 import nl.nanartravel.app.ui.saved.SavedScreen
@@ -94,7 +95,7 @@ fun NanartravelApp(
         ),
     )
     val savedVm: SavedViewModel = viewModel(
-        factory = SavedViewModel.Factory(container.transit, container.savedRoutes, container.alertWatcher),
+        factory = SavedViewModel.Factory(container.transit, container.savedRoutes),
     )
 
     val tripsVm: ScheduledTripsViewModel = viewModel(
@@ -140,10 +141,9 @@ fun NanartravelApp(
     // Back goes home first, so only the Planner tab leaves the app. Open sheets handle Back themselves.
     BackHandler(enabled = currentTab != AppTab.PLANNER) { currentTab = AppTab.PLANNER }
 
-    val tripControls = remember(scheduledTrips, activeJourney) {
+    // Built once: the sheet restarts its loaders when one of these changes, and they never need to.
+    val tripActions = remember(container, tripsVm) {
         JourneyTripControls(
-            trips = scheduledTrips,
-            activeJourneyId = activeJourney?.id,
             onStartTrip = { journey ->
                 requestNotificationPermissionIfNeeded()
                 container.activeTrip.start(journey)
@@ -171,7 +171,8 @@ fun NanartravelApp(
                     runCatching { container.trainInfo.getComposition(trainNumber) }.getOrNull()?.let(TrainDetails::ofComposition)
                 }
             },
-            loadVehiclePositions = {
+            // One request gives both the position and the heading of every train.
+            loadVehicles = {
                 withContext(Dispatchers.IO) {
                     runCatching { container.trainInfo.getVehicles() }.getOrNull()
                         ?.payload?.treinen.orEmpty()
@@ -179,19 +180,7 @@ fun NanartravelApp(
                             val num = v.treinNummer?.toString() ?: return@mapNotNull null
                             val lat = v.lat ?: return@mapNotNull null
                             val lng = v.lng ?: return@mapNotNull null
-                            num to nl.nanartravel.app.data.model.GeoPoint(lat, lng)
-                        }
-                        .toMap()
-                }
-            },
-            loadVehicleHeadings = {
-                withContext(Dispatchers.IO) {
-                    runCatching { container.trainInfo.getVehicles() }.getOrNull()
-                        ?.payload?.treinen.orEmpty()
-                        .mapNotNull { v ->
-                            val num = v.treinNummer?.toString() ?: return@mapNotNull null
-                            val heading = v.richting?.toFloat() ?: return@mapNotNull null
-                            num to heading
+                            num to VehicleFix(nl.nanartravel.app.data.model.GeoPoint(lat, lng), v.richting?.toFloat())
                         }
                         .toMap()
                 }
@@ -209,8 +198,11 @@ fun NanartravelApp(
                     }
                 }
             },
-            simulatedRouteProgress = tripsVm.simulatedRouteProgressFlow(),
         )
+    }
+    val activeJourneyId = activeJourney?.id
+    val tripControls = remember(tripActions, scheduledTrips, activeJourneyId) {
+        tripActions.copy(trips = scheduledTrips, activeJourneyId = activeJourneyId)
     }
 
     // Arriving from an app shortcut.

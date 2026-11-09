@@ -49,6 +49,7 @@ class PlannerViewModelTest {
             savedRepo = savedRepo,
             nowProvider = { fixedNow },
             enableLiveTicker = false,
+            computeDispatcher = dispatcher,
         )
 
         backgroundScope.launch(dispatcher) { vm.uiState.collect() }
@@ -70,6 +71,7 @@ class PlannerViewModelTest {
         savedRepo = SavedRouteRepository(FakeSavedRouteDao(), transit::station),
         nowProvider = { now },
         enableLiveTicker = false,
+        computeDispatcher = dispatcher,
     )
 
     @Test

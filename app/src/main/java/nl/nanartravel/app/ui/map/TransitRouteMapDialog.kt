@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -95,22 +94,13 @@ fun TransitRouteMapDialog(
                     livePositions = livePositions,
                     liveVehicles = liveVehicles,
                     viewMode = viewMode,
-                    // Keeps the route clear of the back button above it and the bottom controls below it.
+                    // Keeps the route clear of the status bar above it and the controls below it.
                     contentPadding = PaddingValues(
-                        top = safeArea.calculateTopPadding() + 64.dp,
+                        top = safeArea.calculateTopPadding() + 16.dp,
                         bottom = safeArea.calculateBottomPadding() + LegStripHeight,
                     ),
                 )
             }
-            OneUiIconButton(
-                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = s.back,
-                onClick = onDismiss,
-                container = c.sheetSolid,
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(12.dp),
-            )
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -120,13 +110,28 @@ fun TransitRouteMapDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                nl.nanartravel.app.ui.components.OneUiSegmentedControl(
-                    options = MapViewMode.entries,
-                    selected = viewMode,
-                    label = { if (it == MapViewMode.CHASE_3D) s.mapChase3d else s.mapOverview2d },
-                    onSelect = { viewMode = it },
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                )
+                // Back sits with the other controls, within thumb reach, and not in the far top corner.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OneUiIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = s.back,
+                        onClick = onDismiss,
+                        container = c.sheetSolid,
+                    )
+                    nl.nanartravel.app.ui.components.OneUiSegmentedControl(
+                        options = MapViewMode.entries,
+                        selected = viewMode,
+                        label = { if (it == MapViewMode.CHASE_3D) s.mapChase3d else s.mapOverview2d },
+                        onSelect = { viewMode = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 LazyRow(
                     state = stripState,
                     contentPadding = PaddingValues(horizontal = 12.dp),

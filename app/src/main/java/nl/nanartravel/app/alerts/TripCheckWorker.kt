@@ -10,9 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import nl.nanartravel.app.NanartravelApplication
 
 /**
@@ -30,7 +28,7 @@ class TripCheckWorker(context: Context, params: WorkerParameters) : CoroutineWor
         // The widget shows the pinned route even without alerts, so it is refreshed first.
         NextTripWidget.update(applicationContext, container)
         if (routes.isEmpty() && soon.isEmpty()) return Result.success()
-        withContext(Dispatchers.IO) { container.alertWatcher.check(routes, now) }
+        container.alertWatcher.check(routes, now)
         for (trip in soon) {
             val live = liveVersionOf(trip.journey, container) ?: continue
             val label = "${trip.journey.from.shortName} → ${trip.journey.to.shortName}"

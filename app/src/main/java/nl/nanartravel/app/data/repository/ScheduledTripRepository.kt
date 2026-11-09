@@ -5,6 +5,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import nl.nanartravel.app.data.local.JourneyCodec
 import nl.nanartravel.app.data.local.ScheduledTripDao
 import nl.nanartravel.app.data.local.ScheduledTripEntity
@@ -35,19 +37,27 @@ class ScheduledTripRepository(
 ) {
     val trips: Flow<List<ScheduledTrip>> = dao.observeAll().map { rows -> rows.mapNotNull(::toDomain) }
 
+    /**
+     * One change at a time. Each change looks first and writes after, so two quick taps (the heart, then the bell)
+     * would otherwise both find nothing and both insert, and the second insert fails on the unique journey key.
+     */
+    private val writes = Mutex()
+
     suspend fun find(id: Long): ScheduledTrip? = dao.findById(id)?.let(::toDomain)
 
     /** Saves the journey, or removes it (and its alarms) when it was saved already. */
-    suspend fun toggleSaved(journey: Journey) {
+    suspend fun toggleSaved(journey: Journey) = writes.withLock {
         val existing = dao.findByKey(journey.id)
         if (existing == null) {
             ensureSaved(journey)
         } else {
-            delete(existing.id)
+            deleteRow(existing.id)
         }
     }
 
-    suspend fun delete(id: Long) {
+    suspend fun delete(id: Long) = writes.withLock { deleteRow(id) }
+
+    private suspend fun deleteRow(id: Long) {
         val trip = find(id)
         dao.delete(id)
         if (trip != null) scheduler.cancel(trip)
@@ -57,14 +67,14 @@ class ScheduledTripRepository(
      * Sets the reminder. Turning one on saves the journey first, as a reminder implies keeping the trip.
      * Turning one off on a journey that was never saved does nothing, rather than saving it.
      */
-    suspend fun setReminder(journey: Journey, minutes: Int?) {
+    suspend fun setReminder(journey: Journey, minutes: Int?): Unit = writes.withLock {
         val id = if (minutes != null) ensureSaved(journey) else dao.findByKey(journey.id)?.id ?: return
         dao.setReminder(id, minutes)
         rearm(journey)
     }
 
     /** Works like [setReminder]: only turning the alerts on can save the journey. */
-    suspend fun setTransferAlerts(journey: Journey, enabled: Boolean) {
+    suspend fun setTransferAlerts(journey: Journey, enabled: Boolean): Unit = writes.withLock {
         val id = if (enabled) ensureSaved(journey) else dao.findByKey(journey.id)?.id ?: return
         dao.setTransferAlerts(id, enabled)
         rearm(journey)

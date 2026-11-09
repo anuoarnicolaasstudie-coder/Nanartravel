@@ -107,6 +107,42 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 - [x] 4d. Share and add to calendar (`JourneyShareActions`, NS `shareUrl`), arrivals board (`v2/arrivals`, `BoardMode`)
 - [x] 4e. Signed release build with R8 for the user's phone and for sharing with friends and family (`assembleRelease`, `proguard-rules.pro`, optional `keystore.properties`)
 
+### Phase 5: audit (2026-11-09, branch `claude-fable-audit`)
+A full read of the data, alerts, view model and map code, and a sample of the big screens. The user approved every item.
+Compiled and unit-tested. **Nothing below has been seen on a device or in a preview yet**: look at 5k to 5n first.
+- [x] 5a. No simulated vehicle: the map shows a train where the NS feed says it is, any other ride only while it is underway
+  (`liveVehiclesOf`, `VehicleFix`). `simulatedRouteProgressFlow` and `interpolateVehicleAlongJourney` are gone
+- [x] 5b. The 2D overview fits the route once and no longer undoes a pan or zoom when the vehicle moves. Only the 3D
+  chase follows it. The route draw-in has its own effect, so it cannot stop halfway (`TransitRouteMap`)
+- [x] 5c. Train positions refresh every 15 s while the journey sheet is open, in one request for position and heading, and
+  only from 30 min before departure until arrival (`tracksLiveTrains`, `loadVehicles`)
+- [x] 5d. Saving a trip is safe against two quick taps (`ScheduledTripRepository.writes`)
+- [x] 5e. A failed disruptions request keeps what was known and retries after 15 s. It used to show "no disruptions" for 2 min
+- [x] 5f. The "Disruptions & works" switch applies at once in Planner and Departures (it is a flow input now)
+- [x] 5g. `PlatformAlertWatcher`: announced keys are ordered and locked, the oldest are forgotten. `appScope` logs a failed
+  job and carries on. Both `!!` in app code are gone
+- [x] 5h. Map: vehicle markers are no longer redrawn on every move, and a drawn line keeps its list of points.
+  `tripControls` callbacks are built once (`tripActions` in `NanartravelApp`)
+- [x] 5i. Cache: a Transitous-only route, and a search more than 15 min from now, are kept for one refresh window (175 s)
+  and no longer fetched again every minute. Answers older than 10 min are dropped (`tripTtlMs`, `evictOldTrips`)
+- [x] 5j. `TransitRepository` reads never wait and the new `fetch...` functions do (see CLAUDE.md, Architecture). No
+  `runBlocking` or thread check is left. `PlannerViewModel` works out its state on `Dispatchers.Default`
+- [x] 5k. Full-screen map: Back sits with the 2D/3D switch at the bottom
+- [x] 5l. Journey sheet: Start trip, save and reminder are pinned at the bottom (`JourneySheetActions`), and the reminder
+  choices open right above them. Close stays in the header. The sheet opens to full height, as half open the pinned
+  actions would be off screen
+- [x] 5m. **Reverses 1c, at the user's request:** the Planner search card and the Departures station bar are docked above
+  the navigation bar (`bottomDock` in `OneUiViewingInteractionLayout`). Scrolling folds the Planner's card to one line
+  (`CompactSearchBar`), a tap on it goes back to the top. Under 600 dp of height it is always folded
+- [x] 5n. Sheet corners 34 to 28 dp (`SheetShape`)
+- [x] 5o. Removed: `Nanartravel3DRouteMap.kt` (unused) and `PlatformAlertWatcher.simulate()`. Cleartext HTTP is allowed
+  for `v0.ovapi.nl` only (`res/xml/network_security_config.xml`). The User-Agent carries the real `versionName`
+
+Left for later, on purpose: Kotlin 2.2.10 is why `maps-compose` is pinned (the stdlib already resolves to 2.3.21),
+`exportSchema = false` means the Room migrations have no automatic test, and the platform alert banner can cover the
+bottom of the docked search card while an alert is showing. `JourneyPlanner.later` and `earlier` still try up to five
+times further away while the first answer is loading, so one tap on Later can start five requests.
+
 ## Rules from the user (do not break these)
 - **Every file write/edit must be under 90 lines per tool call** (they time out otherwise).
   Split long files into small ones, or write the first chunk and append with further edits.
@@ -204,6 +240,9 @@ Reference screenshots are 9292 (options screen, results, time dialog, journey ti
   (`Station.isTransitStop == false`), plus real walks a planner returns to a different stop.
   `withoutWalksInsideStops` removes a walk that stays inside the requested station: Transitous gets coordinates
   for built-in stations and otherwise ends with `WALK Eindhoven Centraal -> END`. Search results go by stop id.
+- **Controls at the bottom (2026-11-09).** The user's rule is One UI's: what you touch goes in the bottom third, what you
+  read goes above it. This replaces 1c's "search card at the top so the first journey shows". Do not move the search
+  card, the station bar, the sheet actions or the map's Back button up again.
 - **`JourneyPlanner`** (`data/planning`) wraps `TransitRepository`: decorates, attaches fares, applies
   `Haltes dichtbij` (prefers walks up to 500 m) and does Eerder/Later paging (always `distinctBy { id }`,
   LazyColumn keys crash on duplicates). It no longer shifts the query time.

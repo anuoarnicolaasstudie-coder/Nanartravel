@@ -81,7 +81,7 @@ private val CardRadius = 26.dp
 val CardShape = SquircleShape(CardRadius)
 val InnerCardShape = SquircleShape(18.dp)
 val ChipShape = SquircleShape(10.dp)
-val SheetShape = SquircleShape(34.dp)
+val SheetShape = SquircleShape(28.dp)
 
 /** A true capsule: the floating bar, buttons and chips end in perfect semicircles. */
 val PillShape = CircleShape

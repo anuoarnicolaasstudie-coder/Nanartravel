@@ -117,14 +117,14 @@ class LiveTransitRepositoryTest {
         val repo = LiveTransitRepository(nsApi = fakeApi, apiKeyProvider = { "test-key" })
         // Loads the disruptions first: otherwise they arrive in the background, at any moment.
         runBlocking { repo.forceRefresh() }
-        val journeys = repo.planJourneys("ut", "ehv", sampleTime, TimeMode.DEPART)
+        val journeys = runBlocking { repo.fetchJourneys("ut", "ehv", sampleTime, TimeMode.DEPART) }
         assertEquals(1, journeys.size)
         assertEquals(DataSourceStatus.LIVE_NS, repo.dataSourceForRoute("ut", "ehv"))
         assertTrue(journeys.first().hasPlatformChange)
         assertEquals(CrowdLevel.MEDIUM, journeys.first().legs.first().crowd)
         assertEquals(1, journeys.first().disruptions.size)
 
-        val deps = repo.departures("ut", sampleTime)
+        val deps = runBlocking { repo.fetchDepartures("ut", sampleTime) }
         assertEquals(1, deps.size)
         assertTrue(deps.first().platformChanged)
         assertEquals("14", deps.first().platform)
@@ -150,10 +150,10 @@ class LiveTransitRepositoryTest {
         }
 
         val repo = LiveTransitRepository(nsApi = failingApi, apiKeyProvider = { "test-key" })
-        assertTrue(repo.planJourneys("ut", "ehv", sampleTime, TimeMode.DEPART).isEmpty())
+        assertTrue(runBlocking { repo.fetchJourneys("ut", "ehv", sampleTime, TimeMode.DEPART) }.isEmpty())
         assertEquals(DataSourceStatus.OFFLINE, repo.dataSourceForRoute("ut", "ehv"))
 
-        assertTrue(repo.planJourneys("ut", "usp", sampleTime, TimeMode.DEPART).isEmpty())
+        assertTrue(runBlocking { repo.fetchJourneys("ut", "usp", sampleTime, TimeMode.DEPART) }.isEmpty())
         assertEquals(DataSourceStatus.OFFLINE, repo.dataSourceForRoute("ut", "usp"))
     }
 }

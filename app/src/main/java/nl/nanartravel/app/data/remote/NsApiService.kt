@@ -66,7 +66,7 @@ interface NsApiService {
     companion object {
         const val BASE_URL = "https://gateway.apiportal.ns.nl/reisinformatie-api/"
         val USER_AGENT: String = buildString {
-            append("Nanartravel/0.9-beta (Android; nl.nanartravel.app")
+            append("Nanartravel/${BuildConfig.VERSION_NAME} (Android; nl.nanartravel.app")
             BuildConfig.REQUEST_CONTACT.takeIf { it.isNotBlank() }?.let { append("; ").append(it) }
             append(")")
         }

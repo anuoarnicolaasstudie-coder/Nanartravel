@@ -36,42 +36,6 @@ fun routeSegments(journey: Journey): List<RouteSegment> =
         RouteSegment(index, styleOf(leg), points, leg.durationMin, midpointOf(points))
     }
 
-/** Maps a [Journey]'s walking/cycling access & transfer legs into Google Maps `LatLng` polylines. */
-fun walkingPolylinesOf(journey: Journey): List<List<com.google.android.gms.maps.model.LatLng>> =
-    routeSegments(journey)
-        .filter { it.style == RouteSegmentStyle.WALK || it.style == RouteSegmentStyle.BIKE }
-        .map { seg -> seg.points.map { com.google.android.gms.maps.model.LatLng(it.lat, it.lng) } }
-
-/** Maps a [Journey]'s train/bus/tram/metro legs into Google Maps `LatLng` polylines. */
-fun transitPolylinesOf(journey: Journey): List<List<com.google.android.gms.maps.model.LatLng>> =
-    routeSegments(journey)
-        .filter { it.style == RouteSegmentStyle.RAIL || it.style == RouteSegmentStyle.BUS }
-        .map { seg -> seg.points.map { com.google.android.gms.maps.model.LatLng(it.lat, it.lng) } }
-
-/**
- * Interpolates a simulated vehicle along the active or primary transit leg of [journey] at [fraction]
- * (`0f`..`1f`), returning its current position, next lookahead position, and auto-calculated compass
- * bearing (`SphericalUtil.computeHeading`) so 3D camera chase and `flat = true` marker rotation can be
- * previewed even before departure or without live GPS.
- */
-fun interpolateVehicleAlongJourney(
-    journey: Journey,
-    fraction: Float,
-    focusedLegIndex: Int? = null,
-): LiveVehicleMarker? {
-    val segments = routeSegments(journey)
-    val seg = segments.firstOrNull { it.legIndex == focusedLegIndex && (it.style == RouteSegmentStyle.RAIL || it.style == RouteSegmentStyle.BUS) }
-        ?: segments.firstOrNull { it.style == RouteSegmentStyle.RAIL || it.style == RouteSegmentStyle.BUS }
-        ?: segments.firstOrNull()
-        ?: return null
-    val clamped = fraction.coerceIn(0f, 1f).toDouble()
-    val pos = pointAlong(seg.points, clamped)
-    val nextPos = pointAlong(seg.points, (clamped + 0.04).coerceAtMost(1.0))
-    val bearing = if (pos != nextPos) computeCompassBearing(pos, nextPos) else headingAlongPath(seg.points, pos)
-    val leg = journey.legs.getOrNull(seg.legIndex)
-    return LiveVehicleMarker(position = pos, bearing = bearing, lineName = leg?.lineName)
-}
-
 /** Where to send the traveller for a journey as a whole: the stop they have to get to first. */
 fun firstStopOf(journey: Journey): GeoPoint? = journey.transitLegs.firstOrNull()?.from?.location
 
@@ -95,6 +59,30 @@ data class LiveVehicleMarker(
     val bearing: Float = 0f,
     val lineName: String? = null,
 )
+
+/** One train as the live feed reports it. [heading] is null when the feed leaves it out. */
+@Immutable
+data class VehicleFix(val position: GeoPoint, val heading: Float? = null)
+
+/**
+ * The vehicles of [journey] at [now], from one answer of the live feed. A train shows at its reported position, any
+ * other ride only while it is underway, along its path. Nothing is shown for a ride that is not running.
+ */
+fun liveVehiclesOf(journey: Journey, now: java.time.LocalDateTime, fixes: Map<String, VehicleFix>): List<LiveVehicleMarker> =
+    liveVehiclesOf(
+        journey = journey,
+        now = now,
+        vehicles = fixes.mapValues { it.value.position },
+        vehicleHeadings = fixes.mapNotNull { (number, fix) -> fix.heading?.let { number to it } }.toMap(),
+    )
+
+/** True when [journey] has a train the live feed can know about, and [now] is close enough to it to ask. */
+fun tracksLiveTrains(journey: Journey, now: java.time.LocalDateTime): Boolean =
+    journey.legs.any { it.trainNumber != null } &&
+        !now.isBefore(journey.departure.minusMinutes(LIVE_TRACKING_LEAD_MINUTES)) &&
+        !now.isAfter(journey.arrival)
+
+private const val LIVE_TRACKING_LEAD_MINUTES = 30L
 
 /**
  * Calculates the compass bearing (`0f`..`360f`, clockwise from North) from [from] to [to] using

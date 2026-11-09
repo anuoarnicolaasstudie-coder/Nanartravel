@@ -63,6 +63,30 @@ interface TransitRepository {
     fun nextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? =
         planJourneys(fromId, toId, now, TimeMode.DEPART).firstOrNull { !it.departure.isBefore(now) }
 
+    /**
+     * [planJourneys], [departures], [arrivals] and [nextJourney] never wait: they give what is known now, on any
+     * thread, and a live source starts loading in the background and says so through [dataRefreshEvents]. That is
+     * what a screen wants. The `fetch` functions below wait for the answer instead, for work that has no screen to
+     * update later: a notification, the widget, a background check. Same results, same cache.
+     */
+    suspend fun fetchJourneys(
+        fromId: String,
+        toId: String,
+        time: LocalDateTime,
+        mode: TimeMode,
+        options: JourneyOptions = JourneyOptions.Default,
+    ): List<Journey> = planJourneys(fromId, toId, time, mode, options)
+
+    suspend fun fetchDepartures(stationId: String, now: LocalDateTime, limit: Int = 25): List<Departure> =
+        departures(stationId, now, limit)
+
+    suspend fun fetchArrivals(stationId: String, now: LocalDateTime, limit: Int = 25): List<Departure> =
+        arrivals(stationId, now, limit)
+
+    /** The first journey still to leave, with fresh times. */
+    suspend fun fetchNextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? =
+        fetchJourneys(fromId, toId, now, TimeMode.DEPART).firstOrNull { !it.departure.isBefore(now) }
+
     fun dataSourceForRoute(fromId: String, toId: String): DataSourceStatus = DataSourceStatus.OFFLINE
     fun dataSourceForStation(stationId: String): DataSourceStatus = DataSourceStatus.OFFLINE
     fun activeDisruptionDetails(): List<Disruption> = emptyList()

@@ -33,10 +33,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +72,12 @@ private val TopEdgeFade = 32.dp
 private val TopEdgeOverhang = 20.dp
 private val ScrolledUnderRange = 40.dp
 
+/** Between the dock and the navigation bar under it, and between the dock and the last list item above it. */
+private val DockGap = 12.dp
+
+/** Lower than this (landscape, split screen) and an open dock would leave no room for the list. */
+private val MinHeightForOpenDock = 600.dp
+
 @Composable
 fun OneUiViewingInteractionLayout(
     title: String,
@@ -87,6 +96,12 @@ fun OneUiViewingInteractionLayout(
     minViewingHeight: Dp = 170.dp,
     headerMood: HeaderMood = HeaderMood.CALM,
     hourOfDay: Int = LocalTime.now().hour,
+    /**
+     * The screen's main controls, docked above the navigation bar where a thumb reaches them, with the list scrolling
+     * under them. `collapsed` is true once the list is scrolled away from its top, or when the screen is too low to
+     * spare the room: the dock then shows its short form. `expand` scrolls back to the top, which opens it again.
+     */
+    bottomDock: (@Composable (collapsed: Boolean, expand: () -> Unit) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val c = Nanar.colors
@@ -103,6 +118,17 @@ fun OneUiViewingInteractionLayout(
         val topBarBottom = safeArea.calculateTopPadding() + TopBarHeight
         val pinnedHeight = if (pinnedBar != null) PinnedBarHeight else 0.dp
         val viewingHeight = (maxHeight * viewingFraction).coerceIn(topBarBottom + minViewingHeight, topBarBottom + 300.dp)
+
+        // The tallest the dock has been. The list always leaves that much room at its end, so the dock folding and
+        // unfolding never changes how far the list can scroll (which would fold it again, and so on).
+        var dockPx by remember { mutableIntStateOf(0) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val dockClearance = if (bottomDock != null) with(density) { dockPx.toDp() } + DockGap else 0.dp
+        val dockScrolledAway by remember(listState) {
+            derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24 }
+        }
+        val dockScope = rememberCoroutineScope()
+        val tooLowForOpenDock = maxHeight < MinHeightForOpenDock
 
         var viewingItemPx by remember { mutableIntStateOf(0) }
         val viewingScrollPx = remember(listState) {
@@ -123,7 +149,7 @@ fun OneUiViewingInteractionLayout(
                     start = safeArea.calculateStartPadding(layoutDirection) + ScreenMargin,
                     end = safeArea.calculateEndPadding(layoutDirection) + ScreenMargin,
                     top = topBarBottom,
-                    bottom = bottomClearance,
+                    bottom = bottomClearance + dockClearance,
                 ),
                 verticalArrangement = Arrangement.spacedBy(itemSpacing),
             ) {
@@ -204,6 +230,26 @@ fun OneUiViewingInteractionLayout(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 pinnedBar()
+            }
+        }
+
+        if (bottomDock != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(
+                        start = safeArea.calculateStartPadding(layoutDirection) + ScreenMargin,
+                        end = safeArea.calculateEndPadding(layoutDirection) + ScreenMargin,
+                        // Just above the floating navigation bar.
+                        bottom = bottomClearance - DockGap,
+                    )
+                    .onSizeChanged { dockPx = max(dockPx, it.height) },
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                bottomDock(dockScrolledAway || tooLowForOpenDock) {
+                    dockScope.launch { listState.animateScrollToItem(0) }
+                }
             }
         }
 

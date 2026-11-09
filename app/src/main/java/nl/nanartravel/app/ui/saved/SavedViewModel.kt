@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import nl.nanartravel.app.alerts.PlatformAlertWatcher
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.repository.DataSourceStatus
@@ -45,7 +44,6 @@ data class SavedUiState(
 class SavedViewModel(
     private val transit: TransitRepository,
     private val savedRepo: SavedRouteRepository,
-    private val alertWatcher: PlatformAlertWatcher,
     nowProvider: () -> LocalDateTime = LocalDateTime::now,
 ) : ViewModel() {
 
@@ -132,10 +130,6 @@ class SavedViewModel(
         }
     }
 
-    fun simulatePlatformChangeAlert() {
-        alertWatcher.simulate()
-    }
-
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 250L
     }
@@ -143,10 +137,9 @@ class SavedViewModel(
     class Factory(
         private val transit: TransitRepository,
         private val savedRepo: SavedRouteRepository,
-        private val alertWatcher: PlatformAlertWatcher,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            SavedViewModel(transit, savedRepo, alertWatcher) as T
+            SavedViewModel(transit, savedRepo) as T
     }
 }

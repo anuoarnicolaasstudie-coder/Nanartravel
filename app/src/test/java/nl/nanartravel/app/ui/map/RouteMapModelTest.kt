@@ -136,20 +136,25 @@ class RouteMapModelTest {
     }
 
     @Test
-    fun walkingAndTransitPolylinesSplitJourneyLegsAndInterpolateVehicleAlongUtrechtToEindhoven() {
-        val options = JourneyOptions(firstMile = AccessMode.WALK, lastMile = AccessMode.WALK)
-        val gps = Station(Station.CURRENT_LOCATION_ID, "GPS", "GPS", location = GeoPoint(52.085, 5.105), isCurrentLocation = true)
-        val address = Station("adres", "de Rondom 1", "de Rondom 1", location = GeoPoint(51.45, 5.49), isAddress = true)
-        val raw = transit.planJourneys("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
-        val journey = raw.copy(from = gps, to = address).withAccessLegs(options)
-        assertEquals(2, walkingPolylinesOf(journey).size)
-        assertEquals(1, transitPolylinesOf(journey).size)
-        val vStart = interpolateVehicleAlongJourney(journey, 0.1f)!!
-        val vMid = interpolateVehicleAlongJourney(journey, 0.5f)!!
-        assertTrue(vStart.position.lat > vMid.position.lat)
-        assertTrue(vMid.bearing in 140f..220f)
+    fun aVehicleIsOnlyShownWhereItReallyIsAndTheFeedIsOnlyAskedAroundTheJourney() {
+        val journey = planner.plan("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
+        val leg = journey.legs.single().copy(trainNumber = "3500")
+        val tracked = journey.copy(legs = listOf(leg))
+        val before = leg.actualDeparture.minusHours(2)
+        val halfway = leg.actualDeparture.plusMinutes(leg.durationMin / 2)
+
+        // Long before it leaves there is nothing to show, and no reason to ask where the train is.
+        assertTrue(liveVehiclesOf(tracked, before, emptyMap<String, VehicleFix>()).isEmpty())
+        assertTrue(!tracksLiveTrains(tracked, before))
+        assertTrue(tracksLiveTrains(tracked, leg.actualDeparture.minusMinutes(10)))
+        assertTrue(tracksLiveTrains(tracked, halfway))
+        assertTrue(!tracksLiveTrains(tracked, leg.actualArrival.plusMinutes(1)))
+        // A ride the feed cannot know is never asked about.
+        assertTrue(!tracksLiveTrains(journey.copy(legs = listOf(leg.copy(trainNumber = null))), halfway))
+
+        val fix = VehicleFix(GeoPoint(51.80, 5.25), heading = 135f)
+        val shown = liveVehiclesOf(tracked, halfway, mapOf("3500" to fix)).single()
+        assertEquals(fix.position, shown.position)
+        assertEquals(135f, shown.bearing, 0.01f)
     }
 }
-
-
-

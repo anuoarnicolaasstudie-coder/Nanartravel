@@ -2,11 +2,13 @@ package nl.nanartravel.app
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.room.Room
 import java.time.LocalDateTime
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,7 +40,15 @@ import nl.nanartravel.app.ui.i18n.stringsFor
 
 /** Manual dependency container (no DI framework needed for this app size). */
 class AppContainer(context: Context) {
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * Background work that outlives a screen: alerts, alarms, the widget. A failure there is logged and that job
+     * ends, instead of taking the whole app down with it.
+     */
+    val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+            Log.e("Nanartravel", "Background job failed", error)
+        },
+    )
     val settings = SettingsRepository(context)
     val savedPlaces = SavedPlaces(SharedPrefsPlaceStore(context))
     val transit: TransitRepository = LiveTransitRepository(
@@ -54,7 +64,7 @@ class AppContainer(context: Context) {
     val locationTracker = LocationTracker(context)
     val savedRoutes = SavedRouteRepository(database.savedRouteDao(), transit::station, transit::registerDynamicStation)
     val notifier = PlatformNotifier(context) { stringsFor(settings.language.value) }
-    val alertWatcher = PlatformAlertWatcher(transit, savedRoutes, notifier, appScope, settings = settings)
+    val alertWatcher = PlatformAlertWatcher(transit, savedRoutes, notifier, settings = settings)
     val reminderScheduler = AlarmReminderScheduler(context)
     val activeTrip = ActiveTripController(context) { stringsFor(settings.language.value) }
     val scheduledTrips = ScheduledTripRepository(database.scheduledTripDao(), reminderScheduler)

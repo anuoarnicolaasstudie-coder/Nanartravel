@@ -130,7 +130,8 @@ private fun GoogleRouteMap(
     val drawProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     val paddingPx = with(LocalDensity.current) { (if (interactive) 56.dp else 28.dp).roundToPx() }
 
-    val chaseVehicle = liveVehicles.firstOrNull() ?: remember(segments, focusedLegIndex) {
+    // What the 3D camera looks at: the vehicle when there is one, else the start of the leg, looking along it.
+    val chaseTarget = liveVehicles.firstOrNull() ?: remember(segments, focusedLegIndex) {
         val seg = segments.firstOrNull { it.legIndex == focusedLegIndex }
             ?: segments.firstOrNull { it.style == RouteSegmentStyle.RAIL || it.style == RouteSegmentStyle.BUS }
             ?: segments.first()
@@ -139,29 +140,34 @@ private fun GoogleRouteMap(
         LiveVehicleMarker(position = p0, bearing = computeCompassBearing(p0, p1))
     }
 
-    // Bounds / 3D chase camera need a laid-out map, so this waits for onMapLoaded.
-    LaunchedEffect(mapLoaded, segments, focusedLegIndex, viewMode, chaseVehicle.position, chaseVehicle.bearing) {
-        if (!mapLoaded) return@LaunchedEffect
-        if (viewMode == MapViewMode.CHASE_3D) {
-            val pos = CameraPosition.Builder()
-                .target(chaseVehicle.position.toLatLng())
-                .zoom(17.5f)
-                .tilt(60f)
-                .bearing(chaseVehicle.bearing)
-                .build()
-            val update = CameraUpdateFactory.newCameraPosition(pos)
-            if (interactive) cameraState.animate(update, 650) else cameraState.move(update)
-        } else {
-            val focused = segments.filter { it.legIndex == focusedLegIndex }.ifEmpty { segments }
-            val bounds = LatLngBounds.builder()
-                .apply { focused.flatMap { it.points }.forEach { include(it.toLatLng()) } }
-                .build()
-            val update = CameraUpdateFactory.newLatLngBounds(bounds, paddingPx)
-            if (interactive) cameraState.animate(update, 600) else cameraState.move(update)
-        }
-        if (drawProgress.value == 0f) {
-            drawProgress.animateTo(1f, androidx.compose.animation.core.tween(540))
-        }
+    // The overview fits the route once per route, leg and mode. A moving vehicle must not fit it again, or the
+    // map would undo every pan and zoom. Bounds need a laid-out map, so this waits for onMapLoaded.
+    LaunchedEffect(mapLoaded, segments, focusedLegIndex, viewMode) {
+        if (!mapLoaded || viewMode != MapViewMode.OVERVIEW_2D) return@LaunchedEffect
+        val focused = segments.filter { it.legIndex == focusedLegIndex }.ifEmpty { segments }
+        val bounds = LatLngBounds.builder()
+            .apply { focused.flatMap { it.points }.forEach { include(it.toLatLng()) } }
+            .build()
+        val update = CameraUpdateFactory.newLatLngBounds(bounds, paddingPx)
+        if (interactive) cameraState.animate(update, 600) else cameraState.move(update)
+    }
+
+    // Only the 3D chase follows the vehicle.
+    LaunchedEffect(mapLoaded, viewMode, chaseTarget.position, chaseTarget.bearing) {
+        if (!mapLoaded || viewMode != MapViewMode.CHASE_3D) return@LaunchedEffect
+        val pos = CameraPosition.Builder()
+            .target(chaseTarget.position.toLatLng())
+            .zoom(17.5f)
+            .tilt(60f)
+            .bearing(chaseTarget.bearing)
+            .build()
+        val update = CameraUpdateFactory.newCameraPosition(pos)
+        if (interactive) cameraState.animate(update, 650) else cameraState.move(update)
+    }
+
+    // On its own, so a camera change halfway cannot leave the route half drawn.
+    LaunchedEffect(mapLoaded) {
+        if (mapLoaded) drawProgress.animateTo(1f, androidx.compose.animation.core.tween(540))
     }
 
     GoogleMap(
@@ -174,37 +180,41 @@ private fun GoogleRouteMap(
         contentPadding = contentPadding,
     ) {
         val progress = drawProgress.value
+        val segCount = segments.size.coerceAtLeast(1)
         segments.forEachIndexed { segIndex, segment ->
-            val segCount = segments.size.coerceAtLeast(1)
             val segProgress = ((progress * segCount) - segIndex).coerceIn(0f, 1f)
-            if (segProgress <= 0f) return@forEachIndexed
-            val isWalkOrBike = segment.style == RouteSegmentStyle.WALK || segment.style == RouteSegmentStyle.BIKE
-            Polyline(
-                points = trimPoints(segment.points, segProgress).map { it.toLatLng() },
-                color = lineColor(segment.style, WalkLineColor),
-                width = if (isWalkOrBike) 12f else 16f,
-                pattern = if (isWalkOrBike) listOf(com.google.android.gms.maps.model.Dash(22f), Gap(14f)) else null,
-                startCap = RoundCap(),
-                endCap = RoundCap(),
-                jointType = JointType.ROUND,
-            )
-            MarkerComposable(
-                segment.minutes,
-                segment.style,
-                state = rememberUpdatedMarkerState(segment.midpoint.toLatLng()),
-                anchor = Offset(0.5f, 0.5f),
-            ) {
-                TravelTimeBubble(segment)
+            androidx.compose.runtime.key(segment.legIndex) {
+                if (segProgress > 0f) {
+                    val isWalkOrBike = segment.style == RouteSegmentStyle.WALK || segment.style == RouteSegmentStyle.BIKE
+                    // The same list on every recomposition once drawn: a new one makes the map set the line again.
+                    val fullLine = remember(segment) { segment.points.map { it.toLatLng() } }
+                    val pattern = remember(isWalkOrBike) { if (isWalkOrBike) listOf(Dash(22f), Gap(14f)) else null }
+                    Polyline(
+                        points = if (segProgress >= 1f) fullLine else trimPoints(segment.points, segProgress).map { it.toLatLng() },
+                        color = lineColor(segment.style, WalkLineColor),
+                        width = if (isWalkOrBike) 12f else 16f,
+                        pattern = pattern,
+                        startCap = RoundCap(),
+                        endCap = RoundCap(),
+                        jointType = JointType.ROUND,
+                    )
+                    MarkerComposable(
+                        segment.minutes,
+                        segment.style,
+                        c.isDark,
+                        state = rememberUpdatedMarkerState(segment.midpoint.toLatLng()),
+                        anchor = Offset(0.5f, 0.5f),
+                    ) {
+                        TravelTimeBubble(segment)
+                    }
+                }
             }
         }
-        val activeVehicles = liveVehicles.ifEmpty {
-            if (viewMode == MapViewMode.CHASE_3D) listOf(chaseVehicle) else emptyList()
-        }
-        activeVehicles.forEachIndexed { idx, vehicle ->
+        // Only vehicles that are really there. The puck is one picture: where it is and where it points are set on
+        // the marker, so a move does not draw it again.
+        liveVehicles.forEachIndexed { idx, vehicle ->
             MarkerComposable(
                 idx,
-                vehicle.position,
-                vehicle.bearing,
                 state = rememberUpdatedMarkerState(vehicle.position.toLatLng()),
                 anchor = Offset(0.5f, 0.5f),
                 flat = true,

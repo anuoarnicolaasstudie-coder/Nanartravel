@@ -23,12 +23,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Stop
 import nl.nanartravel.app.ui.components.OneUiButton
 import nl.nanartravel.app.ui.components.OneUiButtonStyle
 import androidx.compose.material.icons.rounded.Timer
@@ -85,6 +79,9 @@ import nl.nanartravel.app.ui.theme.OneUiMotion
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.util.hhmm
 
+/** How often the live dot moves. Often enough to follow a train, light enough for a feed of every train in the country. */
+private const val LIVE_VEHICLE_REFRESH_MS = 15_000L
+
 /** Which part of the journey the full-screen map should show. Null means all of it. */
 private data class MapRequest(val legIndex: Int?)
 
@@ -101,37 +98,36 @@ fun JourneyDetailSheet(
     val trip = tripControls.tripFor(journey)
     var reminderPanelOpen by remember(journey.id) { mutableStateOf(trip?.reminderMinutes != null) }
     var mapRequest by remember { mutableStateOf<MapRequest?>(null) }
-    val vehicles by androidx.compose.runtime.produceState(emptyMap(), journey.id, tripControls.loadVehiclePositions) {
-        value = tripControls.loadVehiclePositions?.invoke().orEmpty()
-    }
-    val headings by androidx.compose.runtime.produceState(emptyMap(), journey.id, tripControls.loadVehicleHeadings) {
-        value = tripControls.loadVehicleHeadings?.invoke().orEmpty()
-    }
-    val simulatedProgress by androidx.compose.runtime.produceState(0.25f, journey.id, tripControls.simulatedRouteProgress) {
-        tripControls.simulatedRouteProgress?.collect { value = it }
-    }
-    val liveVehicles = remember(journey, vehicles, headings, simulatedProgress, mapRequest?.legIndex) {
-        nl.nanartravel.app.ui.map.liveVehiclesOf(journey, java.time.LocalDateTime.now(), vehicles, headings)
-            .ifEmpty {
-                listOfNotNull(
-                    nl.nanartravel.app.ui.map.interpolateVehicleAlongJourney(
-                        journey = journey,
-                        fraction = simulatedProgress,
-                        focusedLegIndex = mapRequest?.legIndex,
-                    ),
-                )
-            }
+    // Real positions only: a train where the feed says it is, any other ride along its path while it is underway.
+    // Refreshed while the sheet is open, and the feed is only asked when a train of this journey can be running.
+    val liveVehicles by androidx.compose.runtime.produceState(
+        initialValue = emptyList<nl.nanartravel.app.ui.map.LiveVehicleMarker>(),
+        journey,
+        tripControls.loadVehicles,
+    ) {
+        while (true) {
+            val now = java.time.LocalDateTime.now()
+            val fixes = tripControls.loadVehicles
+                ?.takeIf { nl.nanartravel.app.ui.map.tracksLiveTrains(journey, now) }
+                ?.invoke()
+                .orEmpty()
+            value = nl.nanartravel.app.ui.map.liveVehiclesOf(journey, java.time.LocalDateTime.now(), fixes)
+            kotlinx.coroutines.delay(LIVE_VEHICLE_REFRESH_MS)
+        }
     }
     val livePositions = remember(liveVehicles) { liveVehicles.map { it.position } }
 
     OneUiBottomSheet(
         onDismissRequest = onDismiss,
-        skipPartiallyExpanded = false,
+        // Opens to its full height: half open, the actions pinned at its bottom would be below the screen edge.
+        skipPartiallyExpanded = true,
     ) {
         val dismissSheet = LocalOneUiSheetDismiss.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // Leaves room for the actions pinned under it, and takes no more than its content needs.
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 12.dp),
@@ -157,20 +153,7 @@ fun JourneyDetailSheet(
                         color = c.textPrimary,
                     )
                 }
-                OneUiIconButton(
-                    icon = if (trip != null) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = if (trip != null) s.removeSavedTrip else s.saveTrip,
-                    onClick = { tripControls.onToggleSaved(journey) },
-                    tint = if (trip != null) c.delayRed else c.textPrimary,
-                    container = c.cardElevated,
-                )
-                OneUiIconButton(
-                    icon = if (trip?.reminderMinutes != null) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
-                    contentDescription = s.reminderTitle,
-                    onClick = { reminderPanelOpen = !reminderPanelOpen },
-                    tint = if (trip?.reminderMinutes != null) c.amber else c.textPrimary,
-                    container = c.cardElevated,
-                )
+                // Saving, the reminder and starting the trip are in JourneySheetActions, at the bottom of the sheet.
                 OneUiIconButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = s.close,
@@ -215,18 +198,6 @@ fun JourneyDetailSheet(
                 }
             }
 
-            // A trip that has not arrived yet can be followed step by step in a live notification.
-            if (journey.arrival.isAfter(java.time.LocalDateTime.now())) {
-                val running = tripControls.activeJourneyId == journey.id
-                OneUiButton(
-                    text = if (running) s.stopTrip else s.startTrip,
-                    onClick = { if (running) tripControls.onStopTrip() else tripControls.onStartTrip(journey) },
-                    icon = if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                    style = if (running) OneUiButtonStyle.Tonal else OneUiButtonStyle.Primary,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
             val context = androidx.compose.ui.platform.LocalContext.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -244,10 +215,6 @@ fun JourneyDetailSheet(
                     style = OneUiButtonStyle.Tonal,
                     modifier = Modifier.weight(1f),
                 )
-            }
-
-            AnimatedVisibility(visible = reminderPanelOpen) {
-                ReminderPanel(journey, trip, tripControls)
             }
 
             // Inline NS Disruption / Maintenance warning cards
@@ -330,6 +297,14 @@ fun JourneyDetailSheet(
                 liveVehicles = liveVehicles,
             )
         }
+
+        JourneySheetActions(
+            journey = journey,
+            trip = trip,
+            tripControls = tripControls,
+            reminderPanelOpen = reminderPanelOpen,
+            onToggleReminderPanel = { reminderPanelOpen = !reminderPanelOpen },
+        )
 
         mapRequest?.let { request ->
             TransitRouteMapDialog(

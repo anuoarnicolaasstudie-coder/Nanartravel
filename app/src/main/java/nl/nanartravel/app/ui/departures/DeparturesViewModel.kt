@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.location.LocationTracker
@@ -63,21 +64,22 @@ class DeparturesViewModel(
     private val searchResults = MutableStateFlow<List<Station>>(emptyList())
     private val isSearching = MutableStateFlow(false)
     private var searchJob: Job? = null
+    private val showDisruptionsFlow = settings?.disruptionWarningsEnabled ?: flowOf(true)
 
     val uiState: StateFlow<DeparturesUiState> = combine(
-        combine(selectedStation, boardMode) { s, m -> s to m },
+        // The warnings switch is an input like the others, so it shows at once.
+        combine(selectedStation, boardMode, showDisruptionsFlow) { s, m, show -> Triple(s, m, show) },
         selectedMode,
         minuteTickerFlow(nowProvider),
         transit.dataRefreshEvents,
         combine(isRefreshing, searchResults, isSearching) { r, s, busy -> Triple(r, s, busy) },
-    ) { (station, mode), modeFilter, now, _, (refreshing, results, searching) ->
+    ) { (station, mode, showDisruptions), modeFilter, now, _, (refreshing, results, searching) ->
         val all = if (mode == BoardMode.ARRIVALS) {
             transit.arrivals(station.id, now, limit = 28)
         } else {
             transit.departures(station.id, now, limit = 28)
         }
         val filtered = if (modeFilter == null) all else all.filter { it.mode == modeFilter }
-        val showDisruptions = settings?.disruptionWarningsEnabled?.value ?: true
         val disruptions = if (showDisruptions) {
             transit.stationDisruptionDetails(station)
         } else {

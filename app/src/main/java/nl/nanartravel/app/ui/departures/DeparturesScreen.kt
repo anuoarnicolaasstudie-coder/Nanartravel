@@ -3,11 +3,14 @@ package nl.nanartravel.app.ui.departures
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -54,6 +57,7 @@ import nl.nanartravel.app.ui.components.CollapsibleDisruptionBanner
 import nl.nanartravel.app.ui.components.OneUiViewingInteractionLayout
 import nl.nanartravel.app.ui.components.OperatorBadge
 import nl.nanartravel.app.ui.components.PlatformBadge
+import nl.nanartravel.app.ui.components.PillShape
 import nl.nanartravel.app.ui.components.ScreenMargin
 import nl.nanartravel.app.ui.components.StatusBadge
 import nl.nanartravel.app.ui.components.fullBleed
@@ -174,14 +178,26 @@ fun DeparturesScreen(
                 }
             }
         },
-        pinnedBar = {
-            StationSelectorChipRow(
-                stations = state.boardStations,
-                selectedStationId = state.selectedStation.id,
-                onSelectStation = onSelectStation,
-                onOpenSearch = { showStationSearch = true },
-                onNearMe = requestNearMe,
-            )
+        // Which board to show is the screen's main control, so it sits above the navigation bar, within thumb reach,
+        // and not under the title where it used to stick.
+        bottomDock = { _, _ ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(PillShape)
+                    .background(c.sheetSolid)
+                    .border(1.dp, c.divider, PillShape),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                StationSelectorChipRow(
+                    stations = state.boardStations,
+                    selectedStationId = state.selectedStation.id,
+                    onSelectStation = onSelectStation,
+                    onOpenSearch = { showStationSearch = true },
+                    onNearMe = requestNearMe,
+                )
+            }
         },
     ) {
         if (!state.selectedStation.isBusStop && state.selectedStation.isTransitStop) {

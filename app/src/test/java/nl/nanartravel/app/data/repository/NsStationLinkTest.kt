@@ -1,5 +1,6 @@
 package nl.nanartravel.app.data.repository
 
+import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.time.LocalDateTime
 import kotlinx.coroutines.test.runTest
@@ -143,7 +144,7 @@ class NsStationLinkTest {
         val found = repo.searchStations("Dordrecht").single { it.name == "Dordrecht" }
         assertEquals("DDR", found.nsCode)
 
-        repo.departures(found.id, time)
+        repo.fetchDepartures(found.id, time)
         assertEquals(listOf("DDR"), ns.boards)
         assertEquals(DataSourceStatus.LIVE_NS, repo.dataSourceForStation(found.id))
     }
@@ -176,7 +177,7 @@ class NsStationLinkTest {
         repo.registerDynamicStation(
             Station(Station.CURRENT_LOCATION_ID, "GPS", "GPS", location = GeoPoint(52.08, 5.14), isCurrentLocation = true),
         )
-        repo.planJourneys(Station.CURRENT_LOCATION_ID, "ehv", time, TimeMode.DEPART)
+        runBlocking { repo.fetchJourneys(Station.CURRENT_LOCATION_ID, "ehv", time, TimeMode.DEPART) }
         assertTrue(!asked)
     }
 

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -109,6 +112,8 @@ class PlannerViewModel(
     private val locationTracker: LocationTracker? = null,
     private val settings: SettingsRepository? = null,
     private val places: SavedPlaces? = null,
+    /** Where the screen's state is worked out. Tests pass their own, so a change shows without waiting. */
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val defaultFrom = rememberedStation(settings?.lastFromStationJson)
@@ -190,16 +195,18 @@ class PlannerViewModel(
         MutableStateFlow(nowProvider())
     }
 
+    /** An input like any other, so the "Storingen & werkzaamheden" switch shows at once and not at the next minute. */
+    private val showDisruptionsFlow = settings?.disruptionWarningsEnabled ?: flowOf(true)
+
     val uiState: StateFlow<PlannerUiState> = combine(
-        queryParams,
+        queryParams.combine(showDisruptionsFlow) { params, show -> params to show },
         savedRepo.routes,
         clockFlow,
         transit.dataRefreshEvents,
         places?.let { p -> combine(p.home, p.work, p.recent) { h, w, r -> Triple(h, w, r) } }
             ?: flowOf(Triple(null, null, emptyList())),
-    ) { params, savedRoutes, now, _, (home, work, recent) ->
+    ) { (params, showDisruptions), savedRoutes, now, _, (home, work, recent) ->
         val effectiveTime = params.customDateTime ?: now
-        val showDisruptions = settings?.disruptionWarningsEnabled?.value ?: true
         val journeys = journeysFor(params, effectiveTime).map { it.withWarnings(showDisruptions) }
         val sourceStatus = transit.dataSourceForRoute(params.from.id, params.to.id)
 
@@ -259,7 +266,11 @@ class PlannerViewModel(
             workPlace = work,
             recentPlaces = recent.filterNot { it.id == params.from.id || it.id == params.to.id },
         )
-    }.stateIn(
+    }
+        // Every page of earlier or later journeys is another search to prepare, which is too much for the main
+        // thread. The repository only reads its cache here and never waits, so any thread will do.
+        .flowOn(computeDispatcher)
+        .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = run {

@@ -1,5 +1,6 @@
 package nl.nanartravel.app.data.repository
 
+import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.CrowdLevel
@@ -100,7 +101,9 @@ class DoorToDoorNsDetailsTest {
     private fun search(ns: FakeNs) = LiveTransitRepository(nsApi = ns, transitousApi = OneTrainPlanner, apiKeyProvider = { "key" }).run {
         registerDynamicStation(Station(Station.CURRENT_LOCATION_ID, "GPS", "GPS", location = GeoPoint(52.08, 5.14), isCurrentLocation = true))
         registerDynamicStation(Station("adres", "de Rondom 1", "de Rondom 1", location = GeoPoint(51.4465, 5.4902), isAddress = true))
-        planJourneys(Station.CURRENT_LOCATION_ID, "adres", LocalDateTime.of(2026, 11, 5, 11, 55), TimeMode.DEPART).single()
+        runBlocking {
+            fetchJourneys(Station.CURRENT_LOCATION_ID, "adres", LocalDateTime.of(2026, 11, 5, 11, 55), TimeMode.DEPART)
+        }.single()
     }
 
     @Test

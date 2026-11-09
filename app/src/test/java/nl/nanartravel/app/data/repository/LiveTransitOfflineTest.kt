@@ -1,5 +1,6 @@
 package nl.nanartravel.app.data.repository
 
+import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.TimeMode
@@ -77,7 +78,8 @@ class LiveTransitOfflineTest {
     private val api = SwitchableNsApi()
     private val repo = LiveTransitRepository(nsApi = api, apiKeyProvider = { "test-key" })
 
-    private fun search(at: LocalDateTime = time) = repo.planJourneys("ut", "ehv", at, TimeMode.DEPART)
+    /** Waits for the answer, as a background check does. A screen reads the same cache without waiting. */
+    private fun search(at: LocalDateTime = time) = runBlocking { repo.fetchJourneys("ut", "ehv", at, TimeMode.DEPART) }
 
     @Test
     fun beforeTheFirstAnswerARouteIsLoading() {
@@ -89,7 +91,7 @@ class LiveTransitOfflineTest {
     fun withoutAConnectionThereAreNoJourneysAtAllNotSampleOnes() {
         api.online = false
         assertTrue(search().isEmpty())
-        assertTrue(repo.departures("ut", time).isEmpty())
+        assertTrue(runBlocking { repo.fetchDepartures("ut", time) }.isEmpty())
         assertEquals(DataSourceStatus.OFFLINE, repo.dataSourceForRoute("ut", "ehv"))
         assertEquals(DataSourceStatus.OFFLINE, repo.dataSourceForStation("ut"))
     }

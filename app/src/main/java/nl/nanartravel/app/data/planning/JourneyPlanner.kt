@@ -18,9 +18,19 @@ class JourneyPlanner(private val transit: TransitRepository) {
         time: LocalDateTime,
         mode: TimeMode,
         options: JourneyOptions = JourneyOptions.Default,
-    ): List<Journey> {
-        val journeys = transit.planJourneys(fromId, toId, time, mode, options)
-            .distinctBy { it.id }
+    ): List<Journey> = transit.planJourneys(fromId, toId, time, mode, options).prepared(time, mode, options)
+
+    /** [plan], but waits for fresh times instead of giving what is known now. For work without a screen. */
+    suspend fun fetch(
+        fromId: String,
+        toId: String,
+        time: LocalDateTime,
+        mode: TimeMode,
+        options: JourneyOptions = JourneyOptions.Default,
+    ): List<Journey> = transit.fetchJourneys(fromId, toId, time, mode, options).prepared(time, mode, options)
+
+    private fun List<Journey>.prepared(time: LocalDateTime, mode: TimeMode, options: JourneyOptions): List<Journey> {
+        val journeys = distinctBy { it.id }
             .map { it.withAccessLegs(options) }
             .filter { journey ->
                 // The live API also returns trips around the requested time, on the wrong side of it too.
@@ -37,13 +47,25 @@ class JourneyPlanner(private val transit: TransitRepository) {
      * search no longer returns it: that can mean several things, so the caller keeps what it had.
      */
     fun refreshed(journey: Journey, options: JourneyOptions = JourneyOptions.Default): Journey? {
+        if (journey.transitLegs.isEmpty()) return null
+        return plan(journey.from.id, journey.to.id, journey.plannedDeparture.minusMinutes(1), TimeMode.DEPART, options)
+            .sameRidesAs(journey)
+    }
+
+    /** [refreshed], but waits for fresh times. For a notification or a background check. */
+    suspend fun refreshedLive(journey: Journey, options: JourneyOptions = JourneyOptions.Default): Journey? {
+        if (journey.transitLegs.isEmpty()) return null
+        return fetch(journey.from.id, journey.to.id, journey.plannedDeparture.minusMinutes(1), TimeMode.DEPART, options)
+            .sameRidesAs(journey)
+    }
+
+    private fun List<Journey>.sameRidesAs(journey: Journey): Journey? {
         val firstRide = journey.transitLegs.firstOrNull() ?: return null
         val lastRide = journey.transitLegs.last()
-        return plan(journey.from.id, journey.to.id, journey.plannedDeparture.minusMinutes(1), TimeMode.DEPART, options)
-            .firstOrNull { candidate ->
-                candidate.transitLegs.firstOrNull()?.plannedDeparture == firstRide.plannedDeparture &&
-                    candidate.transitLegs.lastOrNull()?.plannedArrival == lastRide.plannedArrival
-            }
+        return firstOrNull { candidate ->
+            candidate.transitLegs.firstOrNull()?.plannedDeparture == firstRide.plannedDeparture &&
+                candidate.transitLegs.lastOrNull()?.plannedArrival == lastRide.plannedArrival
+        }
     }
 
     /** "Haltes dichtbij": keeps journeys with a short stretch at both ends, when there are any. */

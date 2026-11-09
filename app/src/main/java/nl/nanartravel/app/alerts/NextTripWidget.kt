@@ -8,10 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import java.time.LocalDateTime
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.MainActivity
 import nl.nanartravel.app.NanartravelApplication
@@ -43,9 +41,7 @@ class NextTripWidget : AppWidgetProvider() {
             val s = stringsFor(container.settings.language.value)
             val routes = container.savedRoutes.routes.first()
             val route = routes.firstOrNull { it.pinned } ?: routes.firstOrNull()
-            val journey = route?.let { r ->
-                withContext(Dispatchers.IO) { container.transit.nextJourney(r.from.id, r.to.id, LocalDateTime.now()) }
-            }
+            val journey = route?.let { r -> container.transit.fetchNextJourney(r.from.id, r.to.id, LocalDateTime.now()) }
             val views = RemoteViews(context.packageName, R.layout.widget_next_trip)
             views.setTextViewText(R.id.widget_route, route?.label ?: s.noSavedRoutesTitle)
             val first = journey?.transitLegs?.firstOrNull()

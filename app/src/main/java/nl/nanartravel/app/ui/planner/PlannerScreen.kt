@@ -186,6 +186,43 @@ fun PlannerScreen(
                 onClickCommute = { state.nextCommute?.journey?.let(onSelectJourney) },
             )
         },
+        // The "Van / Naar" search card sits above the navigation bar, where a thumb reaches it on a large phone.
+        // Scrolling through the journeys folds it to one line, which gives the list its room back.
+        bottomDock = { collapsed, expand ->
+            AnimatedContent(
+                targetState = collapsed,
+                contentAlignment = Alignment.BottomCenter,
+                label = "searchDock",
+            ) { folded ->
+                if (folded) {
+                    CompactSearchBar(
+                        from = state.fromStation,
+                        to = state.toStation,
+                        timeLabel = plannerTimeLabel(state, s),
+                        onClick = expand,
+                    )
+                } else {
+                    VanNaarSearchCard(
+                        fromStation = state.fromStation,
+                        toStation = state.toStation,
+                        timeLabel = plannerTimeLabel(state, s),
+                        isCustomTime = state.customDateTime != null,
+                        options = state.options,
+                        isSaved = state.isCurrentRouteSaved,
+                        onPickFrom = { pickerTarget = StationPickerTarget.FROM },
+                        onPickTo = { pickerTarget = StationPickerTarget.TO },
+                        onUseCurrentLocation = { requestCurrentLocation(true) },
+                        onSwap = onSwapStations,
+                        onOpenTimeSheet = { showTimeSheet = true },
+                        onOpenOptions = { showOptionsSheet = true },
+                        onStepMinutes = onStepTimeMinutes,
+                        onToggleSave = onToggleSaveCurrentRoute,
+                        // Opaque, as journeys scroll under it.
+                        color = Nanar.colors.sheetSolid,
+                    )
+                }
+            }
+        },
     ) {
         // Quick-tap saved route pills
         if (state.savedRoutes.isNotEmpty()) {
@@ -197,26 +234,6 @@ fun PlannerScreen(
                     onSelectRoute = onSelectSavedRoute,
                 )
             }
-        }
-
-        // Thumb-friendly "Van / Naar" search card
-        item(key = "search_card", contentType = "search_card") {
-            VanNaarSearchCard(
-                fromStation = state.fromStation,
-                toStation = state.toStation,
-                timeLabel = plannerTimeLabel(state, s),
-                isCustomTime = state.customDateTime != null,
-                options = state.options,
-                isSaved = state.isCurrentRouteSaved,
-                onPickFrom = { pickerTarget = StationPickerTarget.FROM },
-                onPickTo = { pickerTarget = StationPickerTarget.TO },
-                onUseCurrentLocation = { requestCurrentLocation(true) },
-                onSwap = onSwapStations,
-                onOpenTimeSheet = { showTimeSheet = true },
-                onOpenOptions = { showOptionsSheet = true },
-                onStepMinutes = onStepTimeMinutes,
-                onToggleSave = onToggleSaveCurrentRoute,
-            )
         }
 
         item(key = "results_header", contentType = "section_header") {
@@ -483,6 +500,7 @@ private fun VanNaarSearchCard(
     onOpenOptions: () -> Unit,
     onStepMinutes: (Long) -> Unit,
     onToggleSave: () -> Unit,
+    color: Color = Nanar.colors.card,
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -493,7 +511,7 @@ private fun VanNaarSearchCard(
         label = "swapRotation",
     )
 
-    SquircleCard(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp)) {
+    SquircleCard(color = color, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

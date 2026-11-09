@@ -2,14 +2,10 @@ package nl.nanartravel.app.alerts
 
 import java.time.Duration
 import java.time.LocalDateTime
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import nl.nanartravel.app.data.mock.MockTransitRepository
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.SavedRouteRepository
@@ -38,14 +34,18 @@ class PlatformAlertWatcher(
     private val transit: TransitRepository,
     private val savedRoutes: SavedRouteRepository,
     private val notifier: PlatformNotifier,
-    private val scope: CoroutineScope,
     private val now: () -> LocalDateTime = LocalDateTime::now,
     private val settings: nl.nanartravel.app.data.repository.SettingsRepository? = null,
 ) {
     private val _activeAlert = MutableStateFlow<PlatformAlert?>(null)
     val activeAlert: StateFlow<PlatformAlert?> = _activeAlert.asStateFlow()
 
-    private val notifiedKeys: MutableSet<String> by lazy { settings?.notifiedAlertKeys().orEmpty().toMutableSet() }
+    /**
+     * In the order they were announced, so the oldest are the ones forgotten. Only touched under [keysLock]: the
+     * watcher in the app and the background check can run at the same moment.
+     */
+    private val notifiedKeys: LinkedHashSet<String> by lazy { LinkedHashSet(settings?.notifiedAlertKeys().orEmpty()) }
+    private val keysLock = Any()
 
     /** Runs until cancelled, so the caller decides when watching makes sense. */
     suspend fun watch() {
@@ -54,13 +54,22 @@ class PlatformAlertWatcher(
         }.collect { (routes, time) -> check(routes, time) }
     }
 
-    internal fun check(routes: List<SavedRoute>, time: LocalDateTime) {
+    /** Waits for fresh times: a platform change that is not known yet is the whole point of looking. */
+    internal suspend fun check(routes: List<SavedRoute>, time: LocalDateTime) {
         _activeAlert.value?.let { shown -> if (!shown.departsAt.isAfter(time)) dismiss() }
         if (settings?.platformChangeAlertsEnabled?.value == false) return
         for (route in routes) {
-            val journey = transit.nextJourney(route.from.id, route.to.id, time) ?: continue
+            val journey = transit.fetchNextJourney(route.from.id, route.to.id, time) ?: continue
             checkJourney(route.label, journey, time)
         }
+    }
+
+    /** True the first time [key] is seen. Remembers it across restarts, and forgets the oldest beyond the limit. */
+    private fun isNewAlert(key: String): Boolean = synchronized(keysLock) {
+        if (!notifiedKeys.add(key)) return false
+        while (notifiedKeys.size > MAX_REMEMBERED_ALERTS) notifiedKeys.remove(notifiedKeys.first())
+        settings?.setNotifiedAlertKeys(notifiedKeys.toList())
+        true
     }
 
     /** Announces a changed platform on [journey] within the next 90 minutes, once per train and stop. */
@@ -70,8 +79,7 @@ class PlatformAlertWatcher(
             it.departurePlatformChanged && Duration.between(time, it.actualDeparture).toMinutes() in 0..90
         } ?: return
         val key = "${leg.tripId}@${leg.from.id}"
-        if (!notifiedKeys.add(key)) return
-        settings?.setNotifiedAlertKeys(notifiedKeys.toList().takeLast(MAX_REMEMBERED_ALERTS))
+        if (!isNewAlert(key)) return
         raise(
             PlatformAlert(
                 key = key,
@@ -85,30 +93,6 @@ class PlatformAlertWatcher(
                 departsAt = leg.actualDeparture,
             ),
         )
-    }
-
-    /** Demo helper: fakes a platform change on the next journey of the first alert-enabled route. */
-    fun simulate() {
-        scope.launch {
-            val routes = savedRoutes.routes.first()
-            val route = routes.firstOrNull { it.platformAlerts } ?: routes.firstOrNull() ?: return@launch
-            val time = now()
-            val leg = transit.nextJourney(route.from.id, route.to.id, time)?.transitLegs?.firstOrNull()
-                ?: return@launch
-            val old = leg.departurePlatform ?: return@launch
-            raise(
-                PlatformAlert(
-                    key = "sim-${leg.tripId}-${System.currentTimeMillis()}",
-                    routeLabel = route.label,
-                    lineName = leg.lineName,
-                    direction = leg.direction,
-                    stationName = leg.from.name,
-                    time = leg.plannedDeparture,
-                    oldPlatform = old,
-                    newPlatform = MockTransitRepository.alternativePlatform(old),
-                ),
-            )
-        }
     }
 
     fun dismiss() {

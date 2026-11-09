@@ -16,6 +16,7 @@ import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.data.repository.ScheduledTripRepository
 import nl.nanartravel.app.ui.i18n.AppStrings
+import nl.nanartravel.app.ui.map.VehicleFix
 
 /** What the journey sheet needs to save a trip and set its reminders, from whichever tab it opens in. */
 @Immutable
@@ -30,10 +31,9 @@ data class JourneyTripControls(
     val onStartTrip: (Journey) -> Unit = {},
     val onStopTrip: () -> Unit = {},
     val loadTrainComposition: (suspend (String) -> TrainDetails?)? = null,
-    val loadVehiclePositions: (suspend () -> Map<String, nl.nanartravel.app.data.model.GeoPoint>)? = null,
-    val loadVehicleHeadings: (suspend () -> Map<String, Float>)? = null,
+    /** Where NS trains are right now, by train number. Empty when the feed gave no answer. */
+    val loadVehicles: (suspend () -> Map<String, VehicleFix>)? = null,
     val loadStationFacilities: (suspend (nl.nanartravel.app.data.model.Station) -> nl.nanartravel.app.data.model.StationFacilities?)? = null,
-    val simulatedRouteProgress: kotlinx.coroutines.flow.Flow<Float>? = null,
 ) {
     fun tripFor(journey: Journey): ScheduledTrip? = trips.firstOrNull { it.journey.id == journey.id }
 }
@@ -70,21 +70,6 @@ class ScheduledTripsViewModel(
     fun testReminder(journey: Journey) {
         notifier.showReminder(ReminderPlanner.previewMessage(journey, LocalDateTime.now(), strings()))
     }
-
-    /**
-     * Streams a smooth 0..1 interpolation fraction along a route polyline (~60-second loop) so the 3D
-     * tilted camera chase (`tilt = 60f`, `zoom = 17.5f`) and `flat = true` directional marker rotation
-     * can be previewed on any journey (e.g. Utrecht Centraal → Eindhoven / Sittard) when live GPS is absent.
-     */
-    fun simulatedRouteProgressFlow(stepMs: Long = 1_200L, stepsPerCycle: Int = 50): kotlinx.coroutines.flow.Flow<Float> =
-        kotlinx.coroutines.flow.flow {
-            var tick = 0
-            while (true) {
-                emit((tick % stepsPerCycle).toFloat() / stepsPerCycle.toFloat())
-                kotlinx.coroutines.delay(stepMs)
-                tick++
-            }
-        }
 
     class Factory(
         private val repository: ScheduledTripRepository,

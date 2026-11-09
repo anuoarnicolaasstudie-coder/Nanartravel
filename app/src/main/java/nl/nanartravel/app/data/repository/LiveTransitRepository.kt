@@ -1,9 +1,10 @@
 package nl.nanartravel.app.data.repository
 
-import android.os.Looper
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
@@ -14,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import nl.nanartravel.app.BuildConfig
 import nl.nanartravel.app.data.mock.MockTransitRepository
@@ -161,7 +161,7 @@ class LiveTransitRepository(
         departuresCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0) }
         arrivalsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0) }
         failedAtMs.clear()
-        cachedDisruptions = null
+        // The disruptions stay as they are until the new answer replaces them, like the boards above.
         stationDisruptionsCache.clear()
         refreshDisruptionsSync()
         _dataRefreshEvents.update { it + 1 }
@@ -181,6 +181,20 @@ class LiveTransitRepository(
     private fun failedRecently(source: String, nowMs: Long): Boolean =
         failedAtMs[source]?.let { nowMs - it < RETRY_AFTER_FAILURE_MS } == true
 
+    /** One search, worked out: which sources can answer it, and the key its answer is kept under. */
+    private class TripQuery(
+        val key: TripKey,
+        val from: Station,
+        val to: Station,
+        /** The moment that is asked for, which for a slow source is the start of its refresh window. */
+        val time: LocalDateTime,
+        val mode: TimeMode,
+        val canCallNs: Boolean,
+        val canCallTransitous: Boolean,
+    ) {
+        val route: String get() = "${key.fromKey}->${key.toKey}"
+    }
+
     override fun planJourneys(
         fromId: String,
         toId: String,
@@ -188,10 +202,61 @@ class LiveTransitRepository(
         mode: TimeMode,
         options: JourneyOptions,
     ): List<Journey> {
-        val fromStation = station(fromId) ?: return emptyList()
-        val toStation = station(toId) ?: return emptyList()
+        val query = tripQuery(fromId, toId, time, mode, options) ?: return emptyList()
+        val nowMs = System.currentTimeMillis()
+        freshTrips(query, nowMs)?.let { return it }
+        refreshDisruptionsIfNeeded(nowMs)
+        if (!failedRecently("trip:${query.route}", nowMs)) triggerAsyncTripFetch(query)
+        return knownTrips(query)
+    }
+
+    override suspend fun fetchJourneys(
+        fromId: String,
+        toId: String,
+        time: LocalDateTime,
+        mode: TimeMode,
+        options: JourneyOptions,
+    ): List<Journey> = withContext(Dispatchers.IO) {
+        val query = tripQuery(fromId, toId, time, mode, options) ?: return@withContext emptyList()
+        val nowMs = System.currentTimeMillis()
+        freshTrips(query, nowMs)?.let { return@withContext it }
+        refreshDisruptionsIfNeeded(nowMs)
+        val fetched = if (failedRecently("trip:${query.route}", nowMs)) null else fetchTripsRemote(query)
+        fetched?.let(::attachDisruptions) ?: knownTrips(query)
+    }
+
+    /** The answer in the cache, while it is young enough to show without asking again. */
+    private fun freshTrips(query: TripQuery, nowMs: Long): List<Journey>? =
+        tripsCache[query.key]
+            ?.takeIf { nowMs - it.fetchedAtMs < tripTtlMs(query) }
+            ?.let { attachDisruptions(it.data) }
+
+    /** Whatever is known, however old: it stays on screen while a new answer loads, or when none comes. */
+    private fun knownTrips(query: TripQuery): List<Journey> =
+        attachDisruptions(tripsCache[query.key]?.data ?: recentResults(query.key, query.time).orEmpty())
+
+    /**
+     * Live NS times around now are worth a request a minute. A route only Transitous can plan is not, as it asks
+     * apps to stay light, and neither is a search well away from now (another day, or a page of later journeys),
+     * where little changes from one minute to the next.
+     */
+    private fun tripTtlMs(query: TripQuery): Long {
+        val minutesAway = abs(Duration.between(LocalDateTime.now(), query.time).toMinutes())
+        return if (!query.canCallNs || minutesAway > PLANNED_AHEAD_MINUTES) SLOW_CACHE_TTL_MS else CACHE_TTL_MS
+    }
+
+    /** Null when the search cannot be made at all. */
+    private fun tripQuery(
+        fromId: String,
+        toId: String,
+        time: LocalDateTime,
+        mode: TimeMode,
+        options: JourneyOptions,
+    ): TripQuery? {
+        val fromStation = station(fromId) ?: return null
+        val toStation = station(toId) ?: return null
         if (fromStation.id.equals(toStation.id, ignoreCase = true) && !fromStation.isCurrentLocation) {
-            return emptyList()
+            return null
         }
         val fromCode = nsStationCode(fromId) ?: fromStation.id.uppercase()
         val toCode = nsStationCode(toId) ?: toStation.id.uppercase()
@@ -203,7 +268,7 @@ class LiveTransitRepository(
 
         if (!canCallNs && !canCallTransitous) {
             routeLiveState["$fromCode->$toCode"] = DataSourceStatus.OFFLINE
-            return emptyList()
+            return null
         }
 
         // Transitous asks apps to stay light, so a route only it can plan refreshes every few minutes instead of every
@@ -225,24 +290,7 @@ class LiveTransitRepository(
             travelClass = options.travelClass.apiCode.takeIf { options.travelClass != nl.nanartravel.app.data.model.TravelClass.SECOND },
             discount = options.discount.apiCode,
         )
-        val nowMs = System.currentTimeMillis()
-        val cached = tripsCache[key]
-        if (cached != null && nowMs - cached.fetchedAtMs < CACHE_TTL_MS) {
-            return attachDisruptions(cached.data)
-        }
-
-        refreshDisruptionsIfNeeded(nowMs)
-        if (!failedRecently("trip:$fromCode->$toCode", nowMs)) {
-            if (!isMainThread()) {
-                val fetched = runBlocking(Dispatchers.IO) {
-                    fetchTripsRemote(key, fromStation, toStation, minuteBucket, mode, canCallNs, canCallTransitous)
-                }
-                if (fetched != null) return attachDisruptions(fetched)
-            } else {
-                triggerAsyncTripFetch(key, fromStation, toStation, minuteBucket, mode, canCallNs, canCallTransitous)
-            }
-        }
-        return attachDisruptions(cached?.data ?: recentResults(key, minuteBucket).orEmpty())
+        return TripQuery(key, fromStation, toStation, minuteBucket, mode, canCallNs, canCallTransitous)
     }
 
     /**
@@ -255,8 +303,12 @@ class LiveTransitRepository(
         return last.journeys.takeIf { minutesLater in -STALE_BEFORE_MINUTES..STALE_AFTER_MINUTES }
     }
 
-    override fun departures(stationId: String, now: LocalDateTime, limit: Int): List<Departure> {
-        val st = station(stationId) ?: return emptyList()
+    /** The board of one station, worked out: which sources can answer, and the key its answer is kept under. */
+    private class BoardQuery(val cacheKey: String, val nsCode: String?, val station: Station)
+
+    /** Null when no source can give this station's departures at all. */
+    private fun boardQuery(stationId: String): BoardQuery? {
+        val st = station(stationId) ?: return null
         val code = nsStationCode(stationId)
         val cacheKey = code ?: st.id.uppercase()
         val canCallNs = apiKeyProvider().isNotBlank() && code != null
@@ -264,56 +316,76 @@ class LiveTransitRepository(
         val canCallRegional = (st.isBusStop || st.stopCode != null || nearMe) && (transitousApi != null || ovApi != null)
         if (!canCallNs && !canCallRegional) {
             stationLiveState[cacheKey] = DataSourceStatus.OFFLINE
-            return emptyList()
+            return null
         }
+        return BoardQuery(cacheKey, code, st)
+    }
 
+    private fun <T> CacheEntry<T>?.ifFresh(nowMs: Long): T? =
+        this?.takeIf { nowMs - it.fetchedAtMs < CACHE_TTL_MS }?.data
+
+    override fun departures(stationId: String, now: LocalDateTime, limit: Int): List<Departure> {
+        val board = boardQuery(stationId) ?: return emptyList()
         val nowMs = System.currentTimeMillis()
-        val cached = departuresCache[cacheKey]
-        if (cached != null && nowMs - cached.fetchedAtMs < CACHE_TTL_MS) {
-            return filterDepartures(cached.data, now, limit)
-        }
-
+        val cached = departuresCache[board.cacheKey]
+        cached.ifFresh(nowMs)?.let { return filterDepartures(it, now, limit) }
         refreshDisruptionsIfNeeded(nowMs)
-        if (!failedRecently("dep:$cacheKey", nowMs)) {
-            if (!isMainThread()) {
-                val fetched = runBlocking(Dispatchers.IO) { fetchDeparturesRemote(cacheKey, code, st) }
-                if (fetched != null) return filterDepartures(fetched, now, limit)
-            } else {
-                triggerAsyncDeparturesFetch(cacheKey, code, st)
-            }
+        if (!failedRecently("dep:${board.cacheKey}", nowMs)) {
+            triggerAsyncDeparturesFetch(board.cacheKey, board.nsCode, board.station)
         }
         return cached?.data?.let { filterDepartures(it, now, limit) }.orEmpty()
     }
 
+    override suspend fun fetchDepartures(stationId: String, now: LocalDateTime, limit: Int): List<Departure> =
+        withContext(Dispatchers.IO) {
+            val board = boardQuery(stationId) ?: return@withContext emptyList()
+            val nowMs = System.currentTimeMillis()
+            val cached = departuresCache[board.cacheKey]
+            cached.ifFresh(nowMs)?.let { return@withContext filterDepartures(it, now, limit) }
+            refreshDisruptionsIfNeeded(nowMs)
+            val fetched = if (failedRecently("dep:${board.cacheKey}", nowMs)) {
+                null
+            } else {
+                fetchDeparturesRemote(board.cacheKey, board.nsCode, board.station)
+            }
+            (fetched ?: cached?.data)?.let { filterDepartures(it, now, limit) }.orEmpty()
+        }
+
     override fun arrivals(stationId: String, now: LocalDateTime, limit: Int): List<Departure> {
         val st = station(stationId) ?: return emptyList()
+        // Only NS lists arrivals. Any other board shows its departures.
         val code = nsStationCode(stationId) ?: return departures(stationId, now, limit)
         if (apiKeyProvider().isBlank()) return emptyList()
         val nowMs = System.currentTimeMillis()
         val cached = arrivalsCache[code]
-        if (cached != null && nowMs - cached.fetchedAtMs < CACHE_TTL_MS) {
-            return filterDepartures(cached.data, now, limit)
-        }
+        cached.ifFresh(nowMs)?.let { return filterDepartures(it, now, limit) }
         val lockKey = "arr:$code"
-        if (!failedRecently(lockKey, nowMs)) {
-            if (!isMainThread()) {
-                val fetched = runBlocking(Dispatchers.IO) { fetchArrivalsRemote(code, st) }
-                if (fetched != null) return filterDepartures(fetched, now, limit)
-            } else if (inFlightKeys.add(lockKey)) {
-                ioScope.launch {
-                    try {
-                        fetchArrivalsRemote(code, st)
-                    } finally {
-                        inFlightKeys.remove(lockKey)
-                    }
+        if (!failedRecently(lockKey, nowMs) && inFlightKeys.add(lockKey)) {
+            ioScope.launch {
+                try {
+                    fetchArrivalsRemote(code, st)
+                } finally {
+                    inFlightKeys.remove(lockKey)
                 }
             }
         }
         return cached?.data?.let { filterDepartures(it, now, limit) }.orEmpty()
     }
 
+    override suspend fun fetchArrivals(stationId: String, now: LocalDateTime, limit: Int): List<Departure> =
+        withContext(Dispatchers.IO) {
+            val st = station(stationId) ?: return@withContext emptyList()
+            val code = nsStationCode(stationId) ?: return@withContext fetchDepartures(stationId, now, limit)
+            if (apiKeyProvider().isBlank()) return@withContext emptyList()
+            val nowMs = System.currentTimeMillis()
+            val cached = arrivalsCache[code]
+            cached.ifFresh(nowMs)?.let { return@withContext filterDepartures(it, now, limit) }
+            val fetched = if (failedRecently("arr:$code", nowMs)) null else fetchArrivalsRemote(code, st)
+            (fetched ?: cached?.data)?.let { filterDepartures(it, now, limit) }.orEmpty()
+        }
+
     private suspend fun fetchArrivalsRemote(nsCode: String, station: Station): List<Departure>? {
-        val res = runCatching {
+        val res = attempt {
             nsApi.getArrivals(stationCode = nsCode, maxJourneys = 35)
                 .payload?.arrivals.orEmpty()
                 .mapNotNull { NsApiMappers.mapArrival(it, station) }
@@ -380,24 +452,37 @@ class LiveTransitRepository(
             .distinctBy { it.tripId }
             .take(limit)
 
-    private fun triggerAsyncTripFetch(
-        key: TripKey,
-        fromStation: Station,
-        toStation: Station,
-        time: LocalDateTime,
-        mode: TimeMode,
-        canCallNs: Boolean,
-        canCallTransitous: Boolean,
-    ) {
-        val lockKey = "trip:$key"
+    /**
+     * Like runCatching, but a cancelled caller stays cancelled. Otherwise a notification that stopped waiting would
+     * be counted as a source that failed, and mark the route offline.
+     */
+    private inline fun <T> attempt(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private fun triggerAsyncTripFetch(query: TripQuery) {
+        val lockKey = "trip:${query.key}"
         if (!inFlightKeys.add(lockKey)) return
         ioScope.launch {
             try {
-                fetchTripsRemote(key, fromStation, toStation, time, mode, canCallNs, canCallTransitous)
+                fetchTripsRemote(query)
             } finally {
                 inFlightKeys.remove(lockKey)
             }
         }
+    }
+
+    private suspend fun fetchTripsRemote(query: TripQuery): List<Journey>? = fetchTripsRemote(
+        query.key, query.from, query.to, query.time, query.mode, query.canCallNs, query.canCallTransitous,
+    )
+
+    /** Every minute of every search leaves an answer behind. Those nobody can ask for again are dropped. */
+    private fun evictOldTrips(nowMs: Long) {
+        tripsCache.entries.removeIf { nowMs - it.value.fetchedAtMs > EVICT_AFTER_MS }
     }
 
     private suspend fun fetchTripsRemote(
@@ -410,7 +495,7 @@ class LiveTransitRepository(
         canCallTransitous: Boolean,
     ): List<Journey>? {
         val nsResult = if (canCallNs) {
-            runCatching {
+            attempt {
                 val response = nsApi.getTripsWithOptions(
                     fromCode = nsStationCode(fromStation.id),
                     toCode = nsStationCode(toStation.id),
@@ -430,9 +515,11 @@ class LiveTransitRepository(
         }
         val nsJourneys = nsResult?.getOrNull().orEmpty()
 
-        val motisResult = if (canCallTransitous && (nsJourneys.isEmpty() || fromStation.isBusStop || toStation.isBusStop || fromStation.isCurrentLocation || toStation.isCurrentLocation)) {
-            runCatching {
-                val response = transitousApi!!.plan(
+        val needsTransitous = nsJourneys.isEmpty() || fromStation.isBusStop || toStation.isBusStop ||
+            fromStation.isCurrentLocation || toStation.isCurrentLocation
+        val motisResult = if (transitousApi != null && canCallTransitous && needsTransitous) {
+            attempt {
+                val response = transitousApi.plan(
                     fromPlace = TransitousMappers.formatPlaceParam(fromStation),
                     toPlace = TransitousMappers.formatPlaceParam(toStation),
                     time = NsApiMappers.formatQueryDateTime(time),
@@ -462,7 +549,9 @@ class LiveTransitRepository(
             else -> DataSourceStatus.LIVE_OTHER
         }
         if (answered) {
-            tripsCache[key] = CacheEntry(merged, System.currentTimeMillis())
+            val nowMs = System.currentTimeMillis()
+            evictOldTrips(nowMs)
+            tripsCache[key] = CacheEntry(merged, nowMs)
             lastResults[key.copy(minuteKey = "")] = RouteResults(merged, time)
             failedAtMs.remove("trip:$route")
         } else {
@@ -513,7 +602,7 @@ class LiveTransitRepository(
         station: Station,
     ): List<Departure>? {
         val nsResult = if (nsCode != null && apiKeyProvider().isNotBlank()) {
-            runCatching {
+            attempt {
                 nsApi.getDepartures(stationCode = nsCode, maxJourneys = 35)
                     .payload?.departures.orEmpty()
                     .mapNotNull { NsApiMappers.mapDeparture(it, station) }
@@ -603,29 +692,43 @@ class LiveTransitRepository(
     private fun refreshDisruptionsIfNeeded(nowMs: Long) {
         val current = cachedDisruptions
         if (current != null && nowMs - current.fetchedAtMs < DISRUPTION_TTL_MS) return
-        if (!inFlightKeys.add("disruptions")) return
+        if (failedRecently(DISRUPTIONS_KEY, nowMs)) return
+        if (!inFlightKeys.add(DISRUPTIONS_KEY)) return
         ioScope.launch {
             try {
                 refreshDisruptionsSync()
             } finally {
-                inFlightKeys.remove("disruptions")
+                inFlightKeys.remove(DISRUPTIONS_KEY)
             }
         }
     }
 
+    /**
+     * No answer is not "no disruptions": what was known stays, and the next search asks again after a short wait.
+     * Before, one failed request showed a network without disruptions for two minutes.
+     */
     private suspend fun refreshDisruptionsSync() {
         if (apiKeyProvider().isBlank()) return
-        val list = runCatching { nsApi.getDisruptions(isActive = true) }.getOrNull().orEmpty()
-        val mapped = list.mapNotNull(NsApiMappers::mapDisruption)
-        cachedDisruptions = CacheEntry(mapped, System.currentTimeMillis())
+        val answer = runCatching {
+            nsApi.getDisruptions(isActive = true).mapNotNull(NsApiMappers::mapDisruption)
+        }.getOrNull()
+        if (answer == null) {
+            failedAtMs[DISRUPTIONS_KEY] = System.currentTimeMillis()
+            return
+        }
+        failedAtMs.remove(DISRUPTIONS_KEY)
+        cachedDisruptions = CacheEntry(answer, System.currentTimeMillis())
         _dataRefreshEvents.update { it + 1 }
     }
 
-    private fun isMainThread(): Boolean =
-        runCatching { Looper.getMainLooper()?.thread == Thread.currentThread() }.getOrDefault(false)
-
     companion object {
+        private const val DISRUPTIONS_KEY = "disruptions"
         private const val CACHE_TTL_MS = 45_000L
+
+        /** For searches that need no minute-by-minute refresh, see [tripTtlMs]. One Transitous refresh window. */
+        private const val SLOW_CACHE_TTL_MS = 175_000L
+        private const val PLANNED_AHEAD_MINUTES = 15L
+        private const val EVICT_AFTER_MS = 10 * 60_000L
         private const val TRANSITOUS_REFRESH_MINUTES = 3
         private const val NEARBY_RADIUS_METERS = 400
         private const val NEARBY_COUNT = 40
