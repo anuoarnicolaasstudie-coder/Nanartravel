@@ -129,7 +129,10 @@ fun TransitRouteMapDialog(
                         selected = viewMode,
                         label = { if (it == MapViewMode.CHASE_3D) s.mapChase3d else s.mapOverview2d },
                         onSelect = { viewMode = it },
-                        modifier = Modifier.weight(1f),
+                        // Solid behind it: the map's own labels would otherwise read through the switch.
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(c.sheetSolid, nl.nanartravel.app.ui.components.PillShape),
                     )
                 }
                 LazyRow(

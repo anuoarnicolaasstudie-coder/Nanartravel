@@ -1,5 +1,6 @@
 package nl.nanartravel.app.ui.planner
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,7 +41,9 @@ internal fun CompactSearchBar(
         color = c.sheetSolid,
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp),
+            .height(56.dp)
+            // A capsule's own fill is see-through at the top, and journeys scroll under this one.
+            .background(c.sheetSolid, PillShape),
     ) {
         Row(
             modifier = Modifier

@@ -234,6 +234,23 @@ fun OneUiViewingInteractionLayout(
         }
 
         if (bottomDock != null) {
+            // The list blurs away under the dock, as it does under the title: without this, slivers of the journeys
+            // show in the gap between the dock and the navigation bar.
+            val dockFadeMask = remember { Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black) }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(bottomClearance + DockGap * 2)
+                    .frostedGlass(
+                        backdrop = backdrop,
+                        shape = RectangleShape,
+                        tint = c.edgeTint,
+                        fallbackTint = c.canvas,
+                        blurRadius = 20.dp,
+                        mask = dockFadeMask,
+                    ),
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
