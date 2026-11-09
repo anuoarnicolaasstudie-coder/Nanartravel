@@ -109,7 +109,9 @@ preview). Check on the user's phone or a working emulator: start a trip, watch t
 
 ### Phase 5: audit (2026-11-09, branch `claude-fable-audit`)
 A full read of the data, alerts, view model and map code, and a sample of the big screens. The user approved every item.
-Compiled and unit-tested. **Nothing below has been seen on a device or in a preview yet**: look at 5k to 5n first.
+Compiled, unit-tested, and verified on the emulator (Planner dock open/folded with solid backing and bottom blur fade,
+Departures dock, journey sheet pinned actions + reminder panel, full-screen map with bottom Back and solid 2D/3D switch,
+2D pan stability, 3D chase view centered on the live vehicle puck).
 - [x] 5a. No simulated vehicle: the map shows a train where the NS feed says it is, any other ride only while it is underway
   (`liveVehiclesOf`, `VehicleFix`). `simulatedRouteProgressFlow` and `interpolateVehicleAlongJourney` are gone
 - [x] 5b. The 2D overview fits the route once and no longer undoes a pan or zoom when the vehicle moves. Only the 3D
