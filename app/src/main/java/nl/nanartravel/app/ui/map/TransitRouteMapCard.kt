@@ -40,6 +40,7 @@ fun TransitRouteMapCard(
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
     livePositions: List<nl.nanartravel.app.data.model.GeoPoint> = emptyList(),
+    liveVehicles: List<LiveVehicleMarker> = emptyList(),
 ) {
     val c = Nanar.colors
     val segments = remember(journey) { routeSegments(journey) }
@@ -63,6 +64,7 @@ fun TransitRouteMapCard(
             TransitRouteMap(
                 segments = segments,
                 livePositions = livePositions,
+                liveVehicles = liveVehicles,
                 modifier = Modifier.matchParentSize(),
             )
             Box(

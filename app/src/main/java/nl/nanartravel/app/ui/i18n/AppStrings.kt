@@ -238,6 +238,8 @@ data class AppStrings(
     val addToCalendar: String,
     val arrivalsBoardLabel: String,
     val departuresBoardLabel: String,
+    val mapOverview2d: String,
+    val mapChase3d: String,
 )
 
 val DutchStrings = AppStrings(
@@ -475,6 +477,8 @@ val DutchStrings = AppStrings(
     addToCalendar = "Zet in agenda",
     arrivalsBoardLabel = "Aankomsten",
     departuresBoardLabel = "Vertrekken",
+    mapOverview2d = "2D Overzicht",
+    mapChase3d = "3D Volgen",
 )
 
 val EnglishStrings = AppStrings(
@@ -718,6 +722,8 @@ val EnglishStrings = AppStrings(
     addToCalendar = "Add to calendar",
     arrivalsBoardLabel = "Arrivals",
     departuresBoardLabel = "Departures",
+    mapOverview2d = "2D Overview",
+    mapChase3d = "3D Chase",
 )
 
 val LocalAppStrings = staticCompositionLocalOf { DutchStrings }

@@ -97,6 +97,7 @@ dependencies {
     implementation(libs.okhttp.core)
 
     implementation(libs.maps.compose)
+    implementation(libs.maps.utils)
     implementation(libs.play.services.maps)
     implementation(libs.play.services.location)
 

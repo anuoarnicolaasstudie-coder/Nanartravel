@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +25,7 @@ import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.Dot
+import com.google.android.gms.maps.model.Dash
 import com.google.android.gms.maps.model.Gap
 import com.google.android.gms.maps.model.JointType
 import com.google.android.gms.maps.model.LatLng
@@ -44,12 +45,19 @@ import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.duration
 import nl.nanartravel.app.ui.theme.Nanar
 
-/** The journey colours: electric blue rail and amber bus, the same in light and dark. */
+/** The journey colours: electric blue rail, amber bus, and cyan walking/cycling. */
 internal val RailLineColor = Color(0xFF3E8BFF)
 internal val BusLineColor = Color(0xFFFFB300)
+internal val WalkLineColor = Color(0xFF00E5FF)
+
+private val VectorMapProperties = com.google.maps.android.compose.MapProperties(
+    isBuildingEnabled = true,
+    isIndoorEnabled = true,
+)
 
 private val PreviewUiSettings = MapUiSettings(
     compassEnabled = false,
+    indoorLevelPickerEnabled = false,
     mapToolbarEnabled = false,
     myLocationButtonEnabled = false,
     rotationGesturesEnabled = false,
@@ -60,20 +68,18 @@ private val PreviewUiSettings = MapUiSettings(
 )
 private val InteractiveUiSettings = MapUiSettings(
     compassEnabled = false,
+    indoorLevelPickerEnabled = true,
     mapToolbarEnabled = false,
     myLocationButtonEnabled = false,
-    tiltGesturesEnabled = false,
+    rotationGesturesEnabled = true,
+    tiltGesturesEnabled = true,
     zoomControlsEnabled = false,
 )
 
 /**
- * Draws a journey: solid blue rail, solid amber bus, dotted walking and cycling, with a travel-time
- * bubble on every leg. Falls back to [SchematicRouteMap] where a Google map cannot work: without an API
- * key, without Play services, and in Compose previews.
- *
- * @param interactive false for a static preview, whose parent handles the touches.
- * @param focusedLegIndex fits the camera to this leg. Null fits the whole journey.
- * @param contentPadding the area other UI covers, which the route and the Google logo stay out of.
+ * Draws a journey: solid blue rail, solid amber bus, dashed cyan walking and cycling, with a travel-time
+ * bubble on every leg and extruded 3D buildings (`isBuildingEnabled = true`) + indoor station floorplans
+ * (`isIndoorEnabled = true`). Supports both 2D Route Overview (`tilt = 0f`) and 3D Chase View (`tilt = 60f`).
  */
 @Composable
 fun TransitRouteMap(
@@ -83,6 +89,8 @@ fun TransitRouteMap(
     focusedLegIndex: Int? = null,
     contentPadding: PaddingValues = PaddingValues(),
     livePositions: List<GeoPoint> = emptyList(),
+    liveVehicles: List<LiveVehicleMarker> = emptyList(),
+    viewMode: MapViewMode = MapViewMode.OVERVIEW_2D,
 ) {
     val context = LocalContext.current
     val inPreview = LocalInspectionMode.current
@@ -90,10 +98,13 @@ fun TransitRouteMap(
         !inPreview && BuildConfig.MAPS_API_KEY.isNotBlank() &&
             GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
     }
+    val markers = remember(liveVehicles, livePositions) {
+        liveVehicles.ifEmpty { livePositions.map { LiveVehicleMarker(position = it) } }
+    }
     if (canUseGoogleMap) {
-        GoogleRouteMap(segments, modifier, interactive, focusedLegIndex, contentPadding, livePositions)
+        GoogleRouteMap(segments, modifier, interactive, focusedLegIndex, contentPadding, markers, viewMode)
     } else {
-        SchematicRouteMap(segments, modifier, focusedLegIndex, contentPadding, livePositions)
+        SchematicRouteMap(segments, modifier, focusedLegIndex, contentPadding, markers.map { it.position })
     }
 }
 
@@ -104,33 +115,59 @@ private fun GoogleRouteMap(
     interactive: Boolean,
     focusedLegIndex: Int?,
     contentPadding: PaddingValues,
-    livePositions: List<GeoPoint>,
+    liveVehicles: List<LiveVehicleMarker>,
+    viewMode: MapViewMode,
 ) {
     val c = Nanar.colors
     val cameraState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(segments.first().points.first().toLatLng(), 9f)
+        position = CameraPosition.Builder()
+            .target(segments.first().points.first().toLatLng())
+            .zoom(9f)
+            .tilt(if (viewMode == MapViewMode.CHASE_3D) 60f else 0f)
+            .build()
     }
     var mapLoaded by remember { mutableStateOf(false) }
     val drawProgress = remember { androidx.compose.animation.core.Animatable(0f) }
-    // The small preview needs its height for the route, the full map has room for a wider margin.
     val paddingPx = with(LocalDensity.current) { (if (interactive) 56.dp else 28.dp).roundToPx() }
 
-    // Bounds need a laid-out map, so this waits for onMapLoaded.
-    LaunchedEffect(mapLoaded, segments, focusedLegIndex) {
+    val chaseVehicle = liveVehicles.firstOrNull() ?: remember(segments, focusedLegIndex) {
+        val seg = segments.firstOrNull { it.legIndex == focusedLegIndex }
+            ?: segments.firstOrNull { it.style == RouteSegmentStyle.RAIL || it.style == RouteSegmentStyle.BUS }
+            ?: segments.first()
+        val p0 = seg.points.first()
+        val p1 = seg.points.getOrElse(1) { seg.points.last() }
+        LiveVehicleMarker(position = p0, bearing = computeCompassBearing(p0, p1))
+    }
+
+    // Bounds / 3D chase camera need a laid-out map, so this waits for onMapLoaded.
+    LaunchedEffect(mapLoaded, segments, focusedLegIndex, viewMode, chaseVehicle.position, chaseVehicle.bearing) {
         if (!mapLoaded) return@LaunchedEffect
-        val focused = segments.filter { it.legIndex == focusedLegIndex }.ifEmpty { segments }
-        val bounds = LatLngBounds.builder()
-            .apply { focused.flatMap { it.points }.forEach { include(it.toLatLng()) } }
-            .build()
-        val update = CameraUpdateFactory.newLatLngBounds(bounds, paddingPx)
-        if (interactive) cameraState.animate(update, 600) else cameraState.move(update)
-        drawProgress.snapTo(0f)
-        drawProgress.animateTo(1f, androidx.compose.animation.core.tween(540))
+        if (viewMode == MapViewMode.CHASE_3D) {
+            val pos = CameraPosition.Builder()
+                .target(chaseVehicle.position.toLatLng())
+                .zoom(17.5f)
+                .tilt(60f)
+                .bearing(chaseVehicle.bearing)
+                .build()
+            val update = CameraUpdateFactory.newCameraPosition(pos)
+            if (interactive) cameraState.animate(update, 650) else cameraState.move(update)
+        } else {
+            val focused = segments.filter { it.legIndex == focusedLegIndex }.ifEmpty { segments }
+            val bounds = LatLngBounds.builder()
+                .apply { focused.flatMap { it.points }.forEach { include(it.toLatLng()) } }
+                .build()
+            val update = CameraUpdateFactory.newLatLngBounds(bounds, paddingPx)
+            if (interactive) cameraState.animate(update, 600) else cameraState.move(update)
+        }
+        if (drawProgress.value == 0f) {
+            drawProgress.animateTo(1f, androidx.compose.animation.core.tween(540))
+        }
     }
 
     GoogleMap(
         modifier = modifier,
         cameraPositionState = cameraState,
+        properties = VectorMapProperties,
         uiSettings = if (interactive) InteractiveUiSettings else PreviewUiSettings,
         mapColorScheme = if (c.isDark) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
         onMapLoaded = { mapLoaded = true },
@@ -141,12 +178,12 @@ private fun GoogleRouteMap(
             val segCount = segments.size.coerceAtLeast(1)
             val segProgress = ((progress * segCount) - segIndex).coerceIn(0f, 1f)
             if (segProgress <= 0f) return@forEachIndexed
-            val dotted = segment.style == RouteSegmentStyle.WALK || segment.style == RouteSegmentStyle.BIKE
+            val isWalkOrBike = segment.style == RouteSegmentStyle.WALK || segment.style == RouteSegmentStyle.BIKE
             Polyline(
                 points = trimPoints(segment.points, segProgress).map { it.toLatLng() },
-                color = lineColor(segment.style, c.textPrimary),
-                width = if (dotted) 12f else 14f,
-                pattern = if (dotted) listOf(Dot(), Gap(18f)) else null,
+                color = lineColor(segment.style, WalkLineColor),
+                width = if (isWalkOrBike) 12f else 16f,
+                pattern = if (isWalkOrBike) listOf(com.google.android.gms.maps.model.Dash(22f), Gap(14f)) else null,
                 startCap = RoundCap(),
                 endCap = RoundCap(),
                 jointType = JointType.ROUND,
@@ -160,24 +197,40 @@ private fun GoogleRouteMap(
                 TravelTimeBubble(segment)
             }
         }
-        livePositions.forEachIndexed { idx, pos ->
+        val activeVehicles = liveVehicles.ifEmpty {
+            if (viewMode == MapViewMode.CHASE_3D) listOf(chaseVehicle) else emptyList()
+        }
+        activeVehicles.forEachIndexed { idx, vehicle ->
             MarkerComposable(
                 idx,
-                pos,
-                state = rememberUpdatedMarkerState(pos.toLatLng()),
+                vehicle.position,
+                vehicle.bearing,
+                state = rememberUpdatedMarkerState(vehicle.position.toLatLng()),
                 anchor = Offset(0.5f, 0.5f),
+                flat = true,
+                rotation = vehicle.bearing,
             ) {
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier
-                        .padding(2.dp)
-                        .background(RailLineColor.copy(alpha = 0.35f), PillShape)
-                        .padding(5.dp)
-                        .background(Color.White, PillShape)
-                        .border(2.5.dp, RailLineColor, PillShape)
-                        .padding(4.dp),
-                )
+                FlatVehiclePuck()
             }
         }
+    }
+}
+
+@Composable
+private fun FlatVehiclePuck() {
+    androidx.compose.foundation.Canvas(modifier = Modifier.padding(2.dp).size(28.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        drawCircle(RailLineColor.copy(alpha = 0.28f), radius = size.minDimension / 2f, center = center)
+        drawCircle(Color.White, radius = size.minDimension * 0.34f, center = center)
+        drawCircle(RailLineColor, radius = size.minDimension * 0.26f, center = center)
+        val arrow = androidx.compose.ui.graphics.Path().apply {
+            moveTo(center.x, 2.dp.toPx())
+            lineTo(center.x + 5.dp.toPx(), center.y + 2.dp.toPx())
+            lineTo(center.x, center.y - 1.dp.toPx())
+            lineTo(center.x - 5.dp.toPx(), center.y + 2.dp.toPx())
+            close()
+        }
+        drawPath(arrow, color = Color.White)
     }
 }
 

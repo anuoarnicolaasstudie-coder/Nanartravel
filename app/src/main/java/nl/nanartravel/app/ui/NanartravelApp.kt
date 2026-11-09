@@ -184,6 +184,18 @@ fun NanartravelApp(
                         .toMap()
                 }
             },
+            loadVehicleHeadings = {
+                withContext(Dispatchers.IO) {
+                    runCatching { container.trainInfo.getVehicles() }.getOrNull()
+                        ?.payload?.treinen.orEmpty()
+                        .mapNotNull { v ->
+                            val num = v.treinNummer?.toString() ?: return@mapNotNull null
+                            val heading = v.richting?.toFloat() ?: return@mapNotNull null
+                            num to heading
+                        }
+                        .toMap()
+                }
+            },
             loadStationFacilities = { station ->
                 val code = (station.nsCode ?: station.id.takeIf { it.length <= 5 && it.all(Char::isLetter) })?.uppercase()
                 if (code == null) {

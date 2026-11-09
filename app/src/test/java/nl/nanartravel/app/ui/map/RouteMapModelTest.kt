@@ -99,4 +99,30 @@ class RouteMapModelTest {
         assertEquals(52.1, half.last().lat, 1e-3)
         assertEquals(pts, trimPoints(pts, 1f))
     }
+
+    @Test
+    fun computeCompassBearingNormalizesToZeroThroughThreeSixty() {
+        val origin = GeoPoint(52.0907, 5.1101)
+        val north = GeoPoint(52.1907, 5.1101)
+        val east = GeoPoint(52.0907, 5.3101)
+        val south = GeoPoint(51.9907, 5.1101)
+        val west = GeoPoint(52.0907, 4.9101)
+        assertEquals(0f, computeCompassBearing(origin, north), 1f)
+        assertEquals(90f, computeCompassBearing(origin, east), 2f)
+        assertEquals(180f, computeCompassBearing(origin, south), 1f)
+        assertEquals(270f, computeCompassBearing(origin, west), 2f)
+    }
+
+    @Test
+    fun liveVehiclesComputeTrackHeadingWhenApiBearingIsAbsent() {
+        val journey = planner.plan("ut", "ehv", time, TimeMode.DEPART).first { it.transfers == 0 }
+        val leg = journey.legs.single().copy(trainNumber = "3500")
+        val halfway = leg.actualDeparture.plusMinutes(leg.durationMin / 2)
+        val j = journey.copy(legs = listOf(leg))
+        val autoHeading = liveVehiclesOf(j, halfway).single()
+        assertTrue(autoHeading.bearing in 140f..220f)
+        val explicit = liveVehiclesOf(j, halfway, mapOf("3500" to GeoPoint(51.80, 5.25)), mapOf("3500" to 135f)).single()
+        assertEquals(135f, explicit.bearing, 0.01f)
+    }
 }
+

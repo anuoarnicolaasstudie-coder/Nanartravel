@@ -50,6 +50,71 @@ fun legProgressAt(leg: JourneyLeg, now: java.time.LocalDateTime): Float? {
     return (elapsedSec.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
 }
 
+enum class MapViewMode { OVERVIEW_2D, CHASE_3D }
+
+/** Live position and compass bearing (`0f`..`360f`, clockwise from true North) of a transit vehicle. */
+@Immutable
+data class LiveVehicleMarker(
+    val position: GeoPoint,
+    val bearing: Float = 0f,
+    val lineName: String? = null,
+)
+
+/**
+ * Calculates the compass bearing (`0f`..`360f`, clockwise from North) from [from] to [to] using
+ * `SphericalUtil.computeHeading`, normalized to `[0, 360)`.
+ */
+fun computeCompassBearing(from: GeoPoint, to: GeoPoint): Float {
+    if (from == to) return 0f
+    val raw = com.google.maps.android.SphericalUtil.computeHeading(
+        com.google.android.gms.maps.model.LatLng(from.lat, from.lng),
+        com.google.android.gms.maps.model.LatLng(to.lat, to.lng),
+    )
+    return ((raw % 360.0 + 360.0) % 360.0).toFloat()
+}
+
+/**
+ * Live vehicle markers on a [journey] at [now]: uses the real GPS position and heading from [vehicles]
+ * (or [vehicleHeadings]), falling back to `SphericalUtil.computeHeading(currentPoint, nextPoint)` along
+ * the leg path when the API does not supply a live heading.
+ */
+fun liveVehiclesOf(
+    journey: Journey,
+    now: java.time.LocalDateTime,
+    vehicles: Map<String, GeoPoint> = emptyMap(),
+    vehicleHeadings: Map<String, Float> = emptyMap(),
+): List<LiveVehicleMarker> = journey.legs.mapNotNull { leg ->
+    if (!leg.isTransit) return@mapNotNull null
+    val start = leg.from.location
+    val end = leg.to.location
+    val points = if (start != null && end != null) (listOf(start) + leg.path + end).distinct() else emptyList()
+    val livePos = leg.trainNumber?.let { vehicles[it] }
+    if (livePos != null) {
+        val explicitHeading = leg.trainNumber.let { vehicleHeadings[it] }
+        val fallbackBearing = if (points.size >= 2) headingAlongPath(points, livePos) else 0f
+        return@mapNotNull LiveVehicleMarker(
+            position = livePos,
+            bearing = explicitHeading?.let { ((it % 360f) + 360f) % 360f } ?: fallbackBearing,
+            lineName = leg.lineName,
+        )
+    }
+    val progress = legProgressAt(leg, now) ?: return@mapNotNull null
+    if (points.size < 2) return@mapNotNull null
+    val pos = pointAlong(points, progress.toDouble())
+    val nextPos = pointAlong(points, (progress + 0.05f).toDouble().coerceAtMost(1.0))
+    val bearing = if (pos != nextPos) computeCompassBearing(pos, nextPos) else headingAlongPath(points, pos)
+    LiveVehicleMarker(position = pos, bearing = bearing, lineName = leg.lineName)
+}
+
+internal fun headingAlongPath(points: List<GeoPoint>, at: GeoPoint): Float {
+    if (points.size < 2) return 0f
+    val bestIdx = (0 until points.lastIndex).minByOrNull { idx ->
+        at.distanceMetersTo(points[idx]) + at.distanceMetersTo(points[idx + 1]) -
+            points[idx].distanceMetersTo(points[idx + 1])
+    } ?: 0
+    return computeCompassBearing(points[bestIdx], points[bestIdx + 1])
+}
+
 /**
  * Live vehicle positions on a [journey] at [now]: uses the real GPS position from [vehicles] (by train
  * number) when available, otherwise interpolates along any transit leg currently underway.
@@ -58,15 +123,7 @@ fun livePositionsOf(
     journey: Journey,
     now: java.time.LocalDateTime,
     vehicles: Map<String, GeoPoint> = emptyMap(),
-): List<GeoPoint> = journey.legs.mapNotNull { leg ->
-    if (!leg.isTransit) return@mapNotNull null
-    leg.trainNumber?.let { vehicles[it] }?.let { return@mapNotNull it }
-    val progress = legProgressAt(leg, now) ?: return@mapNotNull null
-    val start = leg.from.location ?: return@mapNotNull null
-    val end = leg.to.location ?: return@mapNotNull null
-    val points = (listOf(start) + leg.path + end).distinct()
-    if (points.size < 2) null else pointAlong(points, progress.toDouble())
-}
+): List<GeoPoint> = liveVehiclesOf(journey, now, vehicles).map { it.position }
 
 private fun styleOf(leg: JourneyLeg): RouteSegmentStyle = when (leg.mode) {
     TransitMode.INTERCITY, TransitMode.SPRINTER, TransitMode.METRO, TransitMode.TRAM -> RouteSegmentStyle.RAIL

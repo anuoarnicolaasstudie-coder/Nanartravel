@@ -90,12 +90,12 @@ internal fun SchematicRouteMap(
                 }
                 drawPath(
                     path = line,
-                    color = lineColor(segment.style, c.textPrimary),
+                    color = lineColor(segment.style, WalkLineColor),
                     style = Stroke(
                         width = 4.dp.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
-                        pathEffect = if (dotted) PathEffect.dashPathEffect(floatArrayOf(1f, 7.dp.toPx())) else null,
+                        pathEffect = if (dotted) PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())) else null,
                     ),
                 )
             }

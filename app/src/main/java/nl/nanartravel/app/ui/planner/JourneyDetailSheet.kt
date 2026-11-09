@@ -104,9 +104,13 @@ fun JourneyDetailSheet(
     val vehicles by androidx.compose.runtime.produceState(emptyMap(), journey.id, tripControls.loadVehiclePositions) {
         value = tripControls.loadVehiclePositions?.invoke().orEmpty()
     }
-    val livePositions = remember(journey, vehicles) {
-        nl.nanartravel.app.ui.map.livePositionsOf(journey, java.time.LocalDateTime.now(), vehicles)
+    val headings by androidx.compose.runtime.produceState(emptyMap(), journey.id, tripControls.loadVehicleHeadings) {
+        value = tripControls.loadVehicleHeadings?.invoke().orEmpty()
     }
+    val liveVehicles = remember(journey, vehicles, headings) {
+        nl.nanartravel.app.ui.map.liveVehiclesOf(journey, java.time.LocalDateTime.now(), vehicles, headings)
+    }
+    val livePositions = remember(liveVehicles) { liveVehicles.map { it.position } }
 
     OneUiBottomSheet(
         onDismissRequest = onDismiss,
@@ -311,6 +315,7 @@ fun JourneyDetailSheet(
                 journey = journey,
                 onExpand = { mapRequest = MapRequest(null) },
                 livePositions = livePositions,
+                liveVehicles = liveVehicles,
             )
         }
 
@@ -320,6 +325,7 @@ fun JourneyDetailSheet(
                 initialLegIndex = request.legIndex,
                 onDismiss = { mapRequest = null },
                 livePositions = livePositions,
+                liveVehicles = liveVehicles,
             )
         }
     }

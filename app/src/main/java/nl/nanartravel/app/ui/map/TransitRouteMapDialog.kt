@@ -51,20 +51,23 @@ import nl.nanartravel.app.ui.i18n.legName
 import nl.nanartravel.app.ui.theme.Nanar
 import nl.nanartravel.app.util.hhmm
 
-/** Room for the strip of legs: a card with a navigation pill, plus its margins. */
-private val LegStripHeight = 170.dp
+/** Room for the bottom control pill + strip of legs: a card with a navigation pill, plus its margins. */
+private val LegStripHeight = 224.dp
 
-/** Full-screen map with a strip of legs below it. Tapping a leg fits the map to that leg. */
+/** Full-screen map with a bottom-ergonomic 3D Chase / 2D Overview toggle pill and leg strip below it. */
 @Composable
 fun TransitRouteMapDialog(
     journey: Journey,
     initialLegIndex: Int?,
     onDismiss: () -> Unit,
     livePositions: List<nl.nanartravel.app.data.model.GeoPoint> = emptyList(),
+    liveVehicles: List<LiveVehicleMarker> = emptyList(),
 ) {
     val c = Nanar.colors
+    val s = currentStrings
     val segments = remember(journey) { routeSegments(journey) }
     var focusedLeg by remember { mutableStateOf(initialLegIndex) }
+    var viewMode by remember { mutableStateOf(MapViewMode.OVERVIEW_2D) }
     val stripState = rememberLazyListState()
     LaunchedEffect(focusedLeg) { focusedLeg?.let { stripState.animateScrollToItem(it) } }
 
@@ -90,7 +93,9 @@ fun TransitRouteMapDialog(
                     interactive = true,
                     focusedLegIndex = focusedLeg,
                     livePositions = livePositions,
-                    // Keeps the route clear of the back button above it and the leg strip below it.
+                    liveVehicles = liveVehicles,
+                    viewMode = viewMode,
+                    // Keeps the route clear of the back button above it and the bottom controls below it.
                     contentPadding = PaddingValues(
                         top = safeArea.calculateTopPadding() + 64.dp,
                         bottom = safeArea.calculateBottomPadding() + LegStripHeight,
@@ -99,29 +104,42 @@ fun TransitRouteMapDialog(
             }
             OneUiIconButton(
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = currentStrings.back,
+                contentDescription = s.back,
                 onClick = onDismiss,
                 container = c.sheetSolid,
                 modifier = Modifier
                     .statusBarsPadding()
                     .padding(12.dp),
             )
-            LazyRow(
-                state = stripState,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                itemsIndexed(journey.legs, key = { index, leg -> "$index-${leg.tripId}" }) { index, leg ->
-                    RouteLegCard(
-                        leg = leg,
-                        focused = focusedLeg == index,
-                        onClick = { focusedLeg = index },
-                    )
+                nl.nanartravel.app.ui.components.OneUiSegmentedControl(
+                    options = MapViewMode.entries,
+                    selected = viewMode,
+                    label = { if (it == MapViewMode.CHASE_3D) s.mapChase3d else s.mapOverview2d },
+                    onSelect = { viewMode = it },
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+                LazyRow(
+                    state = stripState,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    itemsIndexed(journey.legs, key = { index, leg -> "$index-${leg.tripId}" }) { index, leg ->
+                        RouteLegCard(
+                            leg = leg,
+                            focused = focusedLeg == index,
+                            onClick = { focusedLeg = index },
+                        )
+                    }
                 }
             }
         }
