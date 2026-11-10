@@ -39,6 +39,8 @@ import kotlinx.coroutines.withContext
 import nl.nanartravel.app.data.model.TrainDetails
 import kotlinx.coroutines.flow.map
 import nl.nanartravel.app.AppContainer
+import nl.nanartravel.app.LocalNanarPowerState
+import nl.nanartravel.app.rememberNanarPowerState
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.AppTab
 import nl.nanartravel.app.ui.components.FloatingBarEdgeFade
@@ -222,7 +224,13 @@ fun NanartravelApp(
     val backdrop = rememberBackdropState()
     // Keeps each tab's scroll position when switching between them.
     val tabStates = rememberSaveableStateHolder()
+    val lowPowerCommute by container.settings.lowPowerCommuteMode.collectAsStateWithLifecycle()
+    val powerState = rememberNanarPowerState(
+        manualLowPower = lowPowerCommute,
+        onSetManualLowPower = container.settings::setLowPowerCommuteMode,
+    )
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalNanarPowerState provides powerState) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Screens draw edge to edge and scroll under the floating elements below, which blur them.
         Box(
@@ -335,6 +343,7 @@ fun NanartravelApp(
                         }
 
                         AppTab.SETTINGS -> {
+                            val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
                             val language by container.settings.language.collectAsStateWithLifecycle()
                             val platformAlerts by container.settings.platformChangeAlertsEnabled.collectAsStateWithLifecycle()
                             val departureReminders by container.settings.departureRemindersEnabled.collectAsStateWithLifecycle()
@@ -360,6 +369,19 @@ fun NanartravelApp(
                                 workPlace = workPlace,
                                 onClearHome = { container.savedPlaces.setHome(null) },
                                 onClearWork = { container.savedPlaces.setWork(null) },
+                                stations = plannerState.stations,
+                                searchResults = plannerState.stationSearchResults,
+                                isSearchingStations = plannerState.isSearchingStations,
+                                onSearchStations = plannerVm::searchStations,
+                                currentLocationStation = plannerState.currentLocationStation,
+                                onSetPlace = plannerVm::setPlace,
+                                onUseCurrentLocationForPlace = { slot ->
+                                    plannerVm.useCurrentLocationForPlace(slot) {
+                                        Toast.makeText(context, s.locationUnavailable, Toast.LENGTH_LONG).show()
+                                    }
+                                },
+                                lowPowerCommuteMode = lowPowerCommute,
+                                onSetLowPowerCommuteMode = container.settings::setLowPowerCommuteMode,
                             )
                         }
                     }
@@ -393,5 +415,6 @@ fun NanartravelApp(
                 onAddRoute = { showAddRouteSheet = true },
             )
         }
+    }
     }
 }

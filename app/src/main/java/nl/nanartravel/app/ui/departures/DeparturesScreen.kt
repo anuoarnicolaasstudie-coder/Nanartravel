@@ -1,7 +1,6 @@
 package nl.nanartravel.app.ui.departures
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -386,8 +385,7 @@ private fun DepartureRow(
                     Modifier.clip(shape)
                 },
             )
-            .background(c.card)
-            .animateContentSize(),
+            .background(c.card),
     ) {
         Row(
             modifier = Modifier
@@ -511,8 +509,9 @@ private fun DepartureRow(
                 }
             }
         }
-        if (expanded && hasTrainDetails && loadTrainDetails != null) {
+        if (hasTrainDetails && loadTrainDetails != null) {
             DepartureDetails(
+                expanded = expanded,
                 departure = departure,
                 load = loadTrainDetails,
                 modifier = Modifier.padding(start = 84.dp, end = 16.dp, bottom = 12.dp),

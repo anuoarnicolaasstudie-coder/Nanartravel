@@ -1,11 +1,6 @@
 package nl.nanartravel.app.ui.components
 
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
-import android.view.View
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +22,6 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,19 +32,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import java.util.WeakHashMap
+import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.ui.theme.Nanar
 import nl.nanartravel.app.ui.theme.oneUiSheetMorphEntrance
 
 private val SheetMargin = 8.dp
-private val BehindBlurRadius = 28.dp
-private val SheetBlurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /**
  * Inside an [OneUiBottomSheet]: slides the sheet away and then dismisses it. Use it for buttons in the
@@ -59,13 +49,11 @@ private val SheetBlurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 val LocalOneUiSheetDismiss = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
- * Bottom sheet in the style of One UI's floating panels: detached from the screen edges, with a
- * frosted container and everything behind it blurred.
+ * Bottom sheet in the style of One UI's floating panels: detached from the screen edges.
  *
- * Rather than relying on WindowManager's cross-window `FLAG_BLUR_BEHIND` (which can be disabled by
- * power saving mode or leave stale dim layers in WindowManager during rapid sheet transitions),
- * this blurs the underlying host [View] directly via [RenderEffect] while the sheet renders in its
- * own dialog window above it.
+ * Uses zero-shader RenderThread scrim/scale instead of per-frame RenderEffect blur reallocation, and immediately
+ * marks the dialog window `FLAG_NOT_TOUCHABLE` as soon as dismissal starts so touches pass straight through to the
+ * underlying screen during the closing slide animation.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,31 +63,28 @@ fun OneUiBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Nanar.colors
-    val hostView = LocalView.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
-    val blurEnabled = SheetBlurSupported && !LocalInspectionMode.current
     val scope = rememberCoroutineScope()
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    var isClosing by remember { mutableStateOf(false) }
     val animatedDismiss: () -> Unit = remember(sheetState, scope) {
-        { scope.launch { sheetState.hide() }.invokeOnCompletion { currentOnDismiss() } }
+        {
+            isClosing = true
+            scope.launch { sheetState.hide() }.invokeOnCompletion { currentOnDismiss() }
+        }
     }
 
     var hasShown by remember { mutableStateOf(false) }
     if (sheetState.targetValue != SheetValue.Hidden || sheetState.currentValue != SheetValue.Hidden) {
         hasShown = true
     }
-    val blurVisible = !hasShown || sheetState.targetValue != SheetValue.Hidden
-
-    if (blurEnabled) {
-        HostViewBlur(
-            hostView = hostView,
-            visible = blurVisible,
-            radius = BehindBlurRadius,
-        )
-    }
+    val closingNow = isClosing || (hasShown && sheetState.targetValue == SheetValue.Hidden)
 
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = {
+            isClosing = true
+            onDismissRequest()
+        },
         modifier = Modifier
             .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
             // The IME padding is already applied around the sheet.
@@ -107,12 +92,20 @@ fun OneUiBottomSheet(
             .padding(start = SheetMargin, end = SheetMargin, bottom = SheetMargin),
         sheetState = sheetState,
         shape = SheetShape,
-        containerColor = if (blurEnabled) c.sheetGlass else c.sheetSolid,
+        containerColor = c.sheetSolid,
         contentColor = c.textPrimary,
-        scrimColor = c.scrim,
+        scrimColor = if (closingNow) Color.Transparent else c.scrim,
         dragHandle = { SheetDragHandle() },
         contentWindowInsets = { WindowInsets(0) },
     ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(dialogWindow, closingNow) {
+            if (closingNow) {
+                dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+            } else {
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+            }
+        }
         CompositionLocalProvider(LocalOneUiSheetDismiss provides animatedDismiss) {
             Column(
                 modifier = Modifier
@@ -138,50 +131,5 @@ private fun SheetDragHandle() {
                 .size(width = 36.dp, height = 4.dp)
                 .background(c.textTertiary.copy(alpha = 0.55f), PillShape),
         )
-    }
-}
-
-private val ActiveHostBlurs = WeakHashMap<View, MutableMap<Any, Float>>()
-
-private fun updateHostViewBlur(view: View, token: Any, radiusPx: Float) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val map = ActiveHostBlurs.getOrPut(view) { mutableMapOf() }
-    if (radiusPx >= 0.5f) {
-        map[token] = radiusPx
-    } else {
-        map.remove(token)
-    }
-    val maxRadius = map.values.maxOrNull() ?: 0f
-    if (maxRadius >= 0.5f) {
-        view.setRenderEffect(
-            RenderEffect.createBlurEffect(maxRadius, maxRadius, Shader.TileMode.CLAMP),
-        )
-    } else {
-        view.setRenderEffect(null)
-    }
-}
-
-/** Blurs the underlying [hostView] behind the current sheet dialog window. */
-@Composable
-private fun HostViewBlur(hostView: View, visible: Boolean, radius: Dp) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val token = remember { Any() }
-    val radiusPx = with(LocalDensity.current) { radius.toPx() }
-
-    DisposableEffect(hostView, token) {
-        onDispose {
-            updateHostViewBlur(hostView, token, 0f)
-        }
-    }
-    LaunchedEffect(hostView, token, visible, radiusPx) {
-        val current = ActiveHostBlurs[hostView]?.get(token) ?: 0f
-        val target = if (visible) radiusPx else 0f
-        animate(
-            initialValue = current,
-            targetValue = target,
-            animationSpec = tween(durationMillis = if (visible) 240 else 160),
-        ) { value, _ ->
-            updateHostViewBlur(hostView, token, value)
-        }
     }
 }

@@ -108,9 +108,11 @@ fun SquircleCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Nanar.colors
-    val stroke = Brush.verticalGradient(
-        listOf(c.glassStroke, c.glassStroke.copy(alpha = c.glassStroke.alpha * 0.3f)),
-    )
+    val stroke = remember(c.glassStroke) {
+        Brush.verticalGradient(
+            listOf(c.glassStroke, c.glassStroke.copy(alpha = c.glassStroke.alpha * 0.3f)),
+        )
+    }
     val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier = modifier

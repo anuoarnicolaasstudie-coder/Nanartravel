@@ -106,7 +106,7 @@ fun OneUiWheelPicker(
             flingBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Center),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(count * WheelLoops, contentType = { "wheelRow" }) { index ->
+            items(count * WheelLoops, key = { it }, contentType = { "wheelRow" }) { index ->
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

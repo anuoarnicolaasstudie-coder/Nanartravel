@@ -141,7 +141,11 @@ fun TransitRouteMapDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    itemsIndexed(journey.legs, key = { index, leg -> "$index-${leg.tripId}" }) { index, leg ->
+                    itemsIndexed(
+                        items = journey.legs,
+                        key = { index, leg -> "$index-${leg.tripId}" },
+                        contentType = { _, _ -> "leg" },
+                    ) { index, leg ->
                         RouteLegCard(
                             leg = leg,
                             focused = focusedLeg == index,

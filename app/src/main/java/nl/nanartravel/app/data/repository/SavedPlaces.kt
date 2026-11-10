@@ -1,11 +1,64 @@
 package nl.nanartravel.app.data.repository
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import nl.nanartravel.app.data.local.JourneyCodec
+import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Station
+
+/** Serializable model for a saved Home or Work place. */
+@Immutable
+data class SavedPlace(
+    val name: String,
+    val subtitle: String,
+    val latitude: Double,
+    val longitude: Double,
+    val id: String = "saved_${name.hashCode().toUInt().toString(16)}",
+    val isBusStop: Boolean = false,
+    val isAddress: Boolean = true,
+    val stopCode: String? = null,
+    val nsCode: String? = null,
+) {
+    fun toStation(): Station = Station(
+        id = id,
+        name = if (subtitle.isNotBlank() && !name.contains(subtitle)) "$name, $subtitle" else name,
+        shortName = name.substringBefore(",").trim(),
+        location = GeoPoint(latitude, longitude),
+        isBusStop = isBusStop,
+        isAddress = isAddress,
+        stopCode = stopCode,
+        nsCode = nsCode,
+    )
+}
+
+fun Station.toSavedPlace(defaultSubtitle: String = ""): SavedPlace = SavedPlace(
+    id = id,
+    name = name,
+    subtitle = name.substringAfter(", ", defaultSubtitle),
+    latitude = location?.lat ?: 0.0,
+    longitude = location?.lng ?: 0.0,
+    isBusStop = isBusStop,
+    isAddress = isAddress,
+    stopCode = stopCode,
+    nsCode = nsCode,
+)
+
+/** Converts a live GPS station into a permanent saved address station for Home or Work. */
+fun Station.asSavedPlaceStation(slotKey: String): Station {
+    if (!isCurrentLocation) return this
+    val resolvedName = name.substringAfter(" • ", name).ifBlank { shortName }
+    return Station(
+        id = "saved_place_${slotKey.lowercase()}",
+        name = resolvedName,
+        shortName = shortName.ifBlank { resolvedName.substringBefore(",").trim() },
+        location = location,
+        isAddress = true,
+        isCurrentLocation = false,
+    )
+}
 
 /** Where [SavedPlaces] keeps its strings. An interface, so tests need no Android. */
 interface PlaceStore {
@@ -38,6 +91,10 @@ class SavedPlaces(private val store: PlaceStore) {
     fun setHome(station: Station?) = save(KEY_HOME, station, _home)
 
     fun setWork(station: Station?) = save(KEY_WORK, station, _work)
+
+    fun saveHomePlace(place: SavedPlace?) = setHome(place?.toStation())
+
+    fun saveWorkPlace(place: SavedPlace?) = setWork(place?.toStation())
 
     /** Newest first, without doubles. The GPS position changes all the time, so it is never remembered. */
     fun remember(station: Station) {

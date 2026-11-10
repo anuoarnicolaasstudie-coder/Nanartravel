@@ -66,6 +66,12 @@ class DeparturesViewModel(
     private var searchJob: Job? = null
     private val showDisruptionsFlow = settings?.disruptionWarningsEnabled ?: flowOf(true)
 
+    @Volatile
+    private var cachedBoardKey: Any? = null
+
+    @Volatile
+    private var cachedAllDepartures: List<Departure> = emptyList()
+
     val uiState: StateFlow<DeparturesUiState> = combine(
         // The warnings switch is an input like the others, so it shows at once.
         combine(selectedStation, boardMode, showDisruptionsFlow) { s, m, show -> Triple(s, m, show) },
@@ -73,11 +79,19 @@ class DeparturesViewModel(
         minuteTickerFlow(nowProvider),
         transit.dataRefreshEvents,
         combine(isRefreshing, searchResults, isSearching) { r, s, busy -> Triple(r, s, busy) },
-    ) { (station, mode, showDisruptions), modeFilter, now, _, (refreshing, results, searching) ->
-        val all = if (mode == BoardMode.ARRIVALS) {
-            transit.arrivals(station.id, now, limit = 28)
+    ) { (station, mode, showDisruptions), modeFilter, now, refreshSeq, (refreshing, results, searching) ->
+        val boardKey = listOf(station.id, mode, now.withSecond(0).withNano(0), refreshSeq)
+        val all = if (boardKey == cachedBoardKey) {
+            cachedAllDepartures
         } else {
-            transit.departures(station.id, now, limit = 28)
+            (if (mode == BoardMode.ARRIVALS) {
+                transit.arrivals(station.id, now, limit = 28)
+            } else {
+                transit.departures(station.id, now, limit = 28)
+            }).also {
+                cachedBoardKey = boardKey
+                cachedAllDepartures = it
+            }
         }
         val filtered = if (modeFilter == null) all else all.filter { it.mode == modeFilter }
         val disruptions = if (showDisruptions) {

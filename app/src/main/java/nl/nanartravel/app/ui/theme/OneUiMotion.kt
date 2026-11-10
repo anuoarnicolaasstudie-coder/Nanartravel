@@ -10,9 +10,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -57,44 +54,33 @@ fun <S> AnimatedContentTransitionScope<S>.oneUiRollTransition(upward: Boolean = 
         ) using SizeTransform(clip = false)
 }
 
-/** Material/One UI fade-through between bottom-bar tabs: old tab dissolves, new tab scales and settles in. */
-fun <S : Enum<S>> AnimatedContentTransitionScope<S>.oneUiTabFadeThrough(): ContentTransform {
-    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-    return (
-        fadeIn(tween(210, delayMillis = 45)) +
-            scaleIn(
-                initialScale = 0.96f,
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f),
-            ) +
-            slideInHorizontally(
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f),
-                initialOffsetX = { width -> (width * 0.035f * direction).toInt() },
-            )
-        ) togetherWith (
-        fadeOut(tween(90)) + scaleOut(targetScale = 0.985f, animationSpec = tween(90))
-        ) using SizeTransform(clip = false)
-}
+/** Simultaneous overlapping crossfade between bottom-bar tabs so the screen never dips through a black frame. */
+fun <S : Enum<S>> AnimatedContentTransitionScope<S>.oneUiTabFadeThrough(): ContentTransform =
+    (fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith
+        fadeOut(animationSpec = tween(durationMillis = 180))) using SizeTransform(clip = false)
 
 /** Staggered upward spring entrance for rows and cards as a list populates. */
 @Composable
 fun Modifier.oneUiListEntrance(index: Int): Modifier {
-    if (LocalInspectionMode.current) return this
+    if (LocalInspectionMode.current || index > 5) return this
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        val staggerMs = (index.coerceIn(0, 6) * 28).toLong()
+        val staggerMs = (index.coerceIn(0, 5) * 24).toLong()
         if (staggerMs > 0) delay(staggerMs)
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 440f),
         )
     }
     return graphicsLayer {
         val p = progress.value
-        alpha = p.coerceIn(0f, 1f)
-        translationY = (1f - p) * 28f
-        val s = 0.96f + 0.04f * p
-        scaleX = s
-        scaleY = s
+        if (p < 0.999f) {
+            alpha = p.coerceIn(0f, 1f)
+            translationY = (1f - p) * 24f
+            val s = 0.96f + 0.04f * p
+            scaleX = s
+            scaleY = s
+        }
     }
 }
 

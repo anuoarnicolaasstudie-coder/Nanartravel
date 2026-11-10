@@ -37,6 +37,8 @@ import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.SavedRouteRepository
 import nl.nanartravel.app.data.repository.SettingsRepository
 import nl.nanartravel.app.data.repository.TransitRepository
+import nl.nanartravel.app.data.repository.asSavedPlaceStation
+import nl.nanartravel.app.data.repository.toSavedPlace
 import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.util.minuteTickerFlow
@@ -87,6 +89,8 @@ data class PlannerUiState(
     val activeDisruptions: List<Disruption> = emptyList(),
     val allDisruptions: List<Disruption> = emptyList(),
     val isRefreshing: Boolean = false,
+    val isLoading: Boolean = false,
+    val hasCompletedSearch: Boolean = true,
     val currentLocationStation: Station? = null,
     val homePlace: Station? = null,
     val workPlace: Station? = null,
@@ -160,6 +164,8 @@ class PlannerViewModel(
         get() = stringsFor(settings?.language?.value ?: AppLanguage.NL).currentLocation
 
     init {
+        places?.home?.value?.let(transit::registerDynamicStation)
+        places?.work?.value?.let(transit::registerDynamicStation)
         settings?.let { source ->
             viewModelScope.launch {
                 source.language.drop(1).collect { relabelCurrentLocation() }
@@ -198,6 +204,24 @@ class PlannerViewModel(
     /** An input like any other, so the "Storingen & werkzaamheden" switch shows at once and not at the next minute. */
     private val showDisruptionsFlow = settings?.disruptionWarningsEnabled ?: flowOf(true)
 
+    @Volatile
+    private var cachedPlanKey: Any? = null
+
+    @Volatile
+    private var cachedPlanJourneys: List<Journey> = emptyList()
+
+    @Volatile
+    private var cachedCommuteKey: Any? = null
+
+    @Volatile
+    private var cachedCommuteJourney: Journey? = null
+
+    @Volatile
+    private var cachedDisruptionsKey: Any? = null
+
+    @Volatile
+    private var cachedAllDisruptions: List<Disruption> = emptyList()
+
     val uiState: StateFlow<PlannerUiState> = combine(
         queryParams.combine(showDisruptionsFlow) { params, show -> params to show },
         savedRepo.routes,
@@ -205,17 +229,47 @@ class PlannerViewModel(
         transit.dataRefreshEvents,
         places?.let { p -> combine(p.home, p.work, p.recent) { h, w, r -> Triple(h, w, r) } }
             ?: flowOf(Triple(null, null, emptyList())),
-    ) { (params, showDisruptions), savedRoutes, now, _, (home, work, recent) ->
-        val effectiveTime = params.customDateTime ?: now
-        val journeys = journeysFor(params, effectiveTime).map { it.withWarnings(showDisruptions) }
+    ) { (params, showDisruptions), savedRoutes, now, refreshSeq, (home, work, recent) ->
+        val effectiveTime = (params.customDateTime ?: now).withSecond(0).withNano(0)
+        val planKey = listOf(
+            params.from.id,
+            params.to.id,
+            effectiveTime,
+            params.timeMode,
+            params.options,
+            params.earlierPages,
+            params.laterPages,
+            refreshSeq,
+        )
+        val rawJourneys = if (planKey == cachedPlanKey) {
+            cachedPlanJourneys
+        } else {
+            journeysFor(params, effectiveTime).also {
+                cachedPlanKey = planKey
+                cachedPlanJourneys = it
+            }
+        }
+        val journeys = rawJourneys.map { it.withWarnings(showDisruptions) }
         val sourceStatus = transit.dataSourceForRoute(params.from.id, params.to.id)
 
         val primaryRoute = savedRoutes.firstOrNull { it.pinned } ?: savedRoutes.firstOrNull()
+        val commuteKey = if (primaryRoute != null) {
+            listOf(primaryRoute.id, primaryRoute.from.id, primaryRoute.to.id, now.withSecond(0).withNano(0), params.options, refreshSeq)
+        } else {
+            null
+        }
         // Door to door: from an address the countdown is to leaving the door, not to the train.
-        val commuteJourney = primaryRoute
-            ?.let { transit.nextJourney(it.from.id, it.to.id, now) }
-            ?.withAccessLegs(params.options)
-            ?.withWarnings(showDisruptions)
+        val rawCommuteJourney = when {
+            primaryRoute == null -> null
+            commuteKey == cachedCommuteKey -> cachedCommuteJourney
+            else -> transit.nextJourney(primaryRoute.from.id, primaryRoute.to.id, now)
+                ?.withAccessLegs(params.options)
+                .also {
+                    cachedCommuteKey = commuteKey
+                    cachedCommuteJourney = it
+                }
+        }
+        val commuteJourney = rawCommuteJourney?.withWarnings(showDisruptions)
         val nextCommute = if (primaryRoute != null && commuteJourney != null) {
             NextCommuteInfo(
                 route = primaryRoute,
@@ -235,6 +289,18 @@ class PlannerViewModel(
 
         // Prefers fresh data, but stays open on the snapshot once the journey has left the results.
         val selected = params.selectedJourney?.let { shown -> journeys.find { it.id == shown.id } ?: shown }
+
+        val isLoadingNow = sourceStatus == nl.nanartravel.app.data.repository.DataSourceStatus.LOADING
+        val allDisruptions = if (!showDisruptions) {
+            emptyList()
+        } else if (cachedDisruptionsKey == refreshSeq) {
+            cachedAllDisruptions
+        } else {
+            transit.activeDisruptionDetails().also {
+                cachedDisruptionsKey = refreshSeq
+                cachedAllDisruptions = it
+            }
+        }
 
         PlannerUiState(
             stations = transit.stations,
@@ -259,8 +325,10 @@ class PlannerViewModel(
             dataSource = sourceStatus,
             activeDisruptionSummary = routeDisruption,
             activeDisruptions = routeDisruptions,
-            allDisruptions = if (showDisruptions) transit.activeDisruptionDetails() else emptyList(),
+            allDisruptions = allDisruptions,
             isRefreshing = params.isRefreshing,
+            isLoading = isLoadingNow,
+            hasCompletedSearch = !isLoadingNow,
             currentLocationStation = params.currentLocationStation,
             homePlace = home,
             workPlace = work,
@@ -306,9 +374,11 @@ class PlannerViewModel(
 
     /** Saves Home or Work. The station picker also selects it, so this only stores it. */
     fun setPlace(slot: PlaceSlot, station: Station) {
+        val saved = station.asSavedPlaceStation(slot.name)
+        transit.registerDynamicStation(saved)
         when (slot) {
-            PlaceSlot.HOME -> places?.setHome(station)
-            PlaceSlot.WORK -> places?.setWork(station)
+            PlaceSlot.HOME -> places?.saveHomePlace(saved.toSavedPlace())
+            PlaceSlot.WORK -> places?.saveWorkPlace(saved.toSavedPlace())
         }
     }
 
@@ -443,6 +513,19 @@ class PlannerViewModel(
                     )
                 }
             }
+        }
+    }
+
+    /** Resolves GPS and stores the resulting address as Home or Work. */
+    fun useCurrentLocationForPlace(slot: PlaceSlot, onUnavailable: () -> Unit = {}) {
+        val labelPrefix = locationLabel
+        viewModelScope.launch {
+            val resolved = locationTracker?.refreshLocation(labelPrefix)
+            if (resolved == null) {
+                onUnavailable()
+                return@launch
+            }
+            setPlace(slot, resolved)
         }
     }
 

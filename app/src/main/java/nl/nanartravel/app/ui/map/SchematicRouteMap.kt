@@ -74,17 +74,19 @@ internal fun SchematicRouteMap(
         }
     }
 
+    val line = androidx.compose.runtime.remember { Path() }
     Box(modifier = modifier.background(c.cardElevated).clipToBounds()) {
         Canvas(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
             val focused = segments.filter { it.legIndex == focusedLegIndex }.ifEmpty { segments }
             val project = fitToArea(focused.flatMap { it.points }, size, margin = 44.dp.toPx())
             val progress = drawProgress.value
+            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))
             segments.forEachIndexed { segIndex, segment ->
                 val segCount = segments.size.coerceAtLeast(1)
                 val segProgress = ((progress * segCount) - segIndex).coerceIn(0f, 1f)
                 if (segProgress <= 0f) return@forEachIndexed
                 val dotted = segment.style == RouteSegmentStyle.WALK || segment.style == RouteSegmentStyle.BIKE
-                val line = Path()
+                line.rewind()
                 trimPoints(segment.points, segProgress).map(project).forEachIndexed { index, point ->
                     if (index == 0) line.moveTo(point.x, point.y) else line.lineTo(point.x, point.y)
                 }
@@ -95,7 +97,7 @@ internal fun SchematicRouteMap(
                         width = 4.dp.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
-                        pathEffect = if (dotted) PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())) else null,
+                        pathEffect = if (dotted) dashEffect else null,
                     ),
                 )
             }

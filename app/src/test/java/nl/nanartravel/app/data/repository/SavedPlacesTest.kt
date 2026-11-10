@@ -47,4 +47,27 @@ class SavedPlacesTest {
         assertEquals(listOf("x"), reopened.recent.value.map { it.id })
         assertEquals(true, reopened.home.value?.isAddress)
     }
+
+    @Test
+    fun savedPlaceModelAndGpsPlaceConversionPersistCleanly() {
+        val store = MemoryStore()
+        val gpsStation = Station(
+            id = Station.CURRENT_LOCATION_ID,
+            name = "Heisterberg 4G, Hoensbroek",
+            shortName = "Heisterberg 4G",
+            location = GeoPoint(50.923, 5.927),
+            isCurrentLocation = true,
+            isAddress = true,
+        )
+        val convertedHome = gpsStation.asSavedPlaceStation("HOME")
+        SavedPlaces(store).apply {
+            saveHomePlace(convertedHome.toSavedPlace())
+            saveWorkPlace(SavedPlace(name = "Stationsstraat, Sittard", subtitle = "Sittard", latitude = 51.001, longitude = 5.858))
+        }
+        val reopened = SavedPlaces(store)
+        assertEquals("Heisterberg 4G, Hoensbroek", reopened.home.value?.name)
+        assertEquals(false, reopened.home.value?.isCurrentLocation)
+        assertEquals("Stationsstraat, Sittard", reopened.work.value?.name)
+        assertEquals(51.001, reopened.work.value?.location?.lat ?: 0.0, 1e-4)
+    }
 }

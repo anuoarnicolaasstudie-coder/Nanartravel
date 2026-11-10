@@ -23,7 +23,7 @@ android {
 
     defaultConfig {
         applicationId = "nl.nanartravel.app"
-        minSdk = 26
+        minSdk = 33
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"

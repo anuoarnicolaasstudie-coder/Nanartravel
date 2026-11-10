@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MyLocation
@@ -35,6 +38,9 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,12 +60,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyOptions
@@ -160,13 +168,29 @@ fun PlannerScreen(
             state.activeDisruptionSummary != null -> nl.nanartravel.app.ui.components.HeaderMood.WARNING
         else -> nl.nanartravel.app.ui.components.HeaderMood.CALM
     }
+    val sheetProgress by animateFloatAsState(
+        targetValue = if (state.selectedJourney != null) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f),
+        label = "TripDetailsSheetProgress",
+    )
 
     OneUiViewingInteractionLayout(
         title = s.tabPlanner,
         compactTitle = "${state.fromStation.shortName} → ${state.toStation.shortName}",
         themeMode = themeMode,
         onCycleTheme = onCycleTheme,
-        modifier = modifier,
+        modifier = modifier
+            .graphicsLayer {
+                val scale = lerp(1f, 0.96f, sheetProgress)
+                scaleX = scale
+                scaleY = scale
+            }
+            .drawWithContent {
+                drawContent()
+                if (sheetProgress > 0f) {
+                    drawRect(Color.Black.copy(alpha = 0.55f * sheetProgress))
+                }
+            },
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
         // The answer is in the list, so the header only takes the room its content needs.
@@ -187,21 +211,15 @@ fun PlannerScreen(
             )
         },
         // The "Van / Naar" search card sits above the navigation bar, where a thumb reaches it on a large phone.
-        // Scrolling through the journeys folds it to one line, which gives the list its room back.
+        // Scrolling through the journeys morphs its container bounds into a compact pill.
         bottomDock = { collapsed, expand ->
-            AnimatedContent(
-                targetState = collapsed,
-                contentAlignment = Alignment.BottomCenter,
-                label = "searchDock",
-            ) { folded ->
-                if (folded) {
-                    CompactSearchBar(
-                        from = state.fromStation,
-                        to = state.toStation,
-                        timeLabel = plannerTimeLabel(state, s),
-                        onClick = expand,
-                    )
-                } else {
+            MorphingPlannerBottomBar(
+                isCompact = collapsed,
+                fromText = state.fromStation.shortName,
+                toText = state.toStation.shortName,
+                departureLabel = plannerTimeLabel(state, s),
+                onExpandRequest = expand,
+                expandedCardContent = {
                     VanNaarSearchCard(
                         fromStation = state.fromStation,
                         toStation = state.toStation,
@@ -212,16 +230,27 @@ fun PlannerScreen(
                         onPickFrom = { pickerTarget = StationPickerTarget.FROM },
                         onPickTo = { pickerTarget = StationPickerTarget.TO },
                         onUseCurrentLocation = { requestCurrentLocation(true) },
+                        homePlace = state.homePlace,
+                        workPlace = state.workPlace,
+                        onQuickSelectPlace = { slot ->
+                            val place = if (slot == PlaceSlot.HOME) state.homePlace else state.workPlace
+                            if (place != null) {
+                                val setAsTo = state.fromStation.id == place.id ||
+                                    (slot == PlaceSlot.WORK && (state.fromStation.isCurrentLocation || state.fromStation.id == state.homePlace?.id))
+                                if (setAsTo) onSelectTo(place) else onSelectFrom(place)
+                            } else {
+                                pickerTarget = if (slot == PlaceSlot.WORK) StationPickerTarget.TO else StationPickerTarget.FROM
+                            }
+                        },
                         onSwap = onSwapStations,
                         onOpenTimeSheet = { showTimeSheet = true },
                         onOpenOptions = { showOptionsSheet = true },
                         onStepMinutes = onStepTimeMinutes,
                         onToggleSave = onToggleSaveCurrentRoute,
-                        // Opaque, as journeys scroll under it.
-                        color = Nanar.colors.sheetSolid,
+                        inMorphBar = true,
                     )
-                }
-            }
+                },
+            )
         },
     ) {
         // Quick-tap saved route pills
@@ -243,11 +272,17 @@ fun PlannerScreen(
         }
 
         if (state.journeys.isEmpty()) {
-            item(key = "no_journeys", contentType = "empty") {
-                when (state.dataSource) {
-                    DataSourceStatus.LOADING -> OneUiLoadingCard(s.loadingJourneys, Modifier.animateItem())
-                    DataSourceStatus.OFFLINE -> OneUiOfflineCard(onRefresh, Modifier.animateItem())
-                    DataSourceStatus.LIVE_NS, DataSourceStatus.LIVE_OTHER -> OneUiEmptyCard(
+            if (state.dataSource == DataSourceStatus.LOADING || state.isLoading) {
+                item(key = "no_journeys", contentType = "empty") {
+                    OneUiLoadingCard(s.loadingJourneys, Modifier.animateItem())
+                }
+            } else if (state.dataSource == DataSourceStatus.OFFLINE) {
+                item(key = "no_journeys", contentType = "empty") {
+                    OneUiOfflineCard(onRefresh, Modifier.animateItem())
+                }
+            } else if (!state.isLoading && state.hasCompletedSearch && state.journeys.isEmpty() && state.selectedJourney == null) {
+                item(key = "no_journeys", contentType = "empty") {
+                    OneUiEmptyCard(
                         icon = Icons.Rounded.SearchOff,
                         title = s.noJourneysTitle,
                         message = s.noJourneysMessage,
@@ -273,22 +308,12 @@ fun PlannerScreen(
         }
 
         itemsIndexed(items = state.journeys, key = { _, j -> j.id }, contentType = { _, _ -> "journey" }) { index, journey ->
-            val isSelected = state.selectedJourney?.id == journey.id
-            val selectedScale by animateFloatAsState(
-                targetValue = if (isSelected) 1.02f else 1f,
-                animationSpec = OneUiMotion.bounce(),
-                label = "cardMorphScale",
-            )
             JourneyOptionCard(
                 journey = journey,
                 onClick = { onSelectJourney(journey) },
                 modifier = Modifier
                     .animateItem()
-                    .oneUiListEntrance(index)
-                    .graphicsLayer {
-                        scaleX = selectedScale
-                        scaleY = selectedScale
-                    },
+                    .oneUiListEntrance(index),
             )
         }
 
@@ -485,6 +510,20 @@ private fun SavedRoutePillsRow(
 }
 
 @Composable
+private fun SearchCardContainer(
+    inMorphBar: Boolean,
+    color: Color,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val padding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp)
+    if (inMorphBar) {
+        Column(modifier = Modifier.fillMaxWidth().padding(padding), content = content)
+    } else {
+        SquircleCard(color = color, contentPadding = padding, content = content)
+    }
+}
+
+@Composable
 private fun VanNaarSearchCard(
     fromStation: Station,
     toStation: Station,
@@ -500,6 +539,10 @@ private fun VanNaarSearchCard(
     onOpenOptions: () -> Unit,
     onStepMinutes: (Long) -> Unit,
     onToggleSave: () -> Unit,
+    homePlace: Station? = null,
+    workPlace: Station? = null,
+    onQuickSelectPlace: (PlaceSlot) -> Unit = {},
+    inMorphBar: Boolean = false,
     color: Color = Nanar.colors.card,
 ) {
     val c = Nanar.colors
@@ -511,7 +554,7 @@ private fun VanNaarSearchCard(
         label = "swapRotation",
     )
 
-    SquircleCard(color = color, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp)) {
+    SearchCardContainer(inMorphBar = inMorphBar, color = color) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -562,23 +605,44 @@ private fun VanNaarSearchCard(
 
         Spacer(Modifier.height(8.dp))
 
-        // The From field already names the address, so the chip only says what it does.
-        // The chip is measured last, so it gets all the room the Options pill leaves.
+        // Quick-select chips for Current location, Home, and Work alongside the Options pill.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OneUiChip(
-                text = s.currentLocation,
-                selected = fromStation.isCurrentLocation,
-                onClick = onUseCurrentLocation,
-                leadingIcon = Icons.Rounded.MyLocation,
-                leadingIconTint = if (fromStation.isCurrentLocation) c.onAccent else c.accent,
+            Row(
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(end = 8.dp),
-            )
+                    .weight(1f)
+                    .padding(end = 8.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OneUiChip(
+                    text = s.currentLocation,
+                    selected = fromStation.isCurrentLocation,
+                    onClick = onUseCurrentLocation,
+                    leadingIcon = Icons.Rounded.MyLocation,
+                    leadingIconTint = if (fromStation.isCurrentLocation) c.onAccent else c.accent,
+                )
+                val homeSelected = homePlace != null && (fromStation.id == homePlace.id || toStation.id == homePlace.id)
+                OneUiChip(
+                    text = homePlace?.shortName ?: s.homeLabel,
+                    selected = homeSelected,
+                    onClick = { onQuickSelectPlace(PlaceSlot.HOME) },
+                    leadingIcon = Icons.Rounded.Home,
+                    leadingIconTint = if (homeSelected) c.onAccent else c.accent,
+                )
+                val workSelected = workPlace != null && (fromStation.id == workPlace.id || toStation.id == workPlace.id)
+                OneUiChip(
+                    text = workPlace?.shortName ?: s.workLabel,
+                    selected = workSelected,
+                    onClick = { onQuickSelectPlace(PlaceSlot.WORK) },
+                    leadingIcon = Icons.Rounded.Work,
+                    leadingIconTint = if (workSelected) c.onAccent else c.accent,
+                )
+            }
             OptionsPill(
                 firstMile = options.firstMile,
                 lastMile = options.lastMile,
@@ -725,6 +789,7 @@ private fun JourneyOptionCard(
     val s = currentStrings
     val firstLeg = journey.transitLegs.firstOrNull() ?: journey.legs.first()
     val depDelay = firstLeg.departureDelayMin
+    val maxCrowd = remember(journey) { journey.transitLegs.mapNotNull { it.crowd }.maxByOrNull { it.persons } }
 
     SquircleCard(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
         // Times and delay wrap onto a second line on narrow screens instead of being cut off.
@@ -743,19 +808,13 @@ private fun JourneyOptionCard(
                         textDecoration = TextDecoration.LineThrough,
                     )
                 }
-                AnimatedContent(
-                    targetState = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
-                    transitionSpec = { oneUiRollTransition() },
-                    label = "journeyTimes",
-                ) { times ->
-                    Text(
-                        text = times,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = if (depDelay > 0) c.delayRed else c.textPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                Text(
+                    text = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (depDelay > 0) c.delayRed else c.textPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
                 DelayChip(delayMin = journey.maxDelayMin)
             }
 
@@ -782,7 +841,7 @@ private fun JourneyOptionCard(
                     )
                 }
                 // The busiest ride decides, also when the plan starts with a tram that has no forecast.
-                CrowdIndicator(level = journey.transitLegs.mapNotNull { it.crowd }.maxByOrNull { it.persons })
+                CrowdIndicator(level = maxCrowd)
             }
         }
 
@@ -822,17 +881,26 @@ fun StationPickerSheet(
     recentPlaces: List<Station> = emptyList(),
     /** Null where Home, Work and recent places make no sense, like a departure board. */
     onSetPlace: ((PlaceSlot, Station) -> Unit)? = null,
+    autoFocusSearch: Boolean = false,
+    searchPlaceholder: String? = null,
+    onClearSavedPlace: (() -> Unit)? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
     var query by rememberSaveable { mutableStateOf("") }
     var assigning by rememberSaveable { mutableStateOf<PlaceSlot?>(null) }
+    val focusRequester = remember { FocusRequester() }
     val pick: (Station) -> Unit = { station ->
         assigning?.let { slot -> onSetPlace?.invoke(slot, station) }
         onSelect(station)
     }
     LaunchedEffect(query) {
         onSearchStations(query)
+    }
+    LaunchedEffect(autoFocusSearch) {
+        if (autoFocusSearch) {
+            focusRequester.requestFocus()
+        }
     }
     val filtered = remember(stations, searchResults, query) {
         if (query.isBlank()) {
@@ -865,18 +933,38 @@ fun StationPickerSheet(
             OneUiSearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = s.searchStationPlaceholder,
+                placeholder = searchPlaceholder ?: s.searchStationPlaceholder,
+                modifier = Modifier.focusRequester(focusRequester),
             )
 
-            if (onUseCurrentLocation != null) {
-                OneUiChip(
-                    text = currentLocationStation?.name ?: s.useCurrentLocation,
-                    selected = currentLocationStation != null,
-                    onClick = onUseCurrentLocation,
-                    leadingIcon = Icons.Rounded.MyLocation,
-                    leadingIconTint = c.accent,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+            if (onUseCurrentLocation != null || onClearSavedPlace != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onUseCurrentLocation != null) {
+                        OneUiChip(
+                            text = currentLocationStation?.name ?: s.useCurrentLocation,
+                            selected = currentLocationStation != null,
+                            onClick = onUseCurrentLocation,
+                            leadingIcon = Icons.Rounded.MyLocation,
+                            leadingIconTint = c.accent,
+                        )
+                    }
+                    if (onClearSavedPlace != null) {
+                        OneUiChip(
+                            text = s.clearSavedPlace,
+                            selected = false,
+                            onClick = onClearSavedPlace,
+                            leadingIcon = Icons.Rounded.DeleteOutline,
+                            leadingIconTint = c.delayRed,
+                        )
+                    }
+                }
             }
 
             if (onSetPlace != null && (query.isBlank() || assigning != null)) {

@@ -2,15 +2,17 @@ package nl.nanartravel.app.ui.planner
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,11 +35,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -325,8 +331,12 @@ private fun TransitLegTimelineCard(
 ) {
     val c = Nanar.colors
     val s = currentStrings
-    var stopsExpanded by remember { mutableStateOf(false) }
-    val chevronRotation by animateFloatAsState(if (stopsExpanded) 180f else 0f, label = "stopsChevron")
+    var stopsExpanded by rememberSaveable { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (stopsExpanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+        label = "IntermediateStopsChevron",
+    )
     val lineColor = leg.brandColor?.let(::Color) ?: c.accent
     val trainDetails by androidx.compose.runtime.produceState<nl.nanartravel.app.data.model.TrainDetails?>(
         initialValue = null,
@@ -395,76 +405,52 @@ private fun TransitLegTimelineCard(
 
         Spacer(Modifier.height(14.dp))
 
-        // Vertical timeline with departure, intermediate stops, and arrival
-        Row(
+        // Vertical timeline with departure, intermediate stops, and arrival (drawn via drawBehind without IntrinsicSize.Min)
+        val liveProgress = nl.nanartravel.app.ui.map.legProgressAt(leg, java.time.LocalDateTime.now())
+        val arrivalDotColor = c.accent
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-        ) {
-            // Left timeline rail, with a live dot when the ride is currently underway.
-            val liveProgress = nl.nanartravel.app.ui.map.legProgressAt(leg, java.time.LocalDateTime.now())
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .width(22.dp)
-                    .fillMaxHeight(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .background(lineColor, PillShape),
-                )
-                if (liveProgress != null) {
-                    val topWeight = liveProgress.coerceIn(0.05f, 0.95f)
-                    val bottomWeight = (1f - topWeight).coerceAtLeast(0.05f)
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .weight(topWeight)
-                            .background(lineColor),
-                    )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .background(lineColor.copy(alpha = 0.28f), PillShape),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .background(Color.White, PillShape)
-                                .padding(1.5.dp)
-                                .background(lineColor, PillShape),
+                .drawBehind {
+                    val timelineX = 11.dp.toPx()
+                    val topNodeY = 6.dp.toPx()
+                    val bottomNodeY = (size.height - 6.dp.toPx()).coerceAtLeast(topNodeY)
+                    val lineTop = (topNodeY + 6.dp.toPx()).coerceAtMost(bottomNodeY)
+                    val lineBottom = (bottomNodeY - 6.dp.toPx()).coerceAtLeast(lineTop)
+                    if (liveProgress != null) {
+                        val splitY = lineTop + (lineBottom - lineTop) * liveProgress.coerceIn(0.05f, 0.95f)
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(timelineX, lineTop),
+                            end = Offset(timelineX, splitY),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = lineColor.copy(alpha = 0.35f),
+                            start = Offset(timelineX, splitY),
+                            end = Offset(timelineX, lineBottom),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                        drawCircle(color = lineColor.copy(alpha = 0.28f), radius = 8.dp.toPx(), center = Offset(timelineX, splitY))
+                        drawCircle(color = Color.White, radius = 4.5.dp.toPx(), center = Offset(timelineX, splitY))
+                        drawCircle(color = lineColor, radius = 3.dp.toPx(), center = Offset(timelineX, splitY))
+                    } else {
+                        drawLine(
+                            color = lineColor.copy(alpha = 0.65f),
+                            start = Offset(timelineX, lineTop),
+                            end = Offset(timelineX, lineBottom),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round,
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .weight(bottomWeight)
-                            .background(lineColor.copy(alpha = 0.35f)),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .weight(1f)
-                            .background(lineColor.copy(alpha = 0.65f)),
-                    )
+                    drawCircle(color = lineColor, radius = 6.dp.toPx(), center = Offset(timelineX, topNodeY))
+                    drawCircle(color = arrivalDotColor, radius = 6.dp.toPx(), center = Offset(timelineX, bottomNodeY))
                 }
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .background(c.accent, PillShape),
-                )
-            }
-
-            Spacer(Modifier.width(12.dp))
-
-            // Right timeline details
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+                .padding(start = 34.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
                 // Departure node
                 TimelineStopRow(
                     stationName = leg.from.name,
@@ -513,7 +499,17 @@ private fun TransitLegTimelineCard(
                                     .graphicsLayer { rotationZ = chevronRotation },
                             )
                         }
-                        AnimatedVisibility(visible = stopsExpanded) {
+                        AnimatedVisibility(
+                            visible = stopsExpanded,
+                            enter = expandVertically(
+                                expandFrom = Alignment.Top,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                            ) + fadeIn(animationSpec = spring(dampingRatio = 1f, stiffness = 500f)),
+                            exit = shrinkVertically(
+                                shrinkTowards = Alignment.Top,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                            ) + fadeOut(animationSpec = spring(dampingRatio = 1f, stiffness = 500f)),
+                        ) {
                             Column(
                                 modifier = Modifier.padding(top = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -540,7 +536,6 @@ private fun TransitLegTimelineCard(
                     platform = leg.arrivalPlatform,
                     plannedPlatform = leg.plannedArrivalPlatform,
                 )
-            }
         }
     }
 }

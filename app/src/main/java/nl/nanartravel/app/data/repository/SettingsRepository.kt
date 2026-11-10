@@ -43,6 +43,9 @@ class SettingsRepository(context: Context) {
     )
     val defaultWalkingSpeed: StateFlow<WalkingSpeed> = _defaultWalkingSpeed.asStateFlow()
 
+    private val _lowPowerCommuteMode = MutableStateFlow(prefs.getBoolean(KEY_LOW_POWER_COMMUTE, false))
+    val lowPowerCommuteMode: StateFlow<Boolean> = _lowPowerCommuteMode.asStateFlow()
+
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME, mode.name).apply()
         _themeMode.value = mode
@@ -71,6 +74,11 @@ class SettingsRepository(context: Context) {
     fun setDefaultWalkingSpeed(speed: WalkingSpeed) {
         prefs.edit().putString(KEY_WALKING_SPEED, speed.name).apply()
         _defaultWalkingSpeed.value = speed
+    }
+
+    fun setLowPowerCommuteMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LOW_POWER_COMMUTE, enabled).apply()
+        _lowPowerCommuteMode.value = enabled
     }
 
     /** The last search as written by [nl.nanartravel.app.data.local.JourneyCodec], or null for none. */
@@ -102,6 +110,7 @@ class SettingsRepository(context: Context) {
         const val KEY_DEPARTURE_REMINDERS = "master_departure_reminders"
         const val KEY_DISRUPTION_WARNINGS = "master_disruption_warnings"
         const val KEY_WALKING_SPEED = "default_walking_speed"
+        const val KEY_LOW_POWER_COMMUTE = "low_power_commute_mode"
         const val KEY_LAST_FROM = "last_from_station"
         const val KEY_LAST_TO = "last_to_station"
         const val KEY_NOTIFIED_ALERTS = "notified_alert_keys"

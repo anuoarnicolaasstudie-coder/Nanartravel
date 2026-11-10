@@ -143,6 +143,10 @@ data class AppStrings(
     val setWork: String,
     val chooseHomeHint: String,
     val chooseWorkHint: String,
+    val searchHomePlaceholder: String,
+    val searchWorkPlaceholder: String,
+    val clearSavedPlace: String,
+    val expandPlanner: String,
     val recentPlacesHeader: String,
     val allStationsHeader: String,
     val clearPlace: String,
@@ -240,6 +244,11 @@ data class AppStrings(
     val departuresBoardLabel: String,
     val mapOverview2d: String,
     val mapChase3d: String,
+    val lowPowerCommuteTitle: String,
+    val lowPowerCommuteSubtitle: String,
+    val lowPowerChipOn: String,
+    val lowPowerChipOff: String,
+    val lowPowerChipOs: String,
 )
 
 val DutchStrings = AppStrings(
@@ -381,6 +390,10 @@ val DutchStrings = AppStrings(
     setWork = "Werk instellen",
     chooseHomeHint = "Zoek en kies je thuisadres. Wissen kan in Instellingen.",
     chooseWorkHint = "Zoek en kies je werkadres. Wissen kan in Instellingen.",
+    searchHomePlaceholder = "Zoek thuisadres of station…",
+    searchWorkPlaceholder = "Zoek werkadres of station…",
+    clearSavedPlace = "Opgeslagen plaats wissen",
+    expandPlanner = "Reisplanner uitklappen",
     recentPlacesHeader = "Recent",
     allStationsHeader = "Stations",
     clearPlace = "Wissen:",
@@ -479,6 +492,11 @@ val DutchStrings = AppStrings(
     departuresBoardLabel = "Vertrekken",
     mapOverview2d = "2D Overzicht",
     mapChase3d = "3D Volgen",
+    lowPowerCommuteTitle = "Batterijbesparende reismodus",
+    lowPowerCommuteSubtitle = "Schakelt 120Hz glas-blur uit en beperkt verversing tot 60Hz om batterij te sparen onderweg",
+    lowPowerChipOn = "Eco-modus: AAN",
+    lowPowerChipOff = "120Hz Blur",
+    lowPowerChipOs = "Batterijbesparing",
 )
 
 val EnglishStrings = AppStrings(
@@ -626,6 +644,10 @@ val EnglishStrings = AppStrings(
     setWork = "Set work",
     chooseHomeHint = "Search for and pick your home address. You can clear it in Settings.",
     chooseWorkHint = "Search for and pick your work address. You can clear it in Settings.",
+    searchHomePlaceholder = "Search Home address or station…",
+    searchWorkPlaceholder = "Search Work address or station…",
+    clearSavedPlace = "Clear saved place",
+    expandPlanner = "Expand planner",
     recentPlacesHeader = "Recent",
     allStationsHeader = "Stations",
     clearPlace = "Clear:",
@@ -724,6 +746,11 @@ val EnglishStrings = AppStrings(
     departuresBoardLabel = "Departures",
     mapOverview2d = "2D Overview",
     mapChase3d = "3D Chase",
+    lowPowerCommuteTitle = "Low-Power Commute Mode",
+    lowPowerCommuteSubtitle = "Disables GPU backdrop blur and caps display at 60Hz to save battery while commuting",
+    lowPowerChipOn = "Eco Commute: ON",
+    lowPowerChipOff = "120Hz Blur",
+    lowPowerChipOs = "OS Battery Saver",
 )
 
 val LocalAppStrings = staticCompositionLocalOf { DutchStrings }

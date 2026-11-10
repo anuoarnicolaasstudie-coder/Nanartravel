@@ -81,6 +81,9 @@ private val InteractiveUiSettings = MapUiSettings(
  * bubble on every leg and extruded 3D buildings (`isBuildingEnabled = true`) + indoor station floorplans
  * (`isIndoorEnabled = true`). Supports both 2D Route Overview (`tilt = 0f`) and 3D Chase View (`tilt = 60f`).
  */
+@Volatile
+private var cachedPlayServicesAvailable: Boolean? = null
+
 @Composable
 fun TransitRouteMap(
     segments: List<RouteSegment>,
@@ -95,8 +98,13 @@ fun TransitRouteMap(
     val context = LocalContext.current
     val inPreview = LocalInspectionMode.current
     val canUseGoogleMap = remember {
-        !inPreview && BuildConfig.MAPS_API_KEY.isNotBlank() &&
-            GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
+        if (inPreview || BuildConfig.MAPS_API_KEY.isBlank()) {
+            false
+        } else {
+            cachedPlayServicesAvailable ?: (
+                GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
+                ).also { cachedPlayServicesAvailable = it }
+        }
     }
     val markers = remember(liveVehicles, livePositions) {
         liveVehicles.ifEmpty { livePositions.map { LiveVehicleMarker(position = it) } }

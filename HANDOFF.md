@@ -4,7 +4,24 @@
 It is updated after every completed step, so the checklist below is the source of truth.
 The project is a git repo (`main`) since 2026-11-08: `git log` and `git diff` show what changed.
 
-## CURRENT WORK: review plan (start here)
+## NEXT: Phase 6, field test (proposed 2026-11-10, WAITING FOR THE USER'S APPROVAL)
+The user wants to hand a real APK to themself and their brother. They asked to **see the changes before they are
+made**, so the blanket permission below does not cover Phase 6: build an item only after the user said yes to it.
+The full review, with the method per item, is in **[REVIEW_2026-11-10.md](REVIEW_2026-11-10.md)**. Tick here as items land.
+
+**Mind the working tree:** on top of `074a17b` there are 29 changed and 2 new files from another agent's pass,
+uncommitted. They build and the tests pass, but they are not described below. The review lists what to keep and
+what to undo (W1 to W8).
+
+- [ ] 6A. Clean up and commit the base: shrink `nanartraveloptimizationkit.kt`, stop forcing the display mode,
+  `@Immutable` back on `Journey` and `JourneyLeg`, `minSdk` decision, plain copy for the low-power switch
+- [ ] 6B. The app opens with "Current location" as the origin (setting, fast first fix, GPS in the trip cache key)
+- [ ] 6C. More blur and glass: per-screen backdrop, glass dock and station bar, blur under the title, sheet blur back
+- [ ] 6D. Before an APK leaves the PC: release key, Maps key SHA-1, version number, crash report, battery hint,
+  Phase 2 on a real phone, release smoke test
+- [ ] 6E. Smaller fixes: Later/Earlier request storm, alert banner over the dock, first-run destination
+
+## Phases 0 to 5: review plan (done)
 **Goal, in the user's words:** "a nicer 9292 app that fits my Samsung phone's UI aesthetics", for personal use and maybe a
 few friends or family. **Not a commercial or public product.** So no store listing, backend, analytics or crash service.
 

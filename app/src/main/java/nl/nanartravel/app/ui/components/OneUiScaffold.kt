@@ -33,21 +33,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -108,7 +116,6 @@ fun OneUiViewingInteractionLayout(
     val (targetPrimaryGlow, targetSecondaryGlow) = headerGlowColors(c, headerMood, hourOfDay)
     val primaryGlow by animateColorAsState(targetPrimaryGlow, tween(650), label = "headerPrimaryGlow")
     val secondaryGlow by animateColorAsState(targetSecondaryGlow, tween(650), label = "headerSecondaryGlow")
-    val backdrop = rememberBackdropState()
     val listState = rememberLazyListState()
     val layoutDirection = LocalLayoutDirection.current
     val safeArea = WindowInsets.safeDrawing.asPaddingValues()
@@ -124,8 +131,42 @@ fun OneUiViewingInteractionLayout(
         var dockPx by remember { mutableIntStateOf(0) }
         val density = androidx.compose.ui.platform.LocalDensity.current
         val dockClearance = if (bottomDock != null) with(density) { dockPx.toDp() } + DockGap else 0.dp
-        val dockScrolledAway by remember(listState) {
-            derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24 }
+        val hysteresisPx = with(density) { 28.dp.toPx() }
+        var isDockCompact by rememberSaveable { mutableStateOf(false) }
+        val dockScrollConnection = remember(listState, hysteresisPx) {
+            object : NestedScrollConnection {
+                var accumulatedScrollPx = 0f
+
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    val dy = available.y
+                    if (dy < 0f && !isDockCompact) {
+                        accumulatedScrollPx = (accumulatedScrollPx - dy).coerceAtLeast(0f)
+                        val pastTop = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40
+                        if (pastTop && accumulatedScrollPx >= hysteresisPx) {
+                            isDockCompact = true
+                            accumulatedScrollPx = 0f
+                        }
+                    } else if (dy > 0f && isDockCompact) {
+                        accumulatedScrollPx = (accumulatedScrollPx + dy).coerceAtLeast(0f)
+                        if (accumulatedScrollPx >= hysteresisPx) {
+                            isDockCompact = false
+                            accumulatedScrollPx = 0f
+                        }
+                    } else if (dy != 0f) {
+                        accumulatedScrollPx = 0f
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
+        LaunchedEffect(listState) {
+            snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 20 }
+                .collect { atTop ->
+                    if (atTop) {
+                        isDockCompact = false
+                        dockScrollConnection.accumulatedScrollPx = 0f
+                    }
+                }
         }
         val dockScope = rememberCoroutineScope()
         val tooLowForOpenDock = maxHeight < MinHeightForOpenDock
@@ -177,7 +218,7 @@ fun OneUiViewingInteractionLayout(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .backdropSource(backdrop)
+                .nestedScroll(dockScrollConnection)
                 .ambientBackground(c, primaryGlow, secondaryGlow),
         ) {
             if (onRefresh != null) {
@@ -194,26 +235,23 @@ fun OneUiViewingInteractionLayout(
         }
 
         val edgeHeight = topBarBottom + pinnedHeight + TopEdgeOverhang
-        val scrolledUnderRangePx = with( androidx.compose.ui.platform.LocalDensity.current) { ScrolledUnderRange.toPx() }
-        val edgeMask = remember(edgeHeight) {
-            Brush.verticalGradient(
-                (edgeHeight - TopEdgeFade) / edgeHeight to Color.Black,
-                1f to Color.Transparent,
-            )
-        }
+        val scrolledUnderRangePx = with(androidx.compose.ui.platform.LocalDensity.current) { ScrolledUnderRange.toPx() }
+        val topFadeStop = (edgeHeight - TopEdgeFade) / edgeHeight
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(edgeHeight)
-                .frostedGlass(
-                    backdrop = backdrop,
-                    shape = RectangleShape,
-                    tint = c.edgeTint,
-                    fallbackTint = c.canvas,
-                    blurRadius = 20.dp,
-                    mask = edgeMask,
-                    alpha = { (viewingScrollPx() / scrolledUnderRangePx).coerceIn(0f, 1f) },
-                ),
+                .graphicsLayer {
+                    alpha = (viewingScrollPx() / scrolledUnderRangePx).coerceIn(0f, 1f)
+                }
+                .drawWithCache {
+                    val brush = Brush.verticalGradient(
+                        0f to c.canvas,
+                        topFadeStop to c.canvas.copy(alpha = 0.92f),
+                        1f to Color.Transparent,
+                    )
+                    onDrawBehind { drawRect(brush) }
+                },
         )
 
         if (pinnedBar != null) {
@@ -234,22 +272,21 @@ fun OneUiViewingInteractionLayout(
         }
 
         if (bottomDock != null) {
-            // The list blurs away under the dock, as it does under the title: without this, slivers of the journeys
+            // The list fades away under the dock, as it does under the title: without this, slivers of the journeys
             // show in the gap between the dock and the navigation bar.
-            val dockFadeMask = remember { Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black) }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(bottomClearance + DockGap * 2)
-                    .frostedGlass(
-                        backdrop = backdrop,
-                        shape = RectangleShape,
-                        tint = c.edgeTint,
-                        fallbackTint = c.canvas,
-                        blurRadius = 20.dp,
-                        mask = dockFadeMask,
-                    ),
+                    .drawWithCache {
+                        val brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.35f to c.canvas.copy(alpha = 0.92f),
+                            1f to c.canvas,
+                        )
+                        onDrawBehind { drawRect(brush) }
+                    },
             )
             Box(
                 modifier = Modifier
@@ -264,7 +301,9 @@ fun OneUiViewingInteractionLayout(
                     .onSizeChanged { dockPx = max(dockPx, it.height) },
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                bottomDock(dockScrolledAway || tooLowForOpenDock) {
+                bottomDock(isDockCompact || tooLowForOpenDock) {
+                    isDockCompact = false
+                    dockScrollConnection.accumulatedScrollPx = 0f
                     dockScope.launch { listState.animateScrollToItem(0) }
                 }
             }

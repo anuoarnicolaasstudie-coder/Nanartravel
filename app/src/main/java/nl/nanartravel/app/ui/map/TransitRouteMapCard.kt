@@ -14,7 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +49,14 @@ fun TransitRouteMapCard(
     val segments = remember(journey) { routeSegments(journey) }
     if (segments.isEmpty()) return
     val mapInteractions = remember { MutableInteractionSource() }
+    val inPreview = androidx.compose.ui.platform.LocalInspectionMode.current
+    var mapReady by remember { androidx.compose.runtime.mutableStateOf(inPreview) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!mapReady) {
+            kotlinx.coroutines.delay(220L)
+            mapReady = true
+        }
+    }
 
     Column(
         modifier = modifier
@@ -61,12 +72,22 @@ fun TransitRouteMapCard(
                 .oneUiBouncy(mapInteractions, OneUiMotion.CardPressedScale)
                 .clip(InnerCardShape),
         ) {
-            TransitRouteMap(
-                segments = segments,
-                livePositions = livePositions,
-                liveVehicles = liveVehicles,
-                modifier = Modifier.matchParentSize(),
-            )
+            if (mapReady) {
+                TransitRouteMap(
+                    segments = segments,
+                    livePositions = livePositions,
+                    liveVehicles = liveVehicles,
+                    modifier = Modifier.matchParentSize(),
+                )
+            } else {
+                SchematicRouteMap(
+                    segments = segments,
+                    modifier = Modifier.matchParentSize(),
+                    focusedLegIndex = null,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(),
+                    livePositions = livePositions,
+                )
+            }
             Box(
                 modifier = Modifier
                     .matchParentSize()

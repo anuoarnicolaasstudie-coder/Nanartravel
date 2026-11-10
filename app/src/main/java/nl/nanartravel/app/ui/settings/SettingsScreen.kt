@@ -14,7 +14,15 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -36,6 +44,7 @@ import nl.nanartravel.app.ui.components.SquircleCard
 import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
+import nl.nanartravel.app.ui.planner.PlaceSlot
 import nl.nanartravel.app.ui.theme.Nanar
 
 /**
@@ -62,9 +71,26 @@ fun SettingsScreen(
     workPlace: Station? = null,
     onClearHome: () -> Unit = {},
     onClearWork: () -> Unit = {},
+    stations: List<Station> = emptyList(),
+    searchResults: List<Station> = emptyList(),
+    isSearchingStations: Boolean = false,
+    onSearchStations: (String) -> Unit = {},
+    currentLocationStation: Station? = null,
+    onSetPlace: (PlaceSlot, Station) -> Unit = { _, _ -> },
+    onUseCurrentLocationForPlace: (PlaceSlot) -> Unit = {},
+    lowPowerCommuteMode: Boolean = false,
+    onSetLowPowerCommuteMode: (Boolean) -> Unit = {},
 ) {
     val c = Nanar.colors
     val s = currentStrings
+    var editingPlaceSlot by rememberSaveable { mutableStateOf<PlaceSlot?>(null) }
+    var pendingGpsSlot by remember { mutableStateOf<PlaceSlot?>(null) }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { _ ->
+        pendingGpsSlot?.let(onUseCurrentLocationForPlace)
+        pendingGpsSlot = null
+    }
 
     OneUiViewingInteractionLayout(
         title = s.settingsTitle,
@@ -144,7 +170,14 @@ fun SettingsScreen(
             OneUiSectionHeader(title = s.placesSectionTitle)
         }
         item(key = "places_card", contentType = "card") {
-            PlacesCard(home = homePlace, work = workPlace, onClearHome = onClearHome, onClearWork = onClearWork)
+            PlacesCard(
+                home = homePlace,
+                work = workPlace,
+                onClearHome = onClearHome,
+                onClearWork = onClearWork,
+                onEditHome = { editingPlaceSlot = PlaceSlot.HOME },
+                onEditWork = { editingPlaceSlot = PlaceSlot.WORK },
+            )
         }
 
         item(key = "commute_header", contentType = "header") {
@@ -170,6 +203,13 @@ fun SettingsScreen(
                     selected = defaultWalkingSpeed,
                     label = { s.label(it) },
                     onSelect = onSetWalkingSpeed,
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
+                SettingsToggleRow(
+                    title = s.lowPowerCommuteTitle,
+                    subtitle = s.lowPowerCommuteSubtitle,
+                    checked = lowPowerCommuteMode,
+                    onCheckedChange = onSetLowPowerCommuteMode,
                 )
             }
         }
@@ -197,6 +237,34 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    editingPlaceSlot?.let { slot ->
+        PlacePickerBottomSheet(
+            slot = slot,
+            currentPlace = if (slot == PlaceSlot.HOME) homePlace else workPlace,
+            stations = stations,
+            searchResults = searchResults,
+            isSearching = isSearchingStations,
+            onSearchStations = onSearchStations,
+            currentLocationStation = currentLocationStation,
+            onUseCurrentLocation = {
+                pendingGpsSlot = slot
+                locationPermissionLauncher.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                )
+                editingPlaceSlot = null
+            },
+            onSelectPlace = { station ->
+                onSetPlace(slot, station)
+                editingPlaceSlot = null
+            },
+            onClearPlace = {
+                if (slot == PlaceSlot.HOME) onClearHome() else onClearWork()
+                editingPlaceSlot = null
+            },
+            onDismiss = { editingPlaceSlot = null },
+        )
     }
 }
 
