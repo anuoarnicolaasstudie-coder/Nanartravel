@@ -77,6 +77,7 @@ import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.ChipShape
+import nl.nanartravel.app.ui.components.fadingScrollEdges
 import nl.nanartravel.app.ui.components.CrowdIndicator
 import nl.nanartravel.app.ui.components.DelayChip
 import nl.nanartravel.app.ui.components.IconDisc
@@ -628,11 +629,14 @@ private fun VanNaarSearchCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // A chip that runs on under Options fades out instead of ending in a hard cut.
+            val chipScroll = rememberScrollState()
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp)
-                    .horizontalScroll(rememberScrollState()),
+                    .fadingScrollEdges(chipScroll)
+                    .horizontalScroll(chipScroll),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

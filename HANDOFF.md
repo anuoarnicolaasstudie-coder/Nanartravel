@@ -43,7 +43,8 @@ The review lists what was kept and what was undone (W1 to W8).
   - [x] 6D1. Done 2026-11-10: `release.jks` (CN=Anuoar Nicolaas, SHA-1 `78:C5:6F:ED:5B:57:87:92:FC:1A:0F:A9:17:F0:7B:F4:B0:1F:40:82`)
     and `keystore.properties` exist, and `assembleRelease` signs with them. Back both up. Until then a release build is signed
     with this PC's debug key, and an APK signed with one key cannot be updated by one signed with another
-  - [ ] 6D2. Add the release key's SHA-1 to the Maps API key in Google Cloud, or the map stays blank
+  - [ ] 6D2. Add the release key's SHA-1 to the Maps API key in Google Cloud, or the map stays blank. In the same
+    screen, restrict the key to "Maps SDK for Android" only (see "What the app costs" below)
   - [ ] 6D6. Phase 2 on a real phone: start a trip, a 5 minute reminder with the phone locked, a platform alert,
     the widget, a reboot
   - [ ] 6D7. Smoke test of the release build on a phone: NS search, GPS search, bus stop board, save a trip, kill
@@ -64,6 +65,34 @@ The review lists what was kept and what was undone (W1 to W8).
   for the session. Saved trips now store `shape` and `trainNumber`. Without an answer the map keeps straight lines.
   Tested live with curl (UT to EHV: 320 points from NS, 310 from Transitous) and in `RouteShapesTest`.
   **Not seen on a device yet.** Version 0.9.2 (3)
+
+- [x] 6G. The launcher icon is the user's own artwork (2026-11-10): `docs/app-icon-source.jpg`, an isometric map with
+  an NS train, a bus, the Dutch flag and the N in the bottom right corner. `tools/make-launcher-icon.ps1` (with
+  `tools/LauncherIcon.cs`) makes `res/mipmap-*/ic_launcher_art.png` from it: the adaptive icon's foreground, full
+  bleed, so the launcher's own shape crops it. The artwork is wider than tall (1390 x 1209 px), so the icon shows
+  a 1300 px square of it: 90 px less on the left, and 31 px above and 60 px below where the edge pixels repeat.
+  That keeps the N whole under a One UI squircle. A round launcher cuts into the N: that cannot be solved with
+  this artwork. Do not squeeze the picture to fit. The old vector train is now `ic_launcher_monochrome.xml`
+  (themed icons only). Splash and notification icon are unchanged. Checked as a squircle preview
+  (`-PreviewDir`) and in the built APK. **Not seen on a home screen yet.** Version 0.9.3 (4)
+
+- [x] 6H. Two reports from the user's phone (2026-11-10). (1) The Planner's quick chips (Current location, Home,
+  Work) ended in a hard cut under Options. `Modifier.fadingScrollEdges` (`ui/components/FadingEdges.kt`) fades an
+  end of a scrolling row while there is more to scroll that way, also on the picker's Home/Work row. (2) The widget
+  did not show a newly saved route: it was only redrawn when the process started and by `TripCheckWorker`, and a
+  failed journey request left it unchanged. `NanartravelApplication` now redraws it whenever the route it shows
+  changes (`NextTripWidget.routeOf`), and `update` draws the route first and the times when they arrive.
+  **Not seen on the phone yet.** Version 0.9.4 (5)
+
+**What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
+- Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as
+  the app uses **no map ID** (cloud styling makes it `Dynamic Maps`, 10,000 free loads a month, then paid), no
+  Street View, and no Google web service (Places, Directions, Geocoding). Addresses come from Android's own
+  `Geocoder` and from Transitous, navigation is an intent to the Google Maps app. Keep it that way.
+- The Maps key is inside every APK that is handed over. Restricted to this app (package and SHA-1, see 6D2) and
+  to "Maps SDK for Android" only, a copied key cannot run up a bill.
+- NS API (free subscription, calls are limited by NS), Transitous and OVapi (free, see Data rules).
+- Without a Maps key the app still works, on `SchematicRouteMap`.
 
 **Standing instruction from the user:** after every change to the app, raise `versionCode` and `versionName` and
 build the signed release (`assembleRelease`), unasked. Check with `apksigner verify --print-certs` that the signer is

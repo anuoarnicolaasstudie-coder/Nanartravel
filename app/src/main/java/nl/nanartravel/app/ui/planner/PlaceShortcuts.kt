@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.ui.components.OneUiChip
+import nl.nanartravel.app.ui.components.fadingScrollEdges
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.theme.Nanar
 
@@ -40,10 +41,12 @@ internal fun PlaceShortcuts(
     val c = Nanar.colors
     val s = currentStrings
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val chipScroll = rememberScrollState()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .fadingScrollEdges(chipScroll)
+                .horizontalScroll(chipScroll)
                 .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

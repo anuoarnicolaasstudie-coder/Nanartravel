@@ -12,7 +12,10 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.alerts.ActiveTripController
 import nl.nanartravel.app.alerts.AlarmReminderScheduler
@@ -87,7 +90,13 @@ class NanartravelApplication : Application() {
             container.scheduledTrips.resyncAlarms()
         }
         TripCheckWorker.schedule(this)
-        container.appScope.launch { NextTripWidget.update(this@NanartravelApplication, container) }
+        // At start, and again whenever the route the widget shows is saved, pinned, unpinned or deleted.
+        container.appScope.launch {
+            container.savedRoutes.routes
+                .map { routes -> NextTripWidget.routeOf(routes)?.let { Triple(it.id, it.from.id, it.to.id) } }
+                .distinctUntilChanged()
+                .collectLatest { NextTripWidget.update(this@NanartravelApplication, container) }
+        }
         // Only while the app is on screen: a poll every 30 seconds in the background costs battery and data.
         container.appScope.launch {
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

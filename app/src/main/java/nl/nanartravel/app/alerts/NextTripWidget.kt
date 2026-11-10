@@ -6,14 +6,19 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.widget.RemoteViews
 import java.time.LocalDateTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.MainActivity
 import nl.nanartravel.app.NanartravelApplication
 import nl.nanartravel.app.R
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.repository.SavedRoute
+import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.platformLabel
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.util.hhmm
@@ -33,22 +38,40 @@ class NextTripWidget : AppWidgetProvider() {
     }
 
     companion object {
-        /** Redraws every placed widget. Needs the network, so call it off the main thread. */
+        /** The route the widget shows: the pinned one, else the first. */
+        fun routeOf(routes: List<SavedRoute>): SavedRoute? = routes.firstOrNull { it.pinned } ?: routes.firstOrNull()
+
+        /**
+         * Redraws every placed widget. The route shows at once, the times follow when the planner answers. A failed
+         * request keeps the route on screen. Needs the network, so call it off the main thread.
+         */
         suspend fun update(context: Context, container: AppContainer) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, NextTripWidget::class.java))
             if (ids.isEmpty()) return
             val s = stringsFor(container.settings.language.value)
-            val routes = container.savedRoutes.routes.first()
-            val route = routes.firstOrNull { it.pinned } ?: routes.firstOrNull()
-            val journey = route?.let { r -> container.transit.fetchNextJourney(r.from.id, r.to.id, LocalDateTime.now()) }
+            val route = routeOf(container.savedRoutes.routes.first())
+            manager.updateAppWidget(ids, views(context, s, route, null))
+            if (route == null) return
+            val journey = try {
+                container.transit.fetchNextJourney(route.from.id, route.to.id, LocalDateTime.now())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("NextTripWidget", "No journey for the widget", e)
+                null
+            }
+            if (journey != null) manager.updateAppWidget(ids, views(context, s, route, journey))
+        }
+
+        private fun views(context: Context, s: AppStrings, route: SavedRoute?, journey: Journey?): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_next_trip)
             views.setTextViewText(R.id.widget_route, route?.label ?: s.noSavedRoutesTitle)
-            val first = journey?.transitLegs?.firstOrNull()
             views.setTextViewText(
                 R.id.widget_times,
                 journey?.let { "${it.departure.hhmm()} → ${it.arrival.hhmm()}" } ?: "—",
             )
+            val first = journey?.transitLegs?.firstOrNull()
             views.setTextViewText(
                 R.id.widget_detail,
                 listOfNotNull(
@@ -64,7 +87,7 @@ class NextTripWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             views.setOnClickPendingIntent(R.id.widget_root, open)
-            manager.updateAppWidget(ids, views)
+            return views
         }
     }
 }
