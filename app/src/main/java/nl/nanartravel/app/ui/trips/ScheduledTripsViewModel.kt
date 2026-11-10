@@ -33,6 +33,8 @@ data class JourneyTripControls(
     val loadTrainComposition: (suspend (String) -> TrainDetails?)? = null,
     /** Where NS trains are right now, by train number. Empty when the feed gave no answer. */
     val loadVehicles: (suspend () -> Map<String, VehicleFix>)? = null,
+    /** The track of a train that came without one, for the map. Null when there is none to be had. */
+    val loadLegShape: (suspend (nl.nanartravel.app.data.model.JourneyLeg) -> List<nl.nanartravel.app.data.model.GeoPoint>?)? = null,
     val loadStationFacilities: (suspend (nl.nanartravel.app.data.model.Station) -> nl.nanartravel.app.data.model.StationFacilities?)? = null,
 ) {
     fun tripFor(journey: Journey): ScheduledTrip? = trips.firstOrNull { it.journey.id == journey.id }

@@ -199,6 +199,7 @@ internal object TransitousMappers {
             plannedArrivalPlatform = toPlace.scheduledTrack ?: toPlace.track,
             intermediateStops = intermediate,
             path = pathPoints,
+            shape = leg.legGeometry?.points?.let { RouteShapes.decodePolyline(it, leg.legGeometry.precision ?: 7) }.orEmpty(),
             distanceMeters = leg.distance?.roundToInt(),
             operatorName = leg.agencyName?.trim()?.removeSuffix("-eu")?.takeIf { operator == Operator.OTHER && it.isNotEmpty() },
             trainNumber = leg.tripShortName?.trim()?.takeIf { mode.isTrain && it.isNotEmpty() },

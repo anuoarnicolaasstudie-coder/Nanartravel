@@ -104,11 +104,23 @@ fun JourneyDetailSheet(
     val trip = tripControls.tripFor(journey)
     var reminderPanelOpen by remember(journey.id) { mutableStateOf(trip?.reminderMinutes != null) }
     var mapRequest by remember { mutableStateOf<MapRequest?>(null) }
+    // The journey as the map draws it: NS trains come without their track, so it is looked up once the sheet is open.
+    // Until it is in (or when NS has none) the map shows straight lines from stop to stop.
+    val mapJourney by androidx.compose.runtime.produceState(journey, journey, tripControls.loadLegShape) {
+        value = journey
+        val load = tripControls.loadLegShape ?: return@produceState
+        if (journey.legs.none { it.shape.isEmpty() && it.trainNumber != null }) return@produceState
+        value = journey.copy(
+            legs = journey.legs.map { leg ->
+                if (leg.shape.isEmpty() && leg.trainNumber != null) leg.copy(shape = load(leg).orEmpty()) else leg
+            },
+        )
+    }
     // Real positions only: a train where the feed says it is, any other ride along its path while it is underway.
     // Refreshed while the sheet is open, and the feed is only asked when a train of this journey can be running.
     val liveVehicles by androidx.compose.runtime.produceState(
         initialValue = emptyList<nl.nanartravel.app.ui.map.LiveVehicleMarker>(),
-        journey,
+        mapJourney,
         tripControls.loadVehicles,
     ) {
         while (true) {
@@ -117,7 +129,7 @@ fun JourneyDetailSheet(
                 ?.takeIf { nl.nanartravel.app.ui.map.tracksLiveTrains(journey, now) }
                 ?.invoke()
                 .orEmpty()
-            value = nl.nanartravel.app.ui.map.liveVehiclesOf(journey, java.time.LocalDateTime.now(), fixes)
+            value = nl.nanartravel.app.ui.map.liveVehiclesOf(mapJourney, java.time.LocalDateTime.now(), fixes)
             kotlinx.coroutines.delay(LIVE_VEHICLE_REFRESH_MS)
         }
     }
@@ -297,7 +309,7 @@ fun JourneyDetailSheet(
 
             // After the itinerary: what to take matters first, where it goes second.
             TransitRouteMapCard(
-                journey = journey,
+                journey = mapJourney,
                 onExpand = { mapRequest = MapRequest(null) },
                 livePositions = livePositions,
                 liveVehicles = liveVehicles,
@@ -314,7 +326,7 @@ fun JourneyDetailSheet(
 
         mapRequest?.let { request ->
             TransitRouteMapDialog(
-                journey = journey,
+                journey = mapJourney,
                 initialLegIndex = request.legIndex,
                 onDismiss = { mapRequest = null },
                 livePositions = livePositions,

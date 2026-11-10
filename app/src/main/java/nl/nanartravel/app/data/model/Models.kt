@@ -103,13 +103,18 @@ data class JourneyLeg(
     val crowd: CrowdLevel? = null,
     /** Known positions between [from] and [to], in travel order. */
     val path: List<GeoPoint> = emptyList(),
+    /**
+     * The line the ride really follows over the ground (rails, roads), for the map. Empty when the source gave
+     * none: the map then draws straight lines through [path]. Distances and fares keep using [path].
+     */
+    val shape: List<GeoPoint> = emptyList(),
     /** Length of a walking or cycling leg, when it was estimated. */
     val distanceMeters: Int? = null,
     val accessRole: AccessRole? = null,
     val accessMode: AccessMode? = null,
     /** The name the source gives an operator we have no branding for, such as "RRReis". */
     val operatorName: String? = null,
-    /** Of a train, not stored with saved trips: it is what tells that two sources mean the same train. */
+    /** Of a train. It is what tells that two sources mean the same train, and what its track is looked up by. */
     val trainNumber: String? = null,
     /** The source says this ride cannot be reached from the one before it. */
     val connectionMissed: Boolean = false,

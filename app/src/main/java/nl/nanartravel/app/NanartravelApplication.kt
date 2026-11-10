@@ -59,6 +59,7 @@ class AppContainer(context: Context) {
     )
     val planner = JourneyPlanner(transit)
     val trainInfo = NsTrainInfoService.create(languageProvider = { settings.language.value.code })
+    val trackShapes = nl.nanartravel.app.data.remote.NsTrackShapeLoader(trainInfo)
     private val database = Room.databaseBuilder(context, NanartravelDatabase::class.java, "nanartravel.db")
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()

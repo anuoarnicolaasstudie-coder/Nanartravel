@@ -54,6 +54,21 @@ The review lists what was kept and what was undone (W1 to W8).
   **Left open:** a fresh install still starts with Eindhoven as the destination (the user chose "last destination"
   over an empty one, and a new install has no last one)
 
+- [x] 6F. The map follows the real track (the user's report, 2026-11-10: lines cut straight across the map).
+  `JourneyLeg.shape` holds the line a ride follows over the ground. `path` stays the stops, for distances and fares.
+  Transitous sends it with every leg (`legGeometry`, an encoded polyline with **7** decimals, `RouteShapes.decodePolyline`).
+  NS trips have none: `NsTrackShapeLoader` asks `v2/journey?train=` for every station the train passes (also
+  `PASSING` ones, their code is the part of `id` before `_`) and then `Spoorkaart-API/api/v1/traject.geojson?stations=`
+  for the rails. That API answers with an empty line for stations that are not neighbours, so all of them must be
+  named. Two NS requests per train, when a journey sheet opens (`mapJourney` in `JourneyDetailSheet`), remembered
+  for the session. Saved trips now store `shape` and `trainNumber`. Without an answer the map keeps straight lines.
+  Tested live with curl (UT to EHV: 320 points from NS, 310 from Transitous) and in `RouteShapesTest`.
+  **Not seen on a device yet.** Version 0.9.2 (3)
+
+**Standing instruction from the user:** after every change to the app, raise `versionCode` and `versionName` and
+build the signed release (`assembleRelease`), unasked. Check with `apksigner verify --print-certs` that the signer is
+`CN=Anuoar Nicolaas` and not the debug key.
+
 **Emulator pass on 2026-11-10** (debug build, `Medium_Phone_API_37.0`, started with `-no-window -gpu host`): all of
 the above opened and looked right. Found and fixed there: the folded pill showed only the origin when that was a GPS
 address (each end now gets half the room, and the pill shows only the time), and slivers of the list showed between

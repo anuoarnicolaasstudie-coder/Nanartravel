@@ -10,6 +10,13 @@ interface NsTrainInfoService {
     @GET("api/v2/journey")
     suspend fun getJourney(@Query("train") trainNumber: String): NsJourneyResponse
 
+    /**
+     * The rails between a row of neighbouring stations, as GeoJSON. Every station on the way has to be named, also
+     * the ones a train passes without stopping: for two stations that are not neighbours the answer is empty.
+     */
+    @GET("/Spoorkaart-API/api/v1/traject.geojson")
+    suspend fun getTrack(@Query("stations") stationCodes: String): NsTrackResponse
+
     /** A different API on the same gateway, so the path starts at the root. */
     @GET("/virtual-train-api/api/v1/trein/{number}")
     suspend fun getComposition(@Path("number") trainNumber: String): NsCompositionDto
@@ -84,7 +91,16 @@ data class NsJourneyResponse(val payload: NsJourneyPayload? = null)
 
 data class NsJourneyPayload(val stops: List<NsJourneyStopDto>? = null)
 
+data class NsTrackResponse(val features: List<NsTrackFeatureDto>? = null)
+
+data class NsTrackFeatureDto(val geometry: NsTrackGeometryDto? = null)
+
+/** A line of `[longitude, latitude]` pairs. */
+data class NsTrackGeometryDto(val coordinates: List<List<Double>>? = null)
+
 data class NsJourneyStopDto(
+    /** The station code and a counter, such as `UT_0`. */
+    val id: String? = null,
     val stop: NsJourneyStopInfo? = null,
     /** ORIGIN, STOP, PASSING or DESTINATION. */
     val status: String? = null,

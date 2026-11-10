@@ -93,6 +93,9 @@ private data class StoredLeg(
     // Absent in trips saved by older versions, which then read as null.
     val operatorName: String?,
     val routeColor: Long?,
+    val shape: List<StoredPoint>?,
+    /** Lets a saved trip still look up its train: the track on the map, the make-up of the train. */
+    val trainNumber: String?,
 ) {
     fun toLeg() = JourneyLeg(
         tripId = tripId,
@@ -118,6 +121,8 @@ private data class StoredLeg(
         accessMode = accessMode?.let(AccessMode::valueOf),
         operatorName = operatorName,
         routeColor = routeColor,
+        shape = shape.orEmpty().map { GeoPoint(it.lat, it.lng) },
+        trainNumber = trainNumber,
     )
 
     companion object {
@@ -145,6 +150,8 @@ private data class StoredLeg(
             accessMode = l.accessMode?.name,
             operatorName = l.operatorName,
             routeColor = l.routeColor,
+            shape = l.shape.map { StoredPoint(it.lat, it.lng) },
+            trainNumber = l.trainNumber,
         )
     }
 }

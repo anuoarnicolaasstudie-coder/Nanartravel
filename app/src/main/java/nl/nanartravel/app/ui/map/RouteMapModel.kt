@@ -28,7 +28,8 @@ fun routeSegments(journey: Journey): List<RouteSegment> =
     journey.legs.mapIndexedNotNull { index, leg ->
         val start = leg.from.location ?: return@mapIndexedNotNull null
         val end = leg.to.location ?: return@mapIndexedNotNull null
-        val points = (listOf(start) + leg.path + end).zipWithNext()
+        // The real track when it is known, else straight lines from stop to stop.
+        val points = leg.shape.takeIf { it.size >= 2 } ?: (listOf(start) + leg.path + end).zipWithNext()
             .filter { (a, b) -> a != b }
             .flatMap { (a, b) -> listOf(a, b) }
             .distinct()
@@ -110,7 +111,8 @@ fun liveVehiclesOf(
     if (!leg.isTransit) return@mapNotNull null
     val start = leg.from.location
     val end = leg.to.location
-    val points = if (start != null && end != null) (listOf(start) + leg.path + end).distinct() else emptyList()
+    val points = leg.shape.takeIf { it.size >= 2 }
+        ?: if (start != null && end != null) (listOf(start) + leg.path + end).distinct() else emptyList()
     val livePos = leg.trainNumber?.let { vehicles[it] }
     if (livePos != null) {
         val explicitHeading = leg.trainNumber.let { vehicleHeadings[it] }

@@ -33,6 +33,14 @@ data class TransitousLegDto(
     val tripShortName: String? = null,
     /** Six-digit hex line colour from GTFS, such as "0066CC". */
     val routeColor: String? = null,
+    /** The line the ride follows over the ground. */
+    val legGeometry: TransitousGeometryDto? = null,
+)
+
+/** An encoded polyline. [precision] is the number of decimals, 7 at the time of writing. */
+data class TransitousGeometryDto(
+    val points: String? = null,
+    val precision: Int? = null,
 )
 
 data class TransitousPlaceDto(

@@ -193,6 +193,7 @@ fun NanartravelApp(
                         .toMap()
                 }
             },
+            loadLegShape = { leg -> withContext(Dispatchers.IO) { container.trackShapes.shapeOf(leg) } },
             loadStationFacilities = { station ->
                 val code = (station.nsCode ?: station.id.takeIf { it.length <= 5 && it.all(Char::isLetter) })?.uppercase()
                 if (code == null) {
