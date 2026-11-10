@@ -153,7 +153,10 @@ The review lists what was kept and what was undone (W1 to W8).
   Models (SketchUp exports from the user, Y up, along X, materials made double-sided): `ns_ic_virm.glb` (VIRM-6) and
   `ns_spr_slt.glb` (SLT). `VehicleSprites` maps NS Intercity and Sprinter to them (only in NS yellow). **No models yet
   for bus, tram and metro** (`uov_bus.glb`, `gvb_tram.glb`, `ret_metro.glb` are listed in `vehicles.js`): those still
-  use 6K's drawn art until the files are added, exported and mapped in `VehicleSprites`. Version 0.9.8 (9)
+  use 6K's drawn art until the files are added, exported and mapped in `VehicleSprites`. Seen on the API 37
+  emulator on a running IC 3575 (VIRM): the model in the header and from above on the line
+  (`docs/live-trip/5-model-sprites.png`). The emulator's first minutes after a cold boot raise "not responding"
+  dialogs (load above 30, also for System UI): wait them out. Version 0.9.8 (9)
 
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as
