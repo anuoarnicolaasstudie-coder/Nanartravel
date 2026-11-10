@@ -16,7 +16,12 @@ what to undo (W1 to W8).
 - [x] 6A. Base committed (`9a68ff1`) and cleaned: the kit is gone, what was used lives in `ui/components/PowerState.kt`
   and `LivePulse.kt`. No display mode is forced any more. `@Immutable` is back on `Journey` and `JourneyLeg`. `minSdk` 26
   again. The low-power switch reads "Minder effecten". The PRD moved to `docs/` with a warning on top. Version 0.9.1 (2)
-- [ ] 6B. The app opens with "Current location" as the origin (setting, fast first fix, GPS in the trip cache key)
+- [x] 6B. The Planner opens with the GPS position as its origin: `PlannerViewModel.startAtCurrentLocation` (once per
+  start) and `onAppResumed` (30 min away is a new start, 2 min refreshes the fix), called from `ui/StartAtLocation.kt`.
+  `LocationTracker.lastKnown` shows a position at once, `freshLocation` gives up after 8 s. `TripKey.gpsCell` puts the
+  position, rounded to about 100 m, in the trip cache key. Setting "Start bij huidige locatie" (on). The permission is
+  asked once, at the first start. A refusal for good opens the app's settings page (`util/AppSettingsLink.kt`).
+  Tests: `StartAtLocationTest`, `DoorToDoorNsDetailsTest.aMovedGpsPosition...`. **Not seen on a device yet**
 - [ ] 6C. More blur and glass: per-screen backdrop, glass dock and station bar, blur under the title, sheet blur back
 - [ ] 6D. Before an APK leaves the PC: release key, Maps key SHA-1, version number, crash report, battery hint,
   Phase 2 on a real phone, release smoke test

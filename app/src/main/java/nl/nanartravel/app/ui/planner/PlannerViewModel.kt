@@ -92,6 +92,8 @@ data class PlannerUiState(
     val isLoading: Boolean = false,
     val hasCompletedSearch: Boolean = true,
     val currentLocationStation: Station? = null,
+    /** The search starts or ends at the GPS position, and the phone is still finding out where that is. */
+    val isLocating: Boolean = false,
     val homePlace: Station? = null,
     val workPlace: Station? = null,
     val recentPlaces: List<Station> = emptyList(),
@@ -100,6 +102,9 @@ data class PlannerUiState(
 /** The "Storingen & werkzaamheden" setting hides the warnings on a journey too. */
 private fun Journey.withWarnings(show: Boolean): Journey =
     if (show || disruptions.isEmpty()) this else copy(disruptions = emptyList())
+
+/** The GPS position as an end of the search, before the phone has said where it is. */
+private val Station.awaitsPosition: Boolean get() = isCurrentLocation && location == null
 
 private fun Station.withLocationLabel(label: String): Station {
     if (!isCurrentLocation) return this
@@ -118,6 +123,8 @@ class PlannerViewModel(
     private val places: SavedPlaces? = null,
     /** Where the screen's state is worked out. Tests pass their own, so a change shows without waiting. */
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** The "Start bij huidige locatie" setting. */
+    private val startAtLocationEnabled: () -> Boolean = { settings?.startAtCurrentLocation?.value ?: true },
 ) : ViewModel() {
 
     private val defaultFrom = rememberedStation(settings?.lastFromStationJson)
@@ -241,7 +248,11 @@ class PlannerViewModel(
             params.laterPages,
             refreshSeq,
         )
-        val rawJourneys = if (planKey == cachedPlanKey) {
+        // Nothing can be planned from "somewhere": the list shows its loading cards until the position is in.
+        val isLocating = params.from.awaitsPosition || params.to.awaitsPosition
+        val rawJourneys = if (isLocating) {
+            emptyList()
+        } else if (planKey == cachedPlanKey) {
             cachedPlanJourneys
         } else {
             journeysFor(params, effectiveTime).also {
@@ -250,7 +261,11 @@ class PlannerViewModel(
             }
         }
         val journeys = rawJourneys.map { it.withWarnings(showDisruptions) }
-        val sourceStatus = transit.dataSourceForRoute(params.from.id, params.to.id)
+        val sourceStatus = if (isLocating) {
+            nl.nanartravel.app.data.repository.DataSourceStatus.LOADING
+        } else {
+            transit.dataSourceForRoute(params.from.id, params.to.id)
+        }
 
         val primaryRoute = savedRoutes.firstOrNull { it.pinned } ?: savedRoutes.firstOrNull()
         val commuteKey = if (primaryRoute != null) {
@@ -330,6 +345,7 @@ class PlannerViewModel(
             isLoading = isLoadingNow,
             hasCompletedSearch = !isLoadingNow,
             currentLocationStation = params.currentLocationStation,
+            isLocating = isLocating,
             homePlace = home,
             workPlace = work,
             recentPlaces = recent.filterNot { it.id == params.from.id || it.id == params.to.id },
@@ -529,6 +545,87 @@ class PlannerViewModel(
         }
     }
 
+    private var startedAtLocation = false
+    private var locatingJob: Job? = null
+
+    /**
+     * Opens the search at the GPS position, as the traveller is most likely leaving from where they are. The phone's
+     * last position shows at once and a new fix follows. A fix only moves the search when it is somewhere else, so
+     * the list does not load twice for the same place. Whatever the traveller picks in the meantime stays.
+     *
+     * Runs once per app start. [again] is for coming back after a long time away.
+     * @param onUnavailable called when no position was found, which puts the search back as it was.
+     */
+    fun startAtCurrentLocation(again: Boolean = false, onUnavailable: () -> Unit = {}) {
+        val tracker = locationTracker ?: return
+        if (startedAtLocation && !again) return
+        startedAtLocation = true
+        if (!startAtLocationEnabled() || !tracker.hasPermission() || locatingJob?.isActive == true) return
+        val label = locationLabel
+        val before = queryParams.value.from
+        locatingJob = viewModelScope.launch {
+            if (!before.isCurrentLocation) {
+                val placeholder = Station(Station.CURRENT_LOCATION_ID, label, label, isCurrentLocation = true)
+                queryParams.update { it.copy(from = placeholder, earlierPages = 0, laterPages = 0) }
+            }
+            val quick = tracker.lastKnown(label)
+            if (quick != null) applyPosition(quick)
+            val fresh = tracker.freshLocation(label)
+            when {
+                fresh != null -> applyPosition(if (fresh.isNear(quick)) fresh.copy(location = quick?.location) else fresh)
+                quick == null -> {
+                    queryParams.update { current ->
+                        current.copy(
+                            from = if (current.from.awaitsPosition) before else current.from,
+                            to = if (current.to.awaitsPosition) before else current.to,
+                        )
+                    }
+                    onUnavailable()
+                }
+            }
+        }
+    }
+
+    /** For a start that already says where to go: a reminder or a shortcut. The search is then left alone. */
+    fun skipStartAtCurrentLocation() {
+        startedAtLocation = true
+    }
+
+    /** Puts a new position in whichever end of the search is the GPS position. */
+    private fun applyPosition(position: Station) {
+        transit.registerDynamicStation(position)
+        queryParams.update { current ->
+            current.copy(
+                from = if (current.from.isCurrentLocation) position else current.from,
+                to = if (current.to.isCurrentLocation) position else current.to,
+                currentLocationStation = position,
+            )
+        }
+    }
+
+    private fun Station.isNear(other: Station?): Boolean {
+        val here = location ?: return false
+        val there = other?.location ?: return false
+        return here.distanceMetersTo(there) <= SAME_PLACE_METERS
+    }
+
+    /**
+     * Back on screen after [awayMs]. After a long time it is a new start: from here, leaving now. After a short
+     * one a search from the GPS position only finds out where that is by now.
+     */
+    fun onAppResumed(awayMs: Long) {
+        val params = queryParams.value
+        val tracker = locationTracker?.takeIf { it.hasPermission() } ?: return
+        if (awayMs >= NEW_START_AFTER_MS && params.selectedJourney == null && startAtLocationEnabled()) {
+            updateSearch { it.copy(customDateTime = null, timeMode = TimeMode.DEPART) }
+            startAtCurrentLocation(again = true)
+        } else if (awayMs >= STALE_POSITION_AFTER_MS && (params.from.isCurrentLocation || params.to.isCurrentLocation)) {
+            if (locatingJob?.isActive == true) return
+            val label = locationLabel
+            locatingJob = viewModelScope.launch { tracker.refreshLocation(label)?.let(::applyPosition) }
+        }
+    }
+
     /** Waits for a pause in typing, and drops the search before it so a slow answer cannot overwrite a newer one. */
     fun searchStations(query: String) {
         searchJob?.cancel()
@@ -545,6 +642,9 @@ class PlannerViewModel(
         const val MAX_EXTRA_PAGES = 6
         const val SEARCH_DEBOUNCE_MS = 250L
         const val MIN_SEARCH_LENGTH = 2
+        const val SAME_PLACE_METERS = 100.0
+        const val NEW_START_AFTER_MS = 30 * 60_000L
+        const val STALE_POSITION_AFTER_MS = 2 * 60_000L
     }
 
     class Factory(

@@ -124,4 +124,44 @@ class DoorToDoorNsDetailsTest {
         assertEquals("Intercity", train.lineName)
         assertNull(train.crowd)
     }
+
+    /** Counts the searches that reach Transitous, and from where. */
+    private class CountingPlanner : TransitousApiService by OneTrainPlanner {
+        val origins = mutableListOf<String>()
+
+        override suspend fun plan(
+            fromPlace: String,
+            toPlace: String,
+            time: String?,
+            arriveBy: Boolean?,
+            minTransferTime: Int?,
+            pedestrianProfile: String?,
+        ): TransitousPlanResponse {
+            origins += fromPlace
+            return OneTrainPlanner.plan(fromPlace, toPlace, time, arriveBy, minTransferTime, pedestrianProfile)
+        }
+    }
+
+    @Test
+    fun aMovedGpsPositionIsPlannedAgainAndGpsJitterIsNot() {
+        val planner = CountingPlanner()
+        val repo = LiveTransitRepository(nsApi = FakeNs(failTrips = true), transitousApi = planner, apiKeyProvider = { "key" })
+        repo.registerDynamicStation(Station("adres", "de Rondom 1", "de Rondom 1", location = GeoPoint(51.4465, 5.4902), isAddress = true))
+        val searchFrom = { lat: Double, lng: Double ->
+            repo.registerDynamicStation(
+                Station(Station.CURRENT_LOCATION_ID, "GPS", "GPS", location = GeoPoint(lat, lng), isCurrentLocation = true),
+            )
+            runBlocking {
+                repo.fetchJourneys(Station.CURRENT_LOCATION_ID, "adres", LocalDateTime.of(2026, 11, 5, 11, 55), TimeMode.DEPART)
+            }
+        }
+
+        searchFrom(52.0800, 5.1400)
+        searchFrom(52.08004, 5.14004)
+        assertEquals("a few metres of jitter is the same place", 1, planner.origins.size)
+
+        searchFrom(52.0900, 5.1400)
+        assertEquals("a kilometre further is a new search", 2, planner.origins.size)
+        assertEquals("52.09,5.14", planner.origins.last())
+    }
 }

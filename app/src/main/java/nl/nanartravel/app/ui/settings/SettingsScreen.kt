@@ -80,6 +80,8 @@ fun SettingsScreen(
     onUseCurrentLocationForPlace: (PlaceSlot) -> Unit = {},
     lowPowerCommuteMode: Boolean = false,
     onSetLowPowerCommuteMode: (Boolean) -> Unit = {},
+    startAtCurrentLocation: Boolean = true,
+    onSetStartAtCurrentLocation: (Boolean) -> Unit = {},
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -203,6 +205,13 @@ fun SettingsScreen(
                     selected = defaultWalkingSpeed,
                     label = { s.label(it) },
                     onSelect = onSetWalkingSpeed,
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
+                SettingsToggleRow(
+                    title = s.startAtLocationTitle,
+                    subtitle = s.startAtLocationSubtitle,
+                    checked = startAtCurrentLocation,
+                    onCheckedChange = onSetStartAtCurrentLocation,
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
                 SettingsToggleRow(

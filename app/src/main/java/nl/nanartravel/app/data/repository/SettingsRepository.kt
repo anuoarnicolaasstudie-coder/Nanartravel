@@ -46,6 +46,20 @@ class SettingsRepository(context: Context) {
     private val _lowPowerCommuteMode = MutableStateFlow(prefs.getBoolean(KEY_LOW_POWER_COMMUTE, false))
     val lowPowerCommuteMode: StateFlow<Boolean> = _lowPowerCommuteMode.asStateFlow()
 
+    /** The Planner opens with the GPS position as the origin, when the app may read it. */
+    private val _startAtCurrentLocation = MutableStateFlow(prefs.getBoolean(KEY_START_AT_LOCATION, true))
+    val startAtCurrentLocation: StateFlow<Boolean> = _startAtCurrentLocation.asStateFlow()
+
+    fun setStartAtCurrentLocation(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_START_AT_LOCATION, enabled).apply()
+        _startAtCurrentLocation.value = enabled
+    }
+
+    /** The location permission is asked for once at the first start, and never again by itself. */
+    var locationPromptShown: Boolean
+        get() = prefs.getBoolean(KEY_LOCATION_PROMPT_SHOWN, false)
+        set(value) = prefs.edit().putBoolean(KEY_LOCATION_PROMPT_SHOWN, value).apply()
+
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME, mode.name).apply()
         _themeMode.value = mode
@@ -111,6 +125,8 @@ class SettingsRepository(context: Context) {
         const val KEY_DISRUPTION_WARNINGS = "master_disruption_warnings"
         const val KEY_WALKING_SPEED = "default_walking_speed"
         const val KEY_LOW_POWER_COMMUTE = "low_power_commute_mode"
+        const val KEY_START_AT_LOCATION = "start_at_current_location"
+        const val KEY_LOCATION_PROMPT_SHOWN = "location_prompt_shown"
         const val KEY_LAST_FROM = "last_from_station"
         const val KEY_LAST_TO = "last_to_station"
         const val KEY_NOTIFIED_ALERTS = "notified_alert_keys"

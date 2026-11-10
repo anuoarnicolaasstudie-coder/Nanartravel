@@ -207,6 +207,12 @@ fun NanartravelApp(
         tripActions.copy(trips = scheduledTrips, activeJourneyId = activeJourneyId)
     }
 
+    StartAtCurrentLocationEffect(
+        container = container,
+        plannerVm = plannerVm,
+        arrivedWithDestination = openTripId != null || (openTab != null && openTab != AppTab.PLANNER),
+    )
+
     // Arriving from an app shortcut.
     LaunchedEffect(openTab) {
         if (openTab != null) {
@@ -341,6 +347,7 @@ fun NanartravelApp(
 
                         AppTab.SETTINGS -> {
                             val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
+                            val startAtLocation by container.settings.startAtCurrentLocation.collectAsStateWithLifecycle()
                             val language by container.settings.language.collectAsStateWithLifecycle()
                             val platformAlerts by container.settings.platformChangeAlertsEnabled.collectAsStateWithLifecycle()
                             val departureReminders by container.settings.departureRemindersEnabled.collectAsStateWithLifecycle()
@@ -379,6 +386,8 @@ fun NanartravelApp(
                                 },
                                 lowPowerCommuteMode = lowPowerCommute,
                                 onSetLowPowerCommuteMode = container.settings::setLowPowerCommuteMode,
+                                startAtCurrentLocation = startAtLocation,
+                                onSetStartAtCurrentLocation = container.settings::setStartAtCurrentLocation,
                             )
                         }
                     }

@@ -113,6 +113,9 @@ import nl.nanartravel.app.ui.theme.oneUiListEntrance
 import nl.nanartravel.app.ui.theme.oneUiRollTransition
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.util.hhmm
+import nl.nanartravel.app.util.locationRefusedForGood
+import nl.nanartravel.app.util.openAppSettings
+import android.widget.Toast
 
 private enum class StationPickerTarget { FROM, TO }
 
@@ -142,14 +145,23 @@ fun PlannerScreen(
     onSetPlace: (PlaceSlot, Station) -> Unit = { _, _ -> },
 ) {
     val s = currentStrings
+    val context = androidx.compose.ui.platform.LocalContext.current
     var pickerTarget by rememberSaveable { mutableStateOf<StationPickerTarget?>(null) }
     var showTimeSheet by rememberSaveable { mutableStateOf(false) }
     var showOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var pendingGpsAsOrigin by remember { mutableStateOf(true) }
     val locationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
-    ) { _ ->
-        onUseCurrentLocation(pendingGpsAsOrigin)
+    ) { granted ->
+        if (granted.values.any { it }) {
+            onUseCurrentLocation(pendingGpsAsOrigin)
+        } else if (context.locationRefusedForGood()) {
+            // Android no longer shows its question, so the only way left is the app's page in the settings.
+            Toast.makeText(context, s.allowLocationInSettings, Toast.LENGTH_LONG).show()
+            context.openAppSettings()
+        } else {
+            Toast.makeText(context, s.locationUnavailable, Toast.LENGTH_LONG).show()
+        }
     }
     val requestCurrentLocation: (Boolean) -> Unit = { asOrigin ->
         pendingGpsAsOrigin = asOrigin
@@ -770,12 +782,21 @@ private fun StationFieldRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(
-            imageVector = stationIcon(station),
-            contentDescription = null,
-            tint = if (station.isCurrentLocation) c.accent else c.textTertiary,
-            modifier = Modifier.size(18.dp),
-        )
+        if (station.isCurrentLocation && station.location == null) {
+            // The phone is still finding out where "here" is.
+            androidx.compose.material3.CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = c.accent,
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Icon(
+                imageVector = stationIcon(station),
+                contentDescription = null,
+                tint = if (station.isCurrentLocation) c.accent else c.textTertiary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

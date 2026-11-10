@@ -5,7 +5,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
-import android.os.Build
+import android.location.Location
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Station
 
@@ -42,10 +44,39 @@ open class LocationTracker(private val context: Context?) {
         return fine || coarse
     }
 
+    /**
+     * The position the phone already has, without waiting for a new fix or an address, so it can show at once.
+     * Null when there is none or it is older than [maxAgeMs]: an old position is not where the traveller is.
+     */
     @SuppressLint("MissingPermission")
-    open suspend fun refreshLocation(labelPrefix: String): Station? = withContext(Dispatchers.IO) {
-        if (!hasPermission() || fusedClient == null) return@withContext _currentStation.value
-        val point = fetchGpsPoint(fusedClient) ?: return@withContext _currentStation.value
+    open suspend fun lastKnown(labelPrefix: String, maxAgeMs: Long = LAST_KNOWN_MAX_AGE_MS): Station? {
+        if (!hasPermission() || fusedClient == null) return null
+        val last = suspendCancellableCoroutine<Location?> { cont ->
+            fusedClient.lastLocation
+                .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
+                .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+        } ?: return null
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos) / 1_000_000
+        if (ageMs > maxAgeMs) return null
+        return Station(
+            id = Station.CURRENT_LOCATION_ID,
+            name = labelPrefix,
+            shortName = labelPrefix,
+            location = GeoPoint(last.latitude, last.longitude),
+            isCurrentLocation = true,
+        ).also { _currentStation.value = it }
+    }
+
+    /** A new fix with its address. Without one: the phone's own last position if under ten minutes old, else what was shown. */
+    open suspend fun refreshLocation(labelPrefix: String): Station? =
+        freshLocation(labelPrefix) ?: lastKnown(labelPrefix, STALE_FIX_MAX_AGE_MS) ?: _currentStation.value
+
+    /** A new fix with its address, or null when the phone finds none in [FIX_TIMEOUT_MS]. Never an older position. */
+    @SuppressLint("MissingPermission")
+    open suspend fun freshLocation(labelPrefix: String): Station? = withContext(Dispatchers.IO) {
+        if (!hasPermission() || fusedClient == null) return@withContext null
+        // Indoors or in a train a precise fix can take very long. The screen should not wait for it.
+        val point = withTimeoutOrNull(FIX_TIMEOUT_MS) { fetchGpsPoint(fusedClient) } ?: return@withContext null
         val addressLabel = resolveAddress(point)
         val fullTitle = if (!addressLabel.isNullOrBlank()) "$labelPrefix • $addressLabel" else labelPrefix
         val shortTitle = addressLabel ?: labelPrefix
@@ -65,20 +96,16 @@ open class LocationTracker(private val context: Context?) {
             cont.invokeOnCancellation { cts.cancel() }
             client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
                 .addOnSuccessListener { loc ->
-                    if (loc != null) {
-                        if (cont.isActive) cont.resume(GeoPoint(loc.latitude, loc.longitude))
-                    } else {
-                        client.lastLocation
-                            .addOnSuccessListener { last ->
-                                if (cont.isActive) {
-                                    cont.resume(last?.let { GeoPoint(it.latitude, it.longitude) })
-                                }
-                            }
-                            .addOnFailureListener { if (cont.isActive) cont.resume(null) }
-                    }
+                    if (cont.isActive) cont.resume(loc?.let { GeoPoint(it.latitude, it.longitude) })
                 }
                 .addOnFailureListener { if (cont.isActive) cont.resume(null) }
         }
+
+    private companion object {
+        const val LAST_KNOWN_MAX_AGE_MS = 120_000L
+        const val STALE_FIX_MAX_AGE_MS = 600_000L
+        const val FIX_TIMEOUT_MS = 8_000L
+    }
 
     @Suppress("DEPRECATION")
     private fun resolveAddress(point: GeoPoint): String? {
@@ -86,11 +113,7 @@ open class LocationTracker(private val context: Context?) {
         if (!Geocoder.isPresent()) return null
         return runCatching {
             val geocoder = Geocoder(ctx, Locale.forLanguageTag("nl-NL"))
-            val results = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                geocoder.getFromLocation(point.lat, point.lng, 1)
-            } else {
-                geocoder.getFromLocation(point.lat, point.lng, 1)
-            }
+            val results = geocoder.getFromLocation(point.lat, point.lng, 1)
             val addr = results?.firstOrNull() ?: return@runCatching null
             val street = addr.thoroughfare?.trim()
             val city = addr.locality?.trim() ?: addr.subAdminArea?.trim()

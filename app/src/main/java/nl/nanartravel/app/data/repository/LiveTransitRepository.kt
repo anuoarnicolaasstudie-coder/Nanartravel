@@ -79,7 +79,19 @@ class LiveTransitRepository(
         val viaStationCode: String? = null,
         val travelClass: String? = null,
         val discount: String? = null,
+        /**
+         * Where the GPS position was, for a search from or to it. Its station id is always the same, so without this
+         * a traveller who has moved would get the routes of where they were.
+         */
+        val gpsCell: String? = null,
     )
+
+    /** A position rounded to about a hundred metres, so GPS jitter does not count as having moved. */
+    private fun gpsCellOf(vararg ends: Station): String? =
+        ends.filter { it.isCurrentLocation }
+            .mapNotNull { it.location }
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString("|") { "%.3f,%.3f".format(java.util.Locale.ROOT, it.lat, it.lng) }
 
     private val tripsCache = ConcurrentHashMap<TripKey, CacheEntry<List<Journey>>>()
     private val departuresCache = ConcurrentHashMap<String, CacheEntry<List<Departure>>>()
@@ -289,6 +301,7 @@ class LiveTransitRepository(
             viaStationCode = options.viaStation?.let { nsStationCode(it.id) ?: it.id.uppercase() },
             travelClass = options.travelClass.apiCode.takeIf { options.travelClass != nl.nanartravel.app.data.model.TravelClass.SECOND },
             discount = options.discount.apiCode,
+            gpsCell = gpsCellOf(fromStation, toStation),
         )
         return TripQuery(key, fromStation, toStation, minuteBucket, mode, canCallNs, canCallTransitous)
     }
