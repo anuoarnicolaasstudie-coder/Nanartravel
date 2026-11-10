@@ -40,7 +40,8 @@ The review lists what was kept and what was undone (W1 to W8).
   a card to share or clear it. Settings shows an amber card while the phone may pause the app in the background
   (`BackgroundLimitCard`, `isIgnoringBatteryOptimizations`), with a button to the app's settings page
 - [ ] 6D, **for the user, before the first APK is shared** (see REVIEW section 6D for the commands):
-  - [ ] 6D1. Make `release.jks` and `keystore.properties`, and back both up. Until then a release build is signed
+  - [x] 6D1. Done 2026-11-10: `release.jks` (CN=Anuoar Nicolaas, SHA-1 `78:C5:6F:ED:5B:57:87:92:FC:1A:0F:A9:17:F0:7B:F4:B0:1F:40:82`)
+    and `keystore.properties` exist, and `assembleRelease` signs with them. Back both up. Until then a release build is signed
     with this PC's debug key, and an APK signed with one key cannot be updated by one signed with another
   - [ ] 6D2. Add the release key's SHA-1 to the Maps API key in Google Cloud, or the map stays blank
   - [ ] 6D6. Phase 2 on a real phone: start a trip, a 5 minute reminder with the phone locked, a platform alert,
