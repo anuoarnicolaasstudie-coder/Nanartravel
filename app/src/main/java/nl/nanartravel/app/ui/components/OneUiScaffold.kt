@@ -35,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +86,12 @@ private val ScrolledUnderRange = 40.dp
 /** Between the dock and the navigation bar under it, and between the dock and the last list item above it. */
 private val DockGap = 12.dp
 
+/**
+ * Where a screen reports how tall its dock is right now, in pixels. What floats above the navigation bar for the
+ * whole app (the platform alert banner) reads it, so it can sit above the dock instead of on top of it.
+ */
+val LocalDockHeightSink = staticCompositionLocalOf<MutableIntState?> { null }
+
 /** Lower than this (landscape, split screen) and an open dock would leave no room for the list. */
 private val MinHeightForOpenDock = 600.dp
 
@@ -123,6 +131,7 @@ fun OneUiViewingInteractionLayout(
     val bottomClearance = floatingBarClearance()
     // What scrolls on this screen, recorded so the glass floating over it (title edge, dock) can blur it.
     val listBackdrop = rememberBackdropState()
+    val dockHeightSink = LocalDockHeightSink.current
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val topBarBottom = safeArea.calculateTopPadding() + TopBarHeight
@@ -305,7 +314,10 @@ fun OneUiViewingInteractionLayout(
                         // Just above the floating navigation bar.
                         bottom = bottomClearance - DockGap,
                     )
-                    .onSizeChanged { dockPx = max(dockPx, it.height) },
+                    .onSizeChanged {
+                        dockPx = max(dockPx, it.height)
+                        dockHeightSink?.intValue = it.height
+                    },
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 CompositionLocalProvider(LocalScreenBackdrop provides listBackdrop) {

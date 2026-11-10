@@ -222,6 +222,14 @@ class LiveTransitRepository(
         return knownTrips(query)
     }
 
+    override fun isLoadingJourneys(
+        fromId: String,
+        toId: String,
+        time: LocalDateTime,
+        mode: TimeMode,
+        options: JourneyOptions,
+    ): Boolean = tripQuery(fromId, toId, time, mode, options)?.let { "trip:${it.key}" in inFlightKeys } ?: false
+
     override suspend fun fetchJourneys(
         fromId: String,
         toId: String,

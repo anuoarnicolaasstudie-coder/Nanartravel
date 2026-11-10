@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Settings
+import nl.nanartravel.app.BuildConfig
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,6 +97,9 @@ fun SettingsScreen(
         pendingGpsSlot = null
     }
 
+    val backgroundLimited = rememberBackgroundLimited()
+    val crashReport = rememberCrashReport()
+
     OneUiViewingInteractionLayout(
         title = s.settingsTitle,
         compactTitle = s.settingsTitle,
@@ -104,7 +110,7 @@ fun SettingsScreen(
         minViewingHeight = 96.dp,
         viewingContent = {
             OneUiHero(
-                eyebrow = "Nanartravel v0.9 Beta",
+                eyebrow = s.versionLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                 eyebrowIcon = Icons.Rounded.Settings,
                 eyebrowIconTint = c.accent,
                 title = s.settingsTitle,
@@ -168,6 +174,13 @@ fun SettingsScreen(
             }
         }
 
+        // The phone may pause the app, which makes the alerts above unreliable.
+        if (backgroundLimited) {
+            item(key = "background_limit", contentType = "card") {
+                BackgroundLimitCard()
+            }
+        }
+
         item(key = "places_header", contentType = "header") {
             OneUiSectionHeader(title = s.placesSectionTitle)
         }
@@ -212,6 +225,7 @@ fun SettingsScreen(
                     subtitle = s.startAtLocationSubtitle,
                     checked = startAtCurrentLocation,
                     onCheckedChange = onSetStartAtCurrentLocation,
+                    icon = Icons.Rounded.MyLocation,
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
                 SettingsToggleRow(
@@ -219,6 +233,7 @@ fun SettingsScreen(
                     subtitle = s.lowPowerCommuteSubtitle,
                     checked = lowPowerCommuteMode,
                     onCheckedChange = onSetLowPowerCommuteMode,
+                    icon = Icons.Rounded.BatterySaver,
                 )
             }
         }
@@ -244,6 +259,11 @@ fun SettingsScreen(
                     style = OneUiButtonStyle.Tonal,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+        crashReport.value?.let { report ->
+            item(key = "crash_report", contentType = "card") {
+                CrashReportCard(text = report, onCleared = { crashReport.value = null })
             }
         }
     }
@@ -283,6 +303,7 @@ private fun SettingsToggleRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.NotificationsActive,
 ) {
     val c = Nanar.colors
     Row(
@@ -291,7 +312,7 @@ private fun SettingsToggleRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         IconDisc(
-            icon = Icons.Rounded.NotificationsActive,
+            icon = icon,
             tint = if (checked) c.amber else c.textSecondary,
             container = if (checked) c.amberContainer else c.cardElevated,
             size = 36.dp,

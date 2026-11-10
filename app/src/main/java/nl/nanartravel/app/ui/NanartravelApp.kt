@@ -20,9 +20,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.ui.components.LocalDockHeightSink
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -233,7 +239,21 @@ fun NanartravelApp(
     val lowPowerCommute by container.settings.lowPowerCommuteMode.collectAsStateWithLifecycle()
     val powerState = rememberNanarPowerState(manualLowPower = lowPowerCommute)
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalNanarPowerState provides powerState) {
+    // The Planner and Departures dock their main controls above the navigation bar. The alert banner has to clear them.
+    val dockHeightPx = remember { mutableIntStateOf(0) }
+    val bannerLift by animateDpAsState(
+        targetValue = if (currentTab == AppTab.PLANNER || currentTab == AppTab.DEPARTURES) {
+            with(LocalDensity.current) { dockHeightPx.intValue.toDp() } + 8.dp
+        } else {
+            0.dp
+        },
+        label = "alertBannerLift",
+    )
+
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalNanarPowerState provides powerState,
+        LocalDockHeightSink provides dockHeightPx,
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Screens draw edge to edge and scroll under the floating elements below, which blur them.
         Box(
@@ -410,6 +430,7 @@ fun NanartravelApp(
                 alert = activeAlert,
                 onDismiss = container.alertWatcher::dismiss,
                 backdrop = backdrop,
+                modifier = Modifier.padding(bottom = bannerLift),
             )
 
             OneUiFloatingBar(

@@ -87,6 +87,18 @@ interface TransitRepository {
     suspend fun fetchNextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? =
         fetchJourneys(fromId, toId, now, TimeMode.DEPART).firstOrNull { !it.departure.isBefore(now) }
 
+    /**
+     * True while the answer to exactly this search is on its way. An empty [planJourneys] then means "not known
+     * yet" and not "nothing runs", so a caller should wait for [dataRefreshEvents] instead of searching further.
+     */
+    fun isLoadingJourneys(
+        fromId: String,
+        toId: String,
+        time: LocalDateTime,
+        mode: TimeMode,
+        options: JourneyOptions = JourneyOptions.Default,
+    ): Boolean = false
+
     fun dataSourceForRoute(fromId: String, toId: String): DataSourceStatus = DataSourceStatus.OFFLINE
     fun dataSourceForStation(stationId: String): DataSourceStatus = DataSourceStatus.OFFLINE
     fun activeDisruptionDetails(): List<Disruption> = emptyList()

@@ -84,6 +84,9 @@ class JourneyPlanner(private val transit: TransitRepository) {
             val fresh = plan(fromId, toId, cursor, TimeMode.DEPART, options)
                 .filter { candidate -> !candidate.departure.isBefore(last.departure) && current.none { it.id == candidate.id } }
             if (fresh.isNotEmpty()) return fresh
+            // Empty because the answer is still on its way, not because nothing runs: looking further now would
+            // start a request per step. The screen asks again when the answer is in.
+            if (transit.isLoadingJourneys(fromId, toId, cursor, TimeMode.DEPART, options)) return emptyList()
             cursor = cursor.plusHours(PAGE_ATTEMPT_STEP_HOURS)
         }
         return emptyList()
@@ -101,6 +104,8 @@ class JourneyPlanner(private val transit: TransitRepository) {
             val fresh = plan(fromId, toId, first.departure.minusMinutes(lookBackMinutes), TimeMode.DEPART, options)
                 .filter { candidate -> candidate.departure.isBefore(first.departure) && current.none { it.id == candidate.id } }
             if (fresh.isNotEmpty()) return fresh.takeLast(EARLIER_PAGE_SIZE)
+            val asked = first.departure.minusMinutes(lookBackMinutes)
+            if (transit.isLoadingJourneys(fromId, toId, asked, TimeMode.DEPART, options)) return emptyList()
             lookBackMinutes *= 2
         }
         return emptyList()

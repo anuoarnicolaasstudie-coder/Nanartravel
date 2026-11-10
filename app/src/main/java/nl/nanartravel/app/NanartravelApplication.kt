@@ -37,6 +37,7 @@ import nl.nanartravel.app.data.repository.ScheduledTripRepository
 import nl.nanartravel.app.data.repository.SettingsRepository
 import nl.nanartravel.app.data.repository.TransitRepository
 import nl.nanartravel.app.ui.i18n.stringsFor
+import nl.nanartravel.app.util.CrashLog
 
 /** Manual dependency container (no DI framework needed for this app size). */
 class AppContainer(context: Context) {
@@ -76,6 +77,8 @@ class NanartravelApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // First, so a crash while the app is still starting is kept too.
+        CrashLog.install(this)
         container = AppContainer(this)
         container.notifier.createChannel()
         container.appScope.launch {

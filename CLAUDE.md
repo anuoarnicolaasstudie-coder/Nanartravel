@@ -80,3 +80,21 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
   least 4.5:1 contrast in both themes.
 - Touch targets at least 48 dp. Press feedback through `Modifier.oneUiBouncyClickable` (`ui/components`).
 - Check UI with Compose previews first (`ui/NanartravelPreviews.kt`); the emulator is for behaviour only.
+
+## Glass and blur
+- Real backdrop blur is `Modifier.frostedGlass` / `glassSurface` (`ui/components/Backdrop.kt`). A glass surface samples a
+  recorded layer (`backdropSource`) and must be drawn **outside and after** that layer, or the layer contains itself.
+- Two layers exist: the app-wide one in `NanartravelApp` (navigation bar, alert banner, bottom edge fade) and one per
+  screen around its list (`listBackdrop` in `OneUiViewingInteractionLayout`, read through `LocalScreenBackdrop`) for
+  glass inside a screen: the Planner dock, the Departures station bar, the edge under the title.
+- Glass that carries text uses the heavier `dockGlass` tint. Always pass an opaque `fallbackTint`: it shows in battery
+  saver, with "Minder effecten" on (`LocalNanarPowerState`), in previews and below Android 12L.
+- Sheets are their own window and cannot sample a layer: `OneUiBottomSheet` blurs the whole screen behind it instead.
+- Nothing can blur the Google map (it draws outside Compose). Controls over the map stay solid.
+- Never pick a display mode or refresh rate for the phone. One UI does that from the traveller's own setting.
+
+## Starting at the current location
+- `PlannerViewModel.startAtCurrentLocation` runs once per app start (from `ui/StartAtLocation.kt`), `onAppResumed`
+  handles coming back. The last known position shows at once, a fresh fix follows and only moves the search when it
+  is more than 100 m away. A choice by the traveller always wins over a fix that arrives later.
+- The GPS station always has the same id. `TripKey.gpsCell` is what tells the trip cache that the traveller has moved.

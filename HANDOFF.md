@@ -4,14 +4,14 @@
 It is updated after every completed step, so the checklist below is the source of truth.
 The project is a git repo (`main`) since 2026-11-08: `git log` and `git diff` show what changed.
 
-## NEXT: Phase 6, field test (proposed 2026-11-10, WAITING FOR THE USER'S APPROVAL)
-The user wants to hand a real APK to themself and their brother. They asked to **see the changes before they are
-made**, so the blanket permission below does not cover Phase 6: build an item only after the user said yes to it.
-The full review, with the method per item, is in **[REVIEW_2026-11-10.md](REVIEW_2026-11-10.md)**. Tick here as items land.
+## NOW: Phase 6, field test (approved by the user on 2026-11-10: "Yes, all of it")
+The user wants to hand a real APK to themself and their brother. The review behind this phase, with the method per
+item, is in **[REVIEW_2026-11-10.md](REVIEW_2026-11-10.md)**. The user accepted its defaults: `minSdk` 26, the
+destination at start is the last one used, the location permission is asked once at the first start, 30 minutes
+away resets the origin to the current location, the PRD moved to `docs/`.
 
-**Mind the working tree:** on top of `074a17b` there are 29 changed and 2 new files from another agent's pass,
-uncommitted. They build and the tests pass, but they are not described below. The review lists what to keep and
-what to undo (W1 to W8).
+Another agent's pass (29 files, following the PRD now in `docs/`) was committed as `9a68ff1` and cleaned up in 6A.
+The review lists what was kept and what was undone (W1 to W8).
 
 - [x] 6A. Base committed (`9a68ff1`) and cleaned: the kit is gone, what was used lives in `ui/components/PowerState.kt`
   and `LivePulse.kt`. No display mode is forced any more. `@Immutable` is back on `Journey` and `JourneyLeg`. `minSdk` 26
@@ -31,9 +31,30 @@ what to undo (W1 to W8).
   the canvas would fall under 4.5:1: it is 3.96 at a glow centre in light mode already), and blur under the dock
   (the gradient there still hides the slivers, and the app-wide edge fade already blurs that strip).
   **Compiled only: nobody has looked at it yet.** Check dock legibility in both themes and scroll jank on the phone
-- [ ] 6D. Before an APK leaves the PC: release key, Maps key SHA-1, version number, crash report, battery hint,
-  Phase 2 on a real phone, release smoke test
-- [ ] 6E. Smaller fixes: Later/Earlier request storm, alert banner over the dock, first-run destination
+- [x] 6D (the code part). Version 0.9.1 (2), shown in the Settings header (`AppStrings.versionLabel`). Raise
+  `versionCode` and `versionName` in `app/build.gradle.kts` for every APK that is handed over. A crash is written to
+  `filesDir/last_crash.txt` (`util/CrashLog.kt`, installed first in `NanartravelApplication`), and Settings then shows
+  a card to share or clear it. Settings shows an amber card while the phone may pause the app in the background
+  (`BackgroundLimitCard`, `isIgnoringBatteryOptimizations`), with a button to the app's settings page
+- [ ] 6D, **for the user, before the first APK is shared** (see REVIEW section 6D for the commands):
+  - [ ] 6D1. Make `release.jks` and `keystore.properties`, and back both up. Until then a release build is signed
+    with this PC's debug key, and an APK signed with one key cannot be updated by one signed with another
+  - [ ] 6D2. Add the release key's SHA-1 to the Maps API key in Google Cloud, or the map stays blank
+  - [ ] 6D6. Phase 2 on a real phone: start a trip, a 5 minute reminder with the phone locked, a platform alert,
+    the widget, a reboot
+  - [ ] 6D7. Smoke test of the release build on a phone: NS search, GPS search, bus stop board, save a trip, kill
+    and reopen it, open the map
+- [x] 6E. One tap on Later or Earlier no longer starts up to five requests: `TransitRepository.isLoadingJourneys`
+  tells `JourneyPlanner.later` and `earlier` that an empty answer is still on its way (`JourneyPlannerTest`). The
+  platform alert banner sits above the dock on Planner and Departures (`LocalDockHeightSink`, `bannerLift`).
+  **Left open:** a fresh install still starts with Eindhoven as the destination (the user chose "last destination"
+  over an empty one, and a new install has no last one)
+
+**How to check Phase 6 on a device** (nobody has yet): install the debug build, allow location, and look at:
+the Planner opening on "Huidige locatie" with journeys loading at once | the glass dock and its folded pill over
+scrolling journeys, in dark and light | the blur under the title while scrolling | a journey sheet over a blurred
+Planner | Departures' glass station bar | Settings: version in the header, both new switches, the amber battery card.
+Then scroll the Planner for 10 s and read `dumpsys gfxinfo nl.nanartravel.app` (REVIEW 6C has the budget).
 
 ## Phases 0 to 5: review plan (done)
 **Goal, in the user's words:** "a nicer 9292 app that fits my Samsung phone's UI aesthetics", for personal use and maybe a

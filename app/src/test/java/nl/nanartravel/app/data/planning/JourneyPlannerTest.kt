@@ -180,4 +180,42 @@ class JourneyPlannerTest {
         assertFalse(earlier.isEmpty())
         assertTrue(earlier.all { it.departure.isBefore(morning.first().departure) })
     }
+
+    /** A live source that knows the first search and is still loading every other one. */
+    private class StillLoading(private val known: MockTransitRepository = MockTransitRepository()) :
+        TransitRepository by known {
+        val asked = mutableListOf<LocalDateTime>()
+
+        override fun planJourneys(
+            fromId: String,
+            toId: String,
+            time: LocalDateTime,
+            mode: TimeMode,
+            options: JourneyOptions,
+        ): List<Journey> {
+            asked += time
+            return if (asked.size == 1) known.planJourneys(fromId, toId, time, mode, options) else emptyList()
+        }
+
+        override fun isLoadingJourneys(
+            fromId: String,
+            toId: String,
+            time: LocalDateTime,
+            mode: TimeMode,
+            options: JourneyOptions,
+        ): Boolean = true
+    }
+
+    @Test
+    fun aPageThatIsStillLoadingIsAskedForOnceAndNotFiveTimes() {
+        val source = StillLoading()
+        val waiting = JourneyPlanner(source)
+        val first = waiting.plan("ut", "ehv", time, TimeMode.DEPART)
+
+        assertTrue(waiting.later(first, "ut", "ehv", JourneyOptions.Default).isEmpty())
+        assertEquals("the first search and one for the next page", 2, source.asked.size)
+
+        assertTrue(waiting.earlier(first, "ut", "ehv", JourneyOptions.Default).isEmpty())
+        assertEquals(3, source.asked.size)
+    }
 }
