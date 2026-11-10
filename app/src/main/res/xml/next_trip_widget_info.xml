@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Refreshed by TripCheckWorker every 15 minutes and when the app opens, not by updatePeriodMillis. -->
+<!-- Next trip on the pinned saved route, 2x1 to 5x2. Redrawn by the app (see widget/Widgets.kt), never on a timer of its own: updatePeriodMillis is 0. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_next_trip_description"
-    android:initialLayout="@layout/widget_next_trip"
-    android:minWidth="180dp"
-    android:minHeight="80dp"
+    android:initialLayout="@layout/widget_trip_loading"
+    android:previewLayout="@layout/widget_trip_loading"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
     android:resizeMode="horizontal|vertical"
-    android:targetCellWidth="3"
-    android:targetCellHeight="1"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />

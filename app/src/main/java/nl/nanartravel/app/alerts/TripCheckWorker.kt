@@ -12,6 +12,7 @@ import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import nl.nanartravel.app.NanartravelApplication
+import nl.nanartravel.app.widget.Widgets
 
 /**
  * Looks for platform changes while the app is closed: on routes with alerts on, and on saved trips leaving soon. Runs
@@ -25,8 +26,8 @@ class TripCheckWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val soon = container.scheduledTrips.trips.first().filter { trip ->
             trip.journey.departure.isAfter(now) && trip.journey.departure.isBefore(now.plusHours(WATCH_HOURS))
         }
-        // The widget shows the pinned route even without alerts, so it is refreshed first.
-        NextTripWidget.update(applicationContext, container)
+        // The widgets show the pinned route and the board even without alerts, so they are refreshed first.
+        Widgets.updateAll(applicationContext, container)
         if (routes.isEmpty() && soon.isEmpty()) return Result.success()
         container.alertWatcher.check(routes, now)
         for (trip in soon) {

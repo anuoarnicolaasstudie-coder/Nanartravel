@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A line badge as in the app (OperatorBadge): the line's own colour, mode glyph and short name. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="22dp">
+
+    <ImageView
+        android:id="@+id/badge_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_pill" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:minWidth="34dp"
+        android:orientation="horizontal"
+        android:paddingStart="7dp"
+        android:paddingEnd="8dp">
+
+        <ImageView
+            android:id="@+id/badge_icon"
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:id="@+id/badge_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>

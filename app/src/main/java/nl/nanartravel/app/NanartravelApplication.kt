@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -22,6 +23,7 @@ import nl.nanartravel.app.alerts.AlarmReminderScheduler
 import nl.nanartravel.app.alerts.PlatformAlertWatcher
 import nl.nanartravel.app.alerts.PlatformNotifier
 import nl.nanartravel.app.alerts.NextTripWidget
+import nl.nanartravel.app.widget.Widgets
 import nl.nanartravel.app.alerts.TripCheckWorker
 import nl.nanartravel.app.data.local.MIGRATION_1_2
 import nl.nanartravel.app.data.local.MIGRATION_2_3
@@ -90,12 +92,21 @@ class NanartravelApplication : Application() {
             container.scheduledTrips.resyncAlarms()
         }
         TripCheckWorker.schedule(this)
-        // At start, and again whenever the route the widget shows is saved, pinned, unpinned or deleted.
+        // The widgets, at start and whenever what they show changes: the route the Next trip widget shows is saved,
+        // pinned or deleted, the Departures board moves to another station, or the theme or language changes.
+        val looks = combine(container.settings.themeMode, container.settings.language) { theme, language -> theme to language }
         container.appScope.launch {
             container.savedRoutes.routes
                 .map { routes -> NextTripWidget.routeOf(routes)?.let { Triple(it.id, it.from.id, it.to.id) } }
+                .combine(looks) { route, look -> route to look }
                 .distinctUntilChanged()
-                .collectLatest { NextTripWidget.update(this@NanartravelApplication, container) }
+                .collectLatest { Widgets.updateTrip(this@NanartravelApplication, container) }
+        }
+        container.appScope.launch {
+            container.settings.boardStationJson
+                .combine(looks) { station, look -> station to look }
+                .distinctUntilChanged()
+                .collectLatest { Widgets.updateBoard(this@NanartravelApplication, container) }
         }
         // Only while the app is on screen: a poll every 30 seconds in the background costs battery and data.
         container.appScope.launch {

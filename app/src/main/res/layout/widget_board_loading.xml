@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Departures while it loads, and its preview in the widget picker: shapes only, as the app's skeleton cards. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:padding="@dimen/widget_padding">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+        <ImageView android:layout_width="140dp" android:layout_height="16dp" android:layout_marginTop="0dp" android:importantForAccessibility="no" android:src="@drawable/widget_skeleton" android:scaleType="fitXY" />
+        <ImageView android:layout_width="match_parent" android:layout_height="22dp" android:layout_marginTop="14dp" android:importantForAccessibility="no" android:src="@drawable/widget_skeleton" android:scaleType="fitXY" />
+        <ImageView android:layout_width="match_parent" android:layout_height="22dp" android:layout_marginTop="14dp" android:importantForAccessibility="no" android:src="@drawable/widget_skeleton" android:scaleType="fitXY" />
+        <ImageView android:layout_width="match_parent" android:layout_height="22dp" android:layout_marginTop="14dp" android:importantForAccessibility="no" android:src="@drawable/widget_skeleton" android:scaleType="fitXY" />
+    </LinearLayout>
+</FrameLayout>

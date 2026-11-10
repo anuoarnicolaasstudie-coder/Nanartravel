@@ -84,6 +84,24 @@ The review lists what was kept and what was undone (W1 to W8).
   changes (`NextTripWidget.routeOf`), and `update` draws the route first and the times when they arrive.
   **Not seen on the phone yet.** Version 0.9.4 (5)
 
+- [x] 6I. Two home screen widgets in the app's style (the user's request, 2026-11-10). Code in `widget/`, the Next
+  trip provider stays `alerts/NextTripWidget` (placed widgets are bound to that class name).
+  - **Next trip**: the pinned saved route (else the first). 2x1: departure time, delay, line and platform. 4x2:
+    times door to door, status capsule (on time green, delay amber up to `MINOR_DELAY_MINUTES`, red above), the
+    walk and each ride as line badges in their own colours, duration, platform (amber when changed), "Leave 15:30"
+    when there is a walk first. A tap plans that route in the Planner (`MainActivity.EXTRA_SAVED_ROUTE_ID`).
+  - **Departures**: the station last opened on the Departures tab (`SettingsRepository.boardStationJson`, never the
+    GPS board), else the tab's first built-in station. Departures now also opens on that station. One to six rows by height, each with badge, destination,
+    platform, planned time and delay or "cancelled". A refresh button, the time of the last fetch, a tap opens the tab.
+  - Look: the app's glass fallback colours (a widget cannot blur), a faint blue glow top left, a hairline edge, the
+    launcher's own corner radius from Android 12. The app's theme setting applies (`WidgetTheme`): "System" sends
+    light and dark colours along from Android 12 so a theme switch needs no redraw. Copy in `ui/i18n/WidgetStrings.kt`.
+  - The picker preview and the first draw are skeleton shapes, never made-up times.
+  - **Refresh, kept light** (see the comment on `widget/Widgets`): no `updatePeriodMillis`. The app redraws when what
+    a widget shows changes, `TripCheckWorker` every 15 min, and a non-waking `setWindow` alarm when the shown trip or
+    top row has left (with the screen off it waits). The board reuses its last answer for 10 min while 3 rows are left.
+  Version 0.9.5 (6)
+
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as
   the app uses **no map ID** (cloud styling makes it `Dynamic Maps`, 10,000 free loads a month, then paid), no

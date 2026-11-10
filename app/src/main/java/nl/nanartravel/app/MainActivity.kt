@@ -31,12 +31,16 @@ class MainActivity : ComponentActivity() {
     /** The tab an app shortcut asked for. */
     private var openTab by mutableStateOf<AppTab?>(null)
 
+    /** The saved route a tap on the Next trip widget asks to plan. */
+    private var openRouteId by mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Only on a fresh start: after a rotation the same intent must not reopen the trip.
         if (savedInstanceState == null) {
             openTripId = intent.scheduledTripId()
             openTab = intent.requestedTab()
+            openRouteId = intent.savedRouteId()
         }
         enableEdgeToEdge()
         // The floating bar's own blur keeps the navigation area legible; no system scrim on top of it.
@@ -77,6 +81,8 @@ class MainActivity : ComponentActivity() {
                         onTripOpened = { openTripId = null },
                         openTab = openTab,
                         onTabOpened = { openTab = null },
+                        openRouteId = openRouteId,
+                        onRouteOpened = { openRouteId = null },
                     )
                 }
             }
@@ -88,13 +94,21 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         openTripId = intent.scheduledTripId()
         openTab = intent.requestedTab()
+        openRouteId = intent.savedRouteId()
     }
+
+    private fun Intent.savedRouteId(): Long? =
+        getLongExtra(EXTRA_SAVED_ROUTE_ID, -1L).takeIf { it >= 0 }
 
     private fun Intent.requestedTab(): AppTab? =
         getStringExtra(EXTRA_TAB)?.let { name -> AppTab.entries.firstOrNull { it.name == name } }
 
-    private companion object {
+    companion object {
+        /** An [AppTab] name: app shortcuts and the widgets open that tab. */
         const val EXTRA_TAB = "nl.nanartravel.app.extra.TAB"
+
+        /** A saved route's id: the Next trip widget opens it in the Planner. */
+        const val EXTRA_SAVED_ROUTE_ID = "nl.nanartravel.app.extra.SAVED_ROUTE_ID"
     }
 
     private fun Intent.scheduledTripId(): Long? =

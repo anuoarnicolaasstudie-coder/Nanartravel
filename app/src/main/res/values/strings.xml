@@ -8,4 +8,6 @@
     <string name="shortcut_departures_long">Live departures</string>
     <string name="shortcut_saved_short">Saved</string>
     <string name="shortcut_saved_long">Saved trips and routes</string>
+    <string name="widget_departures_label">Departures</string>
+    <string name="widget_departures_description">The next departures from your station</string>
 </resources>

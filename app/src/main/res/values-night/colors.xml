@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="canvas">#FF000000</color>
+    <color name="widget_surface">#F526262A</color>
+    <color name="widget_stroke">#2EFFFFFF</color>
+    <color name="widget_glow">#2E3E8BFF</color>
+    <color name="widget_chip">#1FFFFFFF</color>
+    <color name="widget_text_primary">#FFFFFFFF</color>
+    <color name="widget_text_secondary">#FFA8A8B3</color>
+    <color name="widget_text_tertiary">#FF8E8E99</color>
+    <color name="widget_accent">#FF3E8BFF</color>
+    <color name="widget_skeleton">#1FFFFFFF</color>
 </resources>

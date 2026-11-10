@@ -51,6 +51,20 @@
                 android:resource="@xml/next_trip_widget_info" />
         </receiver>
         <receiver
+            android:name=".widget.DeparturesWidget"
+            android:exported="false"
+            android:label="@string/widget_departures_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/departures_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WidgetRedrawReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".alerts.DepartureReminderReceiver"
             android:exported="false">
             <intent-filter>

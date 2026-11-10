@@ -106,6 +106,19 @@ class SettingsRepository(context: Context) {
         }.apply()
     }
 
+    /**
+     * The board last opened on Departures (a [nl.nanartravel.app.data.local.JourneyCodec] station), or null.
+     * Departures opens on it again, and the Departures widget shows it. Never the GPS position.
+     */
+    private val _boardStationJson = MutableStateFlow(prefs.getString(KEY_BOARD_STATION, null))
+    val boardStationJson: StateFlow<String?> = _boardStationJson.asStateFlow()
+
+    fun setBoardStation(json: String) {
+        if (json == _boardStationJson.value) return
+        prefs.edit().putString(KEY_BOARD_STATION, json).apply()
+        _boardStationJson.value = json
+    }
+
     /** Platform changes already announced, so a restart does not announce them again. */
     fun notifiedAlertKeys(): List<String> =
         prefs.getString(KEY_NOTIFIED_ALERTS, null)?.split(ALERT_KEY_SEPARATOR).orEmpty()
@@ -130,6 +143,7 @@ class SettingsRepository(context: Context) {
         const val KEY_LAST_FROM = "last_from_station"
         const val KEY_LAST_TO = "last_to_station"
         const val KEY_NOTIFIED_ALERTS = "notified_alert_keys"
+        const val KEY_BOARD_STATION = "board_station"
         const val ALERT_KEY_SEPARATOR = "\n"
     }
 }

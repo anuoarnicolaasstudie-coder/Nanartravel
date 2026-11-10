@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tonal capsule on the widget card, in the light theme, for a theme forced in the app: status and platform. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#140B0B18" />
+    <corners android:radius="12dp" />
+</shape>

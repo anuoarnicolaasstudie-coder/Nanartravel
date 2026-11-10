@@ -6,4 +6,6 @@
     <string name="shortcut_departures_long">Live vertrektijden</string>
     <string name="shortcut_saved_short">Opgeslagen</string>
     <string name="shortcut_saved_long">Opgeslagen reizen en trajecten</string>
+    <string name="widget_departures_label">Vertrektijden</string>
+    <string name="widget_departures_description">De volgende vertrekken van je station</string>
 </resources>

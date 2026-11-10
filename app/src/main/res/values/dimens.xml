@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget corners: the app's CardShape. From Android 12 the launcher's own radius, so One UI's widgets match. -->
+    <dimen name="widget_radius">26dp</dimen>
+    <dimen name="widget_padding">16dp</dimen>
+</resources>

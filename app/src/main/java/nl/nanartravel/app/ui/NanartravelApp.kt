@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import nl.nanartravel.app.data.model.TrainDetails
 import kotlinx.coroutines.flow.map
@@ -79,6 +80,8 @@ fun NanartravelApp(
     onTripOpened: () -> Unit = {},
     openTab: AppTab? = null,
     onTabOpened: () -> Unit = {},
+    openRouteId: Long? = null,
+    onRouteOpened: () -> Unit = {},
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -217,7 +220,8 @@ fun NanartravelApp(
     StartAtCurrentLocationEffect(
         container = container,
         plannerVm = plannerVm,
-        arrivedWithDestination = openTripId != null || (openTab != null && openTab != AppTab.PLANNER),
+        arrivedWithDestination = openTripId != null || openRouteId != null ||
+            (openTab != null && openTab != AppTab.PLANNER),
     )
 
     // Arriving from an app shortcut.
@@ -226,6 +230,16 @@ fun NanartravelApp(
             currentTab = openTab
             onTabOpened()
         }
+    }
+
+    // Arriving from the Next trip widget: plan its route.
+    LaunchedEffect(openRouteId) {
+        val id = openRouteId ?: return@LaunchedEffect
+        container.savedRoutes.routes.first().firstOrNull { it.id == id }?.let { route ->
+            plannerVm.selectSavedRoute(route)
+            currentTab = AppTab.PLANNER
+        }
+        onRouteOpened()
     }
 
     // Arriving from a reminder notification: show that trip in the Opgeslagen tab.

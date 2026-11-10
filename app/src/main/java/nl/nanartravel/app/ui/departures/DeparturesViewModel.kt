@@ -18,6 +18,7 @@ import nl.nanartravel.app.data.location.LocationTracker
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.Disruption
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.local.JourneyCodec
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.repository.SettingsRepository
 import nl.nanartravel.app.data.repository.TransitRepository
@@ -56,7 +57,11 @@ class DeparturesViewModel(
     private val locationTracker: LocationTracker? = null,
 ) : ViewModel() {
 
-    private val defaultStation = transit.boardStations.first()
+    /** The board opened last, also when it was a searched stop, else the first built-in one. */
+    private val defaultStation = settings?.boardStationJson?.value
+        ?.let(JourneyCodec::decodeStation)
+        ?.let { stored -> transit.station(stored.id) ?: stored.also(transit::registerDynamicStation) }
+        ?: transit.boardStations.first()
     private val selectedStation = MutableStateFlow(defaultStation)
     private val boardMode = MutableStateFlow(BoardMode.DEPARTURES)
     private val selectedMode = MutableStateFlow<TransitMode?>(null)
@@ -144,6 +149,8 @@ class DeparturesViewModel(
     fun selectStation(station: Station) {
         transit.registerDynamicStation(station)
         selectedStation.value = station
+        // Remembered for the next start and for the Departures widget. "Near me" moves with the traveller.
+        if (!station.isCurrentLocation) settings?.setBoardStation(JourneyCodec.encodeStation(station))
     }
 
     /** "Near me": the board of every stop around the GPS position. [onUnavailable] runs without a position. */
