@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vehicle Sprite Studio</title>
+<style>
+  :root { --bg: #ececf1; --card: #ffffff; --ink: #0b0b0f; --muted: #63636e; --line: #c9cbd2; --accent: #3e8bff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #000; --card: #1c1c22; --ink: #fff; --muted: #a8a8b3; --line: #3a3a42; } }
+  body { margin: 0; padding: 20px 16px 40px; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; } p { color: var(--muted); margin: 0 0 16px; max-width: 70ch; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 12px 20px; background: var(--accent); color: #fff; cursor: pointer; }
+  #status { margin-left: 12px; color: var(--muted); }
+  .row { display: grid; grid-template-columns: 170px auto auto auto; gap: 16px; align-items: center; margin-top: 18px; }
+  .card { background: var(--card); border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .dark { background: #1c1c22; } .light { background: #fff; }
+  .track { position: relative; width: 300px; height: 40px; }
+  .track::before { content: ''; position: absolute; left: 0; right: 0; top: 18px; height: 4px; border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent) 52%, var(--line) 52%); }
+  .track canvas { position: absolute; left: 37%; top: 0; width: 80px; height: 40px; }
+  .hero { width: 96px; height: 64px; } .big { width: 288px; height: 192px; } .bigtrack { width: 240px; height: 120px; }
+  .missing { color: var(--muted); grid-column: 2 / -1; }
+  @media (max-width: 760px) { .row { grid-template-columns: 1fr; } .track { width: 100%; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<h1>Vehicle sprite studio</h1>
+<p>Each model in two fixed views: the 3/4 header view (camera-orbit -35deg 75deg) and straight from above for the
+progress line (90deg 0deg), with studio light and a contact shadow. Export writes transparent xxxhdpi PNGs into the app.</p>
+<button id="export">Export all to the app</button><span id="status">Loading models…</span>
+<div id="rows"></div>
+<script type="module" src="page.js"></script>
+</body>
+</html>

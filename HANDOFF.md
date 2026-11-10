@@ -140,6 +140,21 @@ The review lists what was kept and what was undone (W1 to W8).
   train in the header while walking to it, and the top-down train on the line during a ride, placed by GPS
   (`docs/live-trip`). Not seen: bus, tram and metro on a real trip, and Samsung's Now Bar. Version 0.9.7 (8)
 
+- [x] 6L. Real 3D models for the Live Update vehicles (the user's request, 2026-11-10, replacing 6K's drawn art where
+  a model exists). **Sprite studio** in `tools/vehicle-sprites`: `python tools/vehicle-sprites/serve.py` (or the
+  `vehicle-sprites` entry in `.claude/launch.json`), open http://localhost:8777. Three.js (r169 from jsDelivr) loads
+  each `.glb` in `models/` with neutral studio light (`RoomEnvironment`, `NeutralToneMapping`) and a contact shadow
+  (`shadow.js`), in two locked views (`vehicles.js`, angles in model-viewer's camera-orbit terms): the header at
+  -35deg 75deg (perspective, framed on the nose by `heroFocus`/`heroDistance`) and the line at 90deg 0deg (truly
+  orthographic, nose right). The left end fades where the vehicle runs out of the picture. "Export all to the app"
+  writes transparent PNGs at 4 px per dp into `res/drawable-xxxhdpi` (`vehicle_<id>_hero` 384x256 for 96x64 dp,
+  `vehicle_<id>_track` 160x80 for the 40x20 dp tracker). Three.js rather than `<model-viewer>`: model-viewer has no
+  orthographic camera, and the export needs exact framing.
+  Models (SketchUp exports from the user, Y up, along X, materials made double-sided): `ns_ic_virm.glb` (VIRM-6) and
+  `ns_spr_slt.glb` (SLT). `VehicleSprites` maps NS Intercity and Sprinter to them (only in NS yellow). **No models yet
+  for bus, tram and metro** (`uov_bus.glb`, `gvb_tram.glb`, `ret_metro.glb` are listed in `vehicles.js`): those still
+  use 6K's drawn art until the files are added, exported and mapped in `VehicleSprites`. Version 0.9.8 (9)
+
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as
   the app uses **no map ID** (cloud styling makes it `Dynamic Maps`, 10,000 free loads a month, then paid), no

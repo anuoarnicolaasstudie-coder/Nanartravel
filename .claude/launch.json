@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "vehicle-sprites",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tools/vehicle-sprites/serve.py"],
+      "port": 8777
+    }
+  ]
+}
