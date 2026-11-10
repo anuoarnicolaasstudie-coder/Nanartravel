@@ -22,7 +22,15 @@ what to undo (W1 to W8).
   position, rounded to about 100 m, in the trip cache key. Setting "Start bij huidige locatie" (on). The permission is
   asked once, at the first start. A refusal for good opens the app's settings page (`util/AppSettingsLink.kt`).
   Tests: `StartAtLocationTest`, `DoorToDoorNsDetailsTest.aMovedGpsPosition...`. **Not seen on a device yet**
-- [ ] 6C. More blur and glass: per-screen backdrop, glass dock and station bar, blur under the title, sheet blur back
+- [x] 6C. More glass. Each screen records its list (`listBackdrop` in `OneUiViewingInteractionLayout`, handed down as
+  `LocalScreenBackdrop`), so glass inside a screen can blur it: the Planner dock and folded pill (`SearchDock.kt`,
+  new colour `dockGlass`), the Departures station bar, and the edge under the title (was a gradient). Sheets blur
+  the screen behind them again and have a frosted container (`HostViewBlur`, `sheetGlass`), off in battery saver.
+  The Planner dims itself 0.2 behind a sheet (0.55 without blur). Two soft glows low on the canvas give the dock
+  colour to blur, cards have a faint top light. **Dropped from the plan:** stronger glows everywhere (small text on
+  the canvas would fall under 4.5:1: it is 3.96 at a glow centre in light mode already), and blur under the dock
+  (the gradient there still hides the slivers, and the app-wide edge fade already blurs that strip).
+  **Compiled only: nobody has looked at it yet.** Check dock legibility in both themes and scroll jank on the phone
 - [ ] 6D. Before an APK leaves the PC: release key, Maps key SHA-1, version number, crash report, battery hint,
   Phase 2 on a real phone, release smoke test
 - [ ] 6E. Smaller fixes: Later/Earlier request storm, alert banner over the dock, first-run destination

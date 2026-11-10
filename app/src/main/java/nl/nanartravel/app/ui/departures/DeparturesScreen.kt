@@ -2,7 +2,6 @@ package nl.nanartravel.app.ui.departures
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +44,7 @@ import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.ChipShape
 import nl.nanartravel.app.ui.components.CrowdIndicator
 import nl.nanartravel.app.ui.components.DelayChip
+import nl.nanartravel.app.ui.components.LocalScreenBackdrop
 import nl.nanartravel.app.ui.components.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.components.OneUiChip
 import nl.nanartravel.app.ui.components.OneUiEmptyCard
@@ -60,8 +60,10 @@ import nl.nanartravel.app.ui.components.PillShape
 import nl.nanartravel.app.ui.components.ScreenMargin
 import nl.nanartravel.app.ui.components.StatusBadge
 import nl.nanartravel.app.ui.components.fullBleed
+import nl.nanartravel.app.ui.components.glassSurface
 import nl.nanartravel.app.ui.components.groupedShape
 import nl.nanartravel.app.ui.components.oneUiBouncyClickable
+import nl.nanartravel.app.ui.components.rememberBackdropState
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.serviceMessage
 import nl.nanartravel.app.ui.planner.StationPickerSheet
@@ -184,9 +186,15 @@ fun DeparturesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .clip(PillShape)
-                    .background(c.sheetSolid)
-                    .border(1.dp, c.divider, PillShape),
+                    // Frosted glass over the departures scrolling under it, as the Planner's search dock.
+                    .glassSurface(
+                        colors = c,
+                        backdrop = LocalScreenBackdrop.current ?: rememberBackdropState(),
+                        shape = PillShape,
+                        tint = c.dockGlass,
+                        fallbackTint = c.sheetSolid,
+                    )
+                    .clip(PillShape),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 StationSelectorChipRow(

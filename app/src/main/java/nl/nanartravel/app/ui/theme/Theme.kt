@@ -48,6 +48,8 @@ data class NanarColors(
     val glassShadow: Color,
     /** Selected capsule inside the floating bar. */
     val glassSelected: Color,
+    /** Tint of glass that carries text and controls (the search dock): heavier than [glassTint], so they stay readable. */
+    val dockGlass: Color,
     /** Tint of the soft blur where content scrolls under the app bar and floating bar. */
     val edgeTint: Color,
     val segmentThumb: Color,
@@ -85,6 +87,7 @@ val DarkNanarColors = NanarColors(
     glassStroke = Color(0x2EFFFFFF),
     glassShadow = Color(0x80000000),
     glassSelected = Color(0x26FFFFFF),
+    dockGlass = Color(0xB8141418),
     edgeTint = Color(0x8C000000),
     segmentThumb = Color(0xCC3C3C44),
     switchTrackOff = Color(0xFF4A4A52),
@@ -120,6 +123,7 @@ val LightNanarColors = NanarColors(
     glassStroke = Color(0xB3FFFFFF),
     glassShadow = Color(0x26000000),
     glassSelected = Color(0x1A0B0B14),
+    dockGlass = Color(0xC7F7F7FA),
     edgeTint = Color(0x99F0F1F6),
     segmentThumb = Color(0xCCFFFFFF),
     switchTrackOff = Color(0xFFB4B4BC),

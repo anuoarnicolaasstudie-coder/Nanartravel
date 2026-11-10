@@ -97,6 +97,7 @@ import nl.nanartravel.app.ui.components.PressableSurface
 import nl.nanartravel.app.ui.components.ScreenMargin
 import nl.nanartravel.app.ui.components.SquircleCard
 import nl.nanartravel.app.ui.components.StatusBadge
+import nl.nanartravel.app.ui.components.LocalNanarPowerState
 import nl.nanartravel.app.ui.components.fullBleed
 import nl.nanartravel.app.ui.components.groupedShape
 import nl.nanartravel.app.ui.components.oneUiBouncyClickable
@@ -186,6 +187,9 @@ fun PlannerScreen(
         label = "TripDetailsSheetProgress",
     )
 
+    // The sheet blurs the screen behind it. A light dim on top is enough then; without blur it has to do the work.
+    val behindSheetDim = if (LocalNanarPowerState.current.isLowPowerEffective) 0.55f else 0.2f
+
     OneUiViewingInteractionLayout(
         title = s.tabPlanner,
         compactTitle = "${state.fromStation.shortName} → ${state.toStation.shortName}",
@@ -200,7 +204,7 @@ fun PlannerScreen(
             .drawWithContent {
                 drawContent()
                 if (sheetProgress > 0f) {
-                    drawRect(Color.Black.copy(alpha = 0.55f * sheetProgress))
+                    drawRect(Color.Black.copy(alpha = behindSheetDim * sheetProgress))
                 }
             },
         isRefreshing = state.isRefreshing,

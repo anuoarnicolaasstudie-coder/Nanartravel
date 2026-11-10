@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -120,6 +121,8 @@ fun OneUiViewingInteractionLayout(
     val layoutDirection = LocalLayoutDirection.current
     val safeArea = WindowInsets.safeDrawing.asPaddingValues()
     val bottomClearance = floatingBarClearance()
+    // What scrolls on this screen, recorded so the glass floating over it (title edge, dock) can blur it.
+    val listBackdrop = rememberBackdropState()
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val topBarBottom = safeArea.calculateTopPadding() + TopBarHeight
@@ -219,6 +222,8 @@ fun OneUiViewingInteractionLayout(
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(dockScrollConnection)
+                // The glow is recorded too: it is what gives the glass over it its colour.
+                .backdropSource(listBackdrop)
                 .ambientBackground(c, primaryGlow, secondaryGlow),
         ) {
             if (onRefresh != null) {
@@ -237,21 +242,23 @@ fun OneUiViewingInteractionLayout(
         val edgeHeight = topBarBottom + pinnedHeight + TopEdgeOverhang
         val scrolledUnderRangePx = with(androidx.compose.ui.platform.LocalDensity.current) { ScrolledUnderRange.toPx() }
         val topFadeStop = (edgeHeight - TopEdgeFade) / edgeHeight
+        // The list melts into a blur where it scrolls under the title, as it does under the navigation bar.
+        val topEdgeMask = remember(topFadeStop) {
+            Brush.verticalGradient(0f to Color.Black, topFadeStop to Color.Black, 1f to Color.Transparent)
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(edgeHeight)
-                .graphicsLayer {
-                    alpha = (viewingScrollPx() / scrolledUnderRangePx).coerceIn(0f, 1f)
-                }
-                .drawWithCache {
-                    val brush = Brush.verticalGradient(
-                        0f to c.canvas,
-                        topFadeStop to c.canvas.copy(alpha = 0.92f),
-                        1f to Color.Transparent,
-                    )
-                    onDrawBehind { drawRect(brush) }
-                },
+                .frostedGlass(
+                    backdrop = listBackdrop,
+                    shape = RectangleShape,
+                    tint = c.edgeTint,
+                    fallbackTint = c.canvas.copy(alpha = 0.92f),
+                    blurRadius = 16.dp,
+                    mask = topEdgeMask,
+                    alpha = { (viewingScrollPx() / scrolledUnderRangePx).coerceIn(0f, 1f) },
+                ),
         )
 
         if (pinnedBar != null) {
@@ -301,10 +308,12 @@ fun OneUiViewingInteractionLayout(
                     .onSizeChanged { dockPx = max(dockPx, it.height) },
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                bottomDock(isDockCompact || tooLowForOpenDock) {
-                    isDockCompact = false
-                    dockScrollConnection.accumulatedScrollPx = 0f
-                    dockScope.launch { listState.animateScrollToItem(0) }
+                CompositionLocalProvider(LocalScreenBackdrop provides listBackdrop) {
+                    bottomDock(isDockCompact || tooLowForOpenDock) {
+                        isDockCompact = false
+                        dockScrollConnection.accumulatedScrollPx = 0f
+                        dockScope.launch { listState.animateScrollToItem(0) }
+                    }
                 }
             }
         }

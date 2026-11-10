@@ -113,6 +113,13 @@ fun SquircleCard(
             listOf(c.glassStroke, c.glassStroke.copy(alpha = c.glassStroke.alpha * 0.3f)),
         )
     }
+    // A little light from above, as on a pane of glass. Fades out before it reaches the text in the middle.
+    val sheen = remember(c.glassStroke) {
+        Brush.verticalGradient(
+            0f to c.glassStroke.copy(alpha = c.glassStroke.alpha * 0.25f),
+            0.45f to Color.Transparent,
+        )
+    }
     val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
@@ -125,6 +132,7 @@ fun SquircleCard(
             )
             .clip(CardShape)
             .background(color)
+            .background(sheen)
             .border(width = 0.75.dp, brush = stroke, shape = CardShape)
             .then(
                 if (onClick != null) {

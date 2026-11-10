@@ -4,8 +4,6 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.updateTransition
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,22 +16,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import nl.nanartravel.app.ui.components.LocalScreenBackdrop
+import nl.nanartravel.app.ui.components.PillShape
+import nl.nanartravel.app.ui.components.glassSurface
+import nl.nanartravel.app.ui.components.oneUiBouncyClickable
+import nl.nanartravel.app.ui.components.rememberBackdropState
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.theme.OneUiMotion
 
 /**
  * Single persistent bottom container that physically morphs its corner radius and bounds between the expanded
@@ -48,6 +54,7 @@ fun SmoothPlannerBottomDock(
     modifier: Modifier = Modifier,
 ) {
     val c = Nanar.colors
+    val expandLabel = currentStrings.expandPlanner
     val transition = updateTransition(targetState = isCollapsed, label = "PlannerDockTransition")
     val progress by transition.animateFloat(
         transitionSpec = { spring(dampingRatio = 0.86f, stiffness = 460f) },
@@ -57,24 +64,20 @@ fun SmoothPlannerBottomDock(
         transitionSpec = { spring(dampingRatio = 0.86f, stiffness = 460f) },
         label = "DockCornerRadius",
     ) { collapsed -> if (collapsed) 36.dp else 26.dp }
-    val borderStroke = remember(c.glassStroke) {
-        BorderStroke(
-            width = 0.75.dp,
-            brush = Brush.verticalGradient(
-                listOf(c.glassStroke, c.glassStroke.copy(alpha = c.glassStroke.alpha * 0.3f)),
-            ),
-        )
-    }
+    // Frosted glass over the journeys scrolling under it, like One UI's floating bars. Without a recorded screen
+    // behind it (a preview, an older phone, battery saver) it falls back to the solid sheet colour.
+    val backdrop = LocalScreenBackdrop.current ?: rememberBackdropState()
+    val shape = RoundedCornerShape(cornerRadius)
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(cornerRadius),
-        color = c.sheetSolid,
-        contentColor = c.textPrimary,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
-        border = borderStroke,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .glassSurface(c, backdrop, shape, tint = c.dockGlass, fallbackTint = c.sheetSolid)
+            .clip(shape)
+            // A tap between the controls must not land on the journey under the glass.
+            .pointerInput(Unit) {},
     ) {
+        CompositionLocalProvider(LocalContentColor provides c.textPrimary) {
         Layout(
             content = {
                 Box(
@@ -91,7 +94,18 @@ fun SmoothPlannerBottomDock(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = isCollapsed, onClick = onExpandClick)
+                        .then(
+                            if (isCollapsed) {
+                                Modifier.oneUiBouncyClickable(
+                                    onClick = onExpandClick,
+                                    shape = PillShape,
+                                    pressedScale = OneUiMotion.CardPressedScale,
+                                    onClickLabel = expandLabel,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .graphicsLayer {
                             alpha = ((progress - 0.50f) * 2.0f).coerceIn(0f, 1f)
                         },
@@ -116,6 +130,7 @@ fun SmoothPlannerBottomDock(
                     compactPlaceable.placeRelative(0, 0)
                 }
             }
+        }
         }
     }
 }
@@ -152,7 +167,7 @@ fun MorphingPlannerBottomBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
-                        contentDescription = s.expandPlanner,
+                        contentDescription = null,
                         tint = c.accent,
                         modifier = Modifier.size(20.dp),
                     )
@@ -165,7 +180,7 @@ fun MorphingPlannerBottomBar(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Surface(shape = RoundedCornerShape(50), color = c.accentContainer) {
+                Surface(shape = PillShape, color = c.accentContainer) {
                     Text(
                         text = departureLabel,
                         style = MaterialTheme.typography.labelMedium,

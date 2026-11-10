@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.drawWithCache
@@ -82,6 +83,13 @@ fun rememberBackdropState(): BackdropState {
     val layer = if (BackdropBlurSupported && !LocalInspectionMode.current) rememberGraphicsLayer() else null
     return remember(layer) { BackdropState(layer) }
 }
+
+/**
+ * The scrolling content of the screen a composable is on, for glass that floats over it inside that screen: the
+ * search dock, the station bar. The app-wide backdrop cannot serve them, as they are part of what it records.
+ * Null outside a screen, where such glass shows its opaque fallback.
+ */
+val LocalScreenBackdrop = staticCompositionLocalOf<BackdropState?> { null }
 
 /**
  * Records this node's content so that [frostedGlass] surfaces can sample it.
@@ -382,6 +390,10 @@ fun Modifier.ambientBackground(
         glowPaint(colors.ambientBlue, x = fw * 0.85f, y = fh * 0.44f, radius = fw * 0.85f),
         glowPaint(colors.ambientViolet, x = fw * 0.14f, y = fh * 0.66f, radius = fw * 0.88f),
         glowPaint(colors.ambientAmber, x = fw * 0.15f, y = fh * 0.92f, radius = fw * 1.15f),
+        // Low on the screen, behind the dock and the navigation bar: glass needs colour behind it to look like glass.
+        // Kept away from the middle, where small text stands straight on the canvas and needs its contrast.
+        glowPaint(colors.ambientBlue, x = fw * 0.95f, y = fh * 1.00f, radius = fw * 0.90f),
+        glowPaint(colors.ambientAmber, x = fw * 0.30f, y = fh * 1.02f, radius = fw * 0.70f),
     )
     for (paint in glows) {
         bmpCanvas.drawRect(0f, 0f, fw, fh, paint)
