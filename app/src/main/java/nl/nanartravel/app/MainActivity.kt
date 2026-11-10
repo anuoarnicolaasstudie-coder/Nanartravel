@@ -22,6 +22,8 @@ import nl.nanartravel.app.ui.components.AppTab
 import nl.nanartravel.app.ui.i18n.LocalAppStrings
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.data.local.JourneyCodec
+import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.ui.theme.NanartravelTheme
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +36,9 @@ class MainActivity : ComponentActivity() {
     /** The saved route a tap on the Next trip widget asks to plan. */
     private var openRouteId by mutableStateOf<Long?>(null)
 
+    /** From and to, after a missed ride: "Other trips" on the notification. */
+    private var openPlan by mutableStateOf<Pair<Station, Station>?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Only on a fresh start: after a rotation the same intent must not reopen the trip.
@@ -41,6 +46,7 @@ class MainActivity : ComponentActivity() {
             openTripId = intent.scheduledTripId()
             openTab = intent.requestedTab()
             openRouteId = intent.savedRouteId()
+            openPlan = intent.requestedPlan()
         }
         enableEdgeToEdge()
         // The floating bar's own blur keeps the navigation area legible; no system scrim on top of it.
@@ -83,6 +89,8 @@ class MainActivity : ComponentActivity() {
                         onTabOpened = { openTab = null },
                         openRouteId = openRouteId,
                         onRouteOpened = { openRouteId = null },
+                        openPlan = openPlan,
+                        onPlanOpened = { openPlan = null },
                     )
                 }
             }
@@ -95,6 +103,13 @@ class MainActivity : ComponentActivity() {
         openTripId = intent.scheduledTripId()
         openTab = intent.requestedTab()
         openRouteId = intent.savedRouteId()
+        openPlan = intent.requestedPlan()
+    }
+
+    private fun Intent.requestedPlan(): Pair<Station, Station>? {
+        val from = getStringExtra(EXTRA_PLAN_FROM)?.let(JourneyCodec::decodeStation) ?: return null
+        val to = getStringExtra(EXTRA_PLAN_TO)?.let(JourneyCodec::decodeStation) ?: return null
+        return from to to
     }
 
     private fun Intent.savedRouteId(): Long? =
@@ -109,6 +124,10 @@ class MainActivity : ComponentActivity() {
 
         /** A saved route's id: the Next trip widget opens it in the Planner. */
         const val EXTRA_SAVED_ROUTE_ID = "nl.nanartravel.app.extra.SAVED_ROUTE_ID"
+
+        /** Two stations as `JourneyCodec` writes them: the Planner opens on that route, leaving now. */
+        const val EXTRA_PLAN_FROM = "nl.nanartravel.app.extra.PLAN_FROM"
+        const val EXTRA_PLAN_TO = "nl.nanartravel.app.extra.PLAN_TO"
     }
 
     private fun Intent.scheduledTripId(): Long? =

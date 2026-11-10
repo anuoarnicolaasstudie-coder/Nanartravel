@@ -102,6 +102,33 @@ The review lists what was kept and what was undone (W1 to W8).
     top row has left (with the screen off it waits). The board reuses its last answer for 10 min while 3 rows are left.
   Version 0.9.5 (6)
 
+- [x] 6J. The live trip as an Android 17 Live Update that follows the traveller (the user's request, 2026-11-10;
+  **the user's phone runs Android 17**, API 37, which `compileSdk`/`targetSdk` already are).
+  - **Look** (`TripNotifications`): `NotificationCompat.ProgressStyle` (androidx core 1.19.1), the system template a
+    promoted notification must use (no custom views). The journey is one line: a segment per leg in its line's colour
+    (walks grey), a point where each ride starts, a destination flag, and the traveller as the vehicle of the current
+    leg in a disc of the line's colour (`TripIcons`, side views `ic_trip_bus/train/tram/metro`, `ic_trip_walk`).
+    Status "Arrive 17:05 · On time" in the Android 17 semantic colours (`SEMANTIC_STYLE_SAFE/CAUTION/DANGER`). The
+    chip (`setShortCriticalText`) shows minutes to the next step while tracked.
+  - **Position** (`TripTracks`, pure, `TripTrackTest`): from GPS when the phone is on the leg's line
+    (`TripGeometry.toleranceMeters`: 300 m on a real track, up to 2 km on straight stop-to-stop lines), else the clock.
+  - **Tracking** (`TripTrackingService`): a `location` foreground service, started only by Start trip (Android allows
+    while-in-use location for a service started from the screen), fixes every 10 s but only after 10 m moved, a tick
+    every 20 s, live times every 3 min. Without location permission the trip runs on the clock as before.
+  - **Missed ride** (`MissedRides`, pure, `MissedRidesTest`; `TripWatcher`): from 75 s after a ride's live departure,
+    for 15 min: still at the stop while the timetable has it 500 m gone, or off its line. Two fixes 30 s apart must
+    agree. Still on a late previous ride means the connection is lost. `TripReplanner` asks the planner for the next
+    trip from here (or from the late ride's last stop). The Live Update turns red with that trip, one alert rings
+    (channel `trip_missed`), with "Take 17:08" (`ACTION_TAKE_ALTERNATIVE`; with the time, a longer label is cut off
+    at three buttons) and "Other trips" (the Planner, `MainActivity.EXTRA_PLAN_FROM/TO`). Back on the ride after all
+    clears it.
+  - Arrival now has its own notification id, so stopping the trip no longer removes "You have arrived" at once.
+  **Seen on the API 37 emulator** with live NS data: the promoted Live Update (walker on the line, train segment,
+  boarding point, flag, "Arrive 17:55 · +4 min" in red), the "9 min" status bar chip, the service in the foreground
+  with type location, a real miss (started the IC of 16:54, stayed at Utrecht Centraal: at 16:57 "Missed the IC 3559
+  at 16:54", "Take the IC 2761 at 17:08 · Platform 15", chip "Missed"), and taking that trip. **Not seen yet**: the
+  vehicle icon during a ride, Samsung's Now Bar, and a walk along real streets. Version 0.9.6 (7)
+
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as
   the app uses **no map ID** (cloud styling makes it `Dynamic Maps`, 10,000 free loads a month, then paid), no

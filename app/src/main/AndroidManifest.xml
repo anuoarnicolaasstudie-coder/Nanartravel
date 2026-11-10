@@ -8,8 +8,11 @@
     <!-- Departure reminders: re-arm after a reboot, and fire on time when the user allows exact alarms. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- A started trip shows as a Live Update (Android 16): lock screen, status bar chip, top of the shade. -->
+    <!-- A started trip shows as a Live Update (Android 16 and later): lock screen, Now Bar, status bar chip. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- A started trip follows the phone's position (TripTrackingService), only while the trip runs. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <application
         android:name=".NanartravelApplication"
@@ -39,6 +42,10 @@
         <receiver
             android:name=".alerts.TripReceiver"
             android:exported="false" />
+        <service
+            android:name=".alerts.TripTrackingService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <receiver
             android:name=".alerts.NextTripWidget"
             android:exported="false"

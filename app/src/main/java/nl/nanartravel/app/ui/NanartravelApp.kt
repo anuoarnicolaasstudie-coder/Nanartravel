@@ -70,6 +70,7 @@ import nl.nanartravel.app.ui.theme.oneUiTabFadeThrough
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
 import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.Station
 
 @Composable
 fun NanartravelApp(
@@ -82,6 +83,8 @@ fun NanartravelApp(
     onTabOpened: () -> Unit = {},
     openRouteId: Long? = null,
     onRouteOpened: () -> Unit = {},
+    openPlan: Pair<Station, Station>? = null,
+    onPlanOpened: () -> Unit = {},
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -220,7 +223,7 @@ fun NanartravelApp(
     StartAtCurrentLocationEffect(
         container = container,
         plannerVm = plannerVm,
-        arrivedWithDestination = openTripId != null || openRouteId != null ||
+        arrivedWithDestination = openTripId != null || openRouteId != null || openPlan != null ||
             (openTab != null && openTab != AppTab.PLANNER),
     )
 
@@ -240,6 +243,14 @@ fun NanartravelApp(
             currentTab = AppTab.PLANNER
         }
         onRouteOpened()
+    }
+
+    // Arriving from a missed-ride notification: the other trips from where the traveller is.
+    LaunchedEffect(openPlan) {
+        val (from, to) = openPlan ?: return@LaunchedEffect
+        plannerVm.planRoute(from, to)
+        currentTab = AppTab.PLANNER
+        onPlanOpened()
     }
 
     // Arriving from a reminder notification: show that trip in the Opgeslagen tab.

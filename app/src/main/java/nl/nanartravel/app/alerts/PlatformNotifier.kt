@@ -17,6 +17,7 @@ import java.time.ZoneId
 import nl.nanartravel.app.MainActivity
 import nl.nanartravel.app.R
 import nl.nanartravel.app.ui.i18n.AppStrings
+import nl.nanartravel.app.ui.i18n.tripLive
 import nl.nanartravel.app.util.hhmm
 
 /** Posts "Spoorwijziging" notifications and departure reminders, each on their own channel. */
@@ -38,8 +39,14 @@ class PlatformNotifier(
                 description = s.channelTripDesc
                 setSound(null, null)
             }
+        // A missed ride: one alert that rings, apart from the silent live trip.
+        val missed = NotificationChannel(
+            TripMissedNotifications.CHANNEL_ID,
+            s.tripLive.channelAlerts,
+            NotificationManager.IMPORTANCE_HIGH,
+        )
         context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannels(listOf(channel, reminders, trip))
+            .createNotificationChannels(listOf(channel, reminders, trip, missed))
     }
 
     /** Posts a reminder with a live countdown. It removes itself once the countdown has run out. */

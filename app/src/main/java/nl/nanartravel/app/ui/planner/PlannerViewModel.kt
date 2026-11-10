@@ -422,6 +422,13 @@ class PlannerViewModel(
         }
     }
 
+    /** Plans [from] to [to] leaving now, as the missed-ride notification asks. Neither end joins the recent places. */
+    fun planRoute(from: Station, to: Station) {
+        transit.registerDynamicStation(from)
+        transit.registerDynamicStation(to)
+        updateSearch { it.copy(from = from, to = to, customDateTime = null) }
+    }
+
     fun selectSavedRoute(route: SavedRoute) {
         updateSearch { it.copy(from = route.from, to = route.to) }
     }
