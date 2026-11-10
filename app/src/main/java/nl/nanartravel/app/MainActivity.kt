@@ -39,7 +39,6 @@ class MainActivity : ComponentActivity() {
             openTab = intent.requestedTab()
         }
         enableEdgeToEdge()
-        requestHighRefreshRate()
         // The floating bar's own blur keeps the navigation area legible; no system scrim on top of it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
@@ -96,23 +95,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val EXTRA_TAB = "nl.nanartravel.app.extra.TAB"
-    }
-
-    private fun requestHighRefreshRate() {
-        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display
-        } else {
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay
-        } ?: return
-        val current = display.mode ?: return
-        val best = display.supportedModes
-            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-            .maxByOrNull { it.refreshRate }
-            ?: return
-        if (best.modeId != current.modeId) {
-            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
-        }
     }
 
     private fun Intent.scheduledTripId(): Long? =

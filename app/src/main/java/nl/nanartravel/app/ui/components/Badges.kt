@@ -44,8 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import nl.nanartravel.app.LocalNanarPowerState
-import nl.nanartravel.app.liveTransitPulse
 import nl.nanartravel.app.data.model.CrowdLevel
 import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.TransitMode

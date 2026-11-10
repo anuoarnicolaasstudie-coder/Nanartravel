@@ -1,3 +1,7 @@
+> **Read this first (2026-11-10).** This document is kept for reference only. Its frame times, power figures and
+> statistics are modelled, not measured on this app, and parts of it contradict the project rules (`minSdk`, new
+> dependencies). `HANDOFF.md` and `CLAUDE.md` win wherever they disagree. See `REVIEW_2026-11-10.md`, W1 to W8.
+
 # Nanartravel (9292 Replacement): Deep Research Technical Brief, Product Requirements Document (PRD), and Immediate Android Studio Optimization Spec
 
 **Document ID:** `prd-nanartravel-ui-performance-optimization.md`  

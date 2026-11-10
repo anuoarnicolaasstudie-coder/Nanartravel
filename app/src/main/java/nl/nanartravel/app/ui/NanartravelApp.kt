@@ -39,8 +39,8 @@ import kotlinx.coroutines.withContext
 import nl.nanartravel.app.data.model.TrainDetails
 import kotlinx.coroutines.flow.map
 import nl.nanartravel.app.AppContainer
-import nl.nanartravel.app.LocalNanarPowerState
-import nl.nanartravel.app.rememberNanarPowerState
+import nl.nanartravel.app.ui.components.LocalNanarPowerState
+import nl.nanartravel.app.ui.components.rememberNanarPowerState
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.AppTab
 import nl.nanartravel.app.ui.components.FloatingBarEdgeFade
@@ -225,10 +225,7 @@ fun NanartravelApp(
     // Keeps each tab's scroll position when switching between them.
     val tabStates = rememberSaveableStateHolder()
     val lowPowerCommute by container.settings.lowPowerCommuteMode.collectAsStateWithLifecycle()
-    val powerState = rememberNanarPowerState(
-        manualLowPower = lowPowerCommute,
-        onSetManualLowPower = container.settings::setLowPowerCommuteMode,
-    )
+    val powerState = rememberNanarPowerState(manualLowPower = lowPowerCommute)
 
     androidx.compose.runtime.CompositionLocalProvider(LocalNanarPowerState provides powerState) {
     Box(modifier = Modifier.fillMaxSize()) {

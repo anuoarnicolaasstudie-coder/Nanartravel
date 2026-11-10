@@ -13,8 +13,9 @@ The full review, with the method per item, is in **[REVIEW_2026-11-10.md](REVIEW
 uncommitted. They build and the tests pass, but they are not described below. The review lists what to keep and
 what to undo (W1 to W8).
 
-- [ ] 6A. Clean up and commit the base: shrink `nanartraveloptimizationkit.kt`, stop forcing the display mode,
-  `@Immutable` back on `Journey` and `JourneyLeg`, `minSdk` decision, plain copy for the low-power switch
+- [x] 6A. Base committed (`9a68ff1`) and cleaned: the kit is gone, what was used lives in `ui/components/PowerState.kt`
+  and `LivePulse.kt`. No display mode is forced any more. `@Immutable` is back on `Journey` and `JourneyLeg`. `minSdk` 26
+  again. The low-power switch reads "Minder effecten". The PRD moved to `docs/` with a warning on top. Version 0.9.1 (2)
 - [ ] 6B. The app opens with "Current location" as the origin (setting, fast first fix, GPS in the trip cache key)
 - [ ] 6C. More blur and glass: per-screen backdrop, glass dock and station bar, blur under the title, sheet blur back
 - [ ] 6D. Before an APK leaves the PC: release key, Maps key SHA-1, version number, crash report, battery hint,

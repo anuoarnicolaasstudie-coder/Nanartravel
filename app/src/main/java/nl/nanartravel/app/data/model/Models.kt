@@ -79,6 +79,7 @@ enum class TimeMode(val labelNl: String, val labelEn: String = labelNl) {
     ARRIVE("Aankomst", "Arrive"),
 }
 
+@Immutable
 data class JourneyLeg(
     val tripId: String,
     val mode: TransitMode,
@@ -138,6 +139,7 @@ fun onBrandColorFor(argb: Long): Long {
     return if (luma > 155.0) 0xFF0A0D14 else 0xFFFFFFFF
 }
 
+@Immutable
 data class Journey(
     val id: String,
     val from: Station,

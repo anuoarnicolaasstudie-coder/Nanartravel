@@ -55,7 +55,6 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import nl.nanartravel.app.LocalNanarPowerState
 import nl.nanartravel.app.ui.theme.NanarColors
 
 /**
