@@ -36,7 +36,11 @@ internal object TripNotifications {
             .setStyledByProgress(true)
             .setProgressTrackerIcon(TripIcons.tracker(context, track.mode, track.color))
             .setProgressEndIcon(TripIcons.destination(context))
+        // The ride in the header, as a ride app shows its car: the one being travelled, or the next one to catch.
+        val ride = live.journey.transitLegs.firstOrNull { it.actualArrival.isAfter(live.now) }
+        val hero = ride?.let { TripIcons.hero(context, it.mode, TripTracks.colorOf(it)) }
         val builder = base(context, s)
+            .setLargeIcon(hero)
             .setContentTitle(content.title)
             .setContentText(content.text)
             .setSubText(content.status)

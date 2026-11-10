@@ -42,6 +42,10 @@ internal object TripMissedNotifications {
             .setContentText(advice(miss, s))
             .setStyle(NotificationCompat.BigTextStyle().bigText(advice(miss, s)))
             .setContentIntent(actions.otherTrips)
+            // The suggested ride in the header, as on the live trip.
+            .setLargeIcon(
+                miss.alternative?.transitLegs?.firstOrNull()?.let { TripIcons.hero(context, it.mode, TripTracks.colorOf(it)) },
+            )
             .apply {
                 miss.alternative?.let { trip ->
                     val leaves = trip.transitLegs.firstOrNull()?.actualDeparture ?: trip.departure

@@ -129,6 +129,17 @@ The review lists what was kept and what was undone (W1 to W8).
   at 16:54", "Take the IC 2761 at 17:08 · Platform 15", chip "Missed"), and taking that trip. **Not seen yet**: the
   vehicle icon during a ride, Samsung's Now Bar, and a walk along real streets. Version 0.9.6 (7)
 
+- [x] 6K. 3D-style vehicles in the Live Update (the user's request after Uber's Live Activity, 2026-11-10). A
+  notification cannot run a 3D view, so `alerts/art/` paints them in code with light, shade, glass and soft shadows
+  (`BlurMaskFilter` on a bitmap canvas), in the line's livery (`VehiclePaint.livery`: NS yellow with the NS blue band,
+  else the line or operator colour). `TopDownVehicle` is the tracker on the line, seen from above, nose forward, in
+  the tracker's 40 x 20 dp box. `HeroVehicle` (+ `HeroDetails`) is a 3/4 view in the header (`setLargeIcon`): the
+  ride being travelled or the next one to catch, also the suggested ride on a missed alert. Walking is a glossy
+  bubble with the walker. Tuned first as a canvas prototype in the browser (not kept). `VehicleArt` caches the
+  bitmaps. The flat side glyphs `ic_trip_bus/train/tram/metro` are gone. Seen on the API 37 emulator: the 3D NS
+  train in the header while walking to it, and the top-down train on the line during a ride, placed by GPS
+  (`docs/live-trip`). Not seen: bus, tram and metro on a real trip, and Samsung's Now Bar. Version 0.9.7 (8)
+
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as
   the app uses **no map ID** (cloud styling makes it `Dynamic Maps`, 10,000 free loads a month, then paid), no
