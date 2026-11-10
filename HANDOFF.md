@@ -21,7 +21,9 @@ The review lists what was kept and what was undone (W1 to W8).
   `LocationTracker.lastKnown` shows a position at once, `freshLocation` gives up after 8 s. `TripKey.gpsCell` puts the
   position, rounded to about 100 m, in the trip cache key. Setting "Start bij huidige locatie" (on). The permission is
   asked once, at the first start. A refusal for good opens the app's settings page (`util/AppSettingsLink.kt`).
-  Tests: `StartAtLocationTest`, `DoorToDoorNsDetailsTest.aMovedGpsPosition...`. **Not seen on a device yet**
+  The location chip uses the same two steps (`locate`). Tests: `StartAtLocationTest`,
+  `DoorToDoorNsDetailsTest.aMovedGpsPosition...`. Seen on the emulator (`emu geo fix 5.11 52.089`): a spinner in the
+  From field, then "Huidige locatie • Stationshal, Utrecht" with NS details on the GPS journeys
 - [x] 6C. More glass. Each screen records its list (`listBackdrop` in `OneUiViewingInteractionLayout`, handed down as
   `LocalScreenBackdrop`), so glass inside a screen can blur it: the Planner dock and folded pill (`SearchDock.kt`,
   new colour `dockGlass`), the Departures station bar, and the edge under the title (was a gradient). Sheets blur
@@ -30,7 +32,8 @@ The review lists what was kept and what was undone (W1 to W8).
   colour to blur, cards have a faint top light. **Dropped from the plan:** stronger glows everywhere (small text on
   the canvas would fall under 4.5:1: it is 3.96 at a glow centre in light mode already), and blur under the dock
   (the gradient there still hides the slivers, and the app-wide edge fade already blurs that strip).
-  **Compiled only: nobody has looked at it yet.** Check dock legibility in both themes and scroll jank on the phone
+  Seen on the emulator in dark and light: dock, folded pill, sheet over a blurred Planner, station bar. **Not
+  measured:** scroll jank (the emulator on this PC is too slow to say anything). Measure on the phone
 - [x] 6D (the code part). Version 0.9.1 (2), shown in the Settings header (`AppStrings.versionLabel`). Raise
   `versionCode` and `versionName` in `app/build.gradle.kts` for every APK that is handed over. A crash is written to
   `filesDir/last_crash.txt` (`util/CrashLog.kt`, installed first in `NanartravelApplication`), and Settings then shows
@@ -50,11 +53,15 @@ The review lists what was kept and what was undone (W1 to W8).
   **Left open:** a fresh install still starts with Eindhoven as the destination (the user chose "last destination"
   over an empty one, and a new install has no last one)
 
-**How to check Phase 6 on a device** (nobody has yet): install the debug build, allow location, and look at:
-the Planner opening on "Huidige locatie" with journeys loading at once | the glass dock and its folded pill over
-scrolling journeys, in dark and light | the blur under the title while scrolling | a journey sheet over a blurred
-Planner | Departures' glass station bar | Settings: version in the header, both new switches, the amber battery card.
-Then scroll the Planner for 10 s and read `dumpsys gfxinfo nl.nanartravel.app` (REVIEW 6C has the budget).
+**Emulator pass on 2026-11-10** (debug build, `Medium_Phone_API_37.0`, started with `-no-window -gpu host`): all of
+the above opened and looked right. Found and fixed there: the folded pill showed only the origin when that was a GPS
+address (each end now gets half the room, and the pill shows only the time), and slivers of the list showed between
+the dock and the navigation bar (the gradient under the dock is solid sooner).
+**Still to do on a real phone:** the first-start permission question on a fresh install | scroll jank with the
+release build (`dumpsys gfxinfo nl.nanartravel.app`, REVIEW 6C has the budget) | the start after 30 minutes away |
+the crash report card (it only shows after a real crash).
+**Noticed, not changed:** halfway a scroll the fading header (notice pill, disruption banner) shows through under the
+saved route pills. That is the viewing area's parallax, older than Phase 6. The Settings header says "Settings" twice.
 
 ## Phases 0 to 5: review plan (done)
 **Goal, in the user's words:** "a nicer 9292 app that fits my Samsung phone's UI aesthetics", for personal use and maybe a

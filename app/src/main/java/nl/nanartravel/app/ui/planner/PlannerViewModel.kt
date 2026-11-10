@@ -502,34 +502,18 @@ class PlannerViewModel(
         }
     }
 
-    /** @param onUnavailable called when there is no position, which leaves the search as it was. */
+    /**
+     * The location chip. Shows the phone's last position at once and a new fix after it, like the start does.
+     * @param onUnavailable called when there is no position, which leaves the search as it was.
+     */
     fun useCurrentLocation(asOrigin: Boolean = true, onUnavailable: () -> Unit = {}) {
-        val labelPrefix = locationLabel
-        viewModelScope.launch {
-            val resolved = locationTracker?.refreshLocation(labelPrefix)
-            if (resolved == null) {
-                onUnavailable()
-                return@launch
-            }
-            transit.registerDynamicStation(resolved)
-            queryParams.update { current ->
-                if (asOrigin) {
-                    current.copy(
-                        from = resolved,
-                        currentLocationStation = resolved,
-                        earlierPages = 0,
-                        laterPages = 0,
-                    )
-                } else {
-                    current.copy(
-                        to = resolved,
-                        currentLocationStation = resolved,
-                        earlierPages = 0,
-                        laterPages = 0,
-                    )
-                }
-            }
+        val tracker = locationTracker
+        if (tracker == null) {
+            onUnavailable()
+            return
         }
+        locatingJob?.cancel()
+        locate(tracker, asOrigin, onUnavailable)
     }
 
     /** Resolves GPS and stores the resulting address as Home or Work. */
@@ -561,12 +545,23 @@ class PlannerViewModel(
         if (startedAtLocation && !again) return
         startedAtLocation = true
         if (!startAtLocationEnabled() || !tracker.hasPermission() || locatingJob?.isActive == true) return
+        locate(tracker, asOrigin = true, onUnavailable)
+    }
+
+    /**
+     * Puts the GPS position at one end of the search. Until the phone knows where it is, that end is a placeholder
+     * and the list shows its loading cards. Without any position the end goes back to what it was.
+     */
+    private fun locate(tracker: LocationTracker, asOrigin: Boolean, onUnavailable: () -> Unit) {
         val label = locationLabel
-        val before = queryParams.value.from
+        val before = queryParams.value.let { if (asOrigin) it.from else it.to }
         locatingJob = viewModelScope.launch {
             if (!before.isCurrentLocation) {
                 val placeholder = Station(Station.CURRENT_LOCATION_ID, label, label, isCurrentLocation = true)
-                queryParams.update { it.copy(from = placeholder, earlierPages = 0, laterPages = 0) }
+                queryParams.update { current ->
+                    val moved = if (asOrigin) current.copy(from = placeholder) else current.copy(to = placeholder)
+                    moved.copy(earlierPages = 0, laterPages = 0)
+                }
             }
             val quick = tracker.lastKnown(label)
             if (quick != null) applyPosition(quick)

@@ -296,9 +296,11 @@ fun OneUiViewingInteractionLayout(
                     .fillMaxWidth()
                     .height(bottomClearance + DockGap * 2)
                     .drawWithCache {
+                        // Solid by the time it reaches the dock's lower edge: the upper part is behind the dock,
+                        // which draws its own glass over it, and below the dock nothing of the list should show.
                         val brush = Brush.verticalGradient(
                             0f to Color.Transparent,
-                            0.35f to c.canvas.copy(alpha = 0.92f),
+                            0.24f to c.canvas.copy(alpha = 0.96f),
                             1f to c.canvas,
                         )
                         onDrawBehind { drawRect(brush) }

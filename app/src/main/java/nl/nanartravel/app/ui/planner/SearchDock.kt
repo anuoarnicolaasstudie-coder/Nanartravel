@@ -163,7 +163,7 @@ fun MorphingPlannerBottomBar(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -171,12 +171,24 @@ fun MorphingPlannerBottomBar(
                         tint = c.accent,
                         modifier = Modifier.size(20.dp),
                     )
+                    // Each end gets up to half the room. As one text, a long origin (the address of the GPS
+                    // position) pushed the destination off the pill.
                     Text(
-                        text = "$fromText → $toText",
+                        text = fromText,
                         style = MaterialTheme.typography.titleSmall,
                         color = c.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(text = "→", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
+                    Text(
+                        text = toText,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))

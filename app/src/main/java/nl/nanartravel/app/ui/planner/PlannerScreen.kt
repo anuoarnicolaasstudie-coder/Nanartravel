@@ -233,7 +233,8 @@ fun PlannerScreen(
                 isCompact = collapsed,
                 fromText = state.fromStation.shortName,
                 toText = state.toStation.shortName,
-                departureLabel = plannerTimeLabel(state, s),
+                // Only the time: the folded pill is short, and the room goes to the two place names.
+                departureLabel = state.queryDateTime.hhmm(),
                 onExpandRequest = expand,
                 expandedCardContent = {
                     VanNaarSearchCard(
