@@ -24,8 +24,12 @@ No navigation graph: four tabs in `NanartravelApp` behind one `AnimatedContent`.
 
 ## 2. Constraints this design keeps (from CLAUDE.md, HANDOFF and the user)
 
-- **Battery** (the user's report of 2026-11-11, 6M): nothing may animate while idle. Continuous motion only for data
-  that is live and on screen, from one shared clock, and stopped by "Minder effecten", battery saver or the screen off.
+- **Battery, as the user decided (2026-11-11): ambient motion is allowed.** The screen may stay alive while nobody
+  touches it: glows drift, glass light wanders, live elements breathe. The user accepts the extra drain for that. What
+  stays: all of it runs from one shared clock (one animation, however many things move), and it stops completely
+  when the app is not on screen, with the screen off, with battery saver, and with "Minder effecten" (the user's own
+  switch for a calm, cheap app). Ambient motion is slow, so it asks for a low frame rate where Android allows it
+  (Android 15+), leaving 120 Hz for touch and scrolling. GPS and network stay as 6M left them: this is drawing only.
 - Small text keeps 4.5:1 contrast on glass in both themes (why 6C dropped stronger glows).
 - Controls stay in the bottom third. Every glass surface keeps an opaque `fallbackTint` (below Android 12L, previews,
   low power). Glass is drawn outside and after the layer it samples. The Google map is never blurred.
@@ -43,21 +47,22 @@ No navigation graph: four tabs in `NanartravelApp` behind one `AnimatedContent`.
 | `SheetPhysics.kt` | `LiquidSheetState` on `AnchoredDraggableState`: anchors, fling velocity, `Settle` spring, predictive back (`PredictiveBackHandler`: the sheet follows the back gesture and can be pulled back). Exposes `progress` (0 to 1) as one `State<Float>` that dim, blur, parallax and map padding read in the draw phase only, so a drag never recomposes the screen. |
 | `Spatial.kt` | The root `SharedTransitionLayout` with `LocalSharedScope`, and `Modifier.sharedJourney(id, part)` keys (container, times, line badges, ribbon). The tab transition becomes a spring slide + scale by tab direction. |
 | `Pour.kt` | `Modifier.pourIn(index, generation)`: spring stagger (slide, scale, fade, and from Android 12 a blur that sharpens), first 8 items, once per new answer (a `generation` key), not when scrolling back. No blur in low power. |
-| `LiveClock.kt` | One shared breathing clock at the root (`LocalLiveClock`). `Modifier.breathing()` and `LivePulse` read it, so ten live dots cost one animation. Paused with the screen off, in low power, and when no live element is on screen. |
+| `AmbientClock.kt` | One shared clock at the root (`LocalAmbientClock`), read only in the draw phase so it never recomposes a screen. It drives two kinds of motion: **ambient** (the canvas glows drifting, the glass light wandering, a slow sheen on glass edges) and **live** (`Modifier.breathing()`, `LivePulse`, live markers). Ten moving things cost one animation. Stops when the app leaves the screen, with the screen off, battery saver or "Minder effecten"; then everything rests in a still, finished pose. |
 
 ### `ui/glass`
 | File | What it holds |
 |---|---|
 | `Backdrop.kt` | Moved from `ui/components` unchanged: recording, `frostedGlass`, `glassSurface`, `LocalScreenBackdrop`. |
 | `LiquidGlass.kt` | `Modifier.liquidGlass(shape, depth, backdrop, fallbackTint)`. Depths: `Chrome` (nav bar), `Dock` (text on it, heavier tint), `Sheet`, `Card`. `Card` does no live blur (too many offscreen layers in a list): translucent fill plus the specular border, which reads as glass at a fraction of the cost. |
-| `SpecularBorder.kt` | A 1 dp gradient stroke, bright at the top left, gone toward the bottom right. The light angle comes from `LocalGlassLight` and shifts a little with scroll offset and touch position: a gradient's end points, no shader, no extra layer. |
+| `SpecularBorder.kt` | A 1 dp gradient stroke, bright at the top left, gone toward the bottom right. The light angle comes from `LocalGlassLight`: it wanders slowly on the ambient clock and leans toward scroll and touch. A gradient's end points, no shader, no extra layer. |
 | `GlassShaders.kt` | AGSL, Android 13+, only on `Chrome`, `Dock` and `Sheet`: a rim lens (the backdrop slightly bent at the edge, as Liquid Glass does), a faint chromatic split on the rim, chained after the blur with `RenderEffect.createChainEffect`. Off in low power. |
-| `AmbientGlow.kt` | The canvas glows take colour from what is on screen (the first journey's line colour, a delay's amber), animated with `Calm`, capped so text keeps 4.5:1. |
+| `AmbientGlow.kt` | The canvas glows take colour from what is on screen (the first journey's line colour, a delay's amber), change it with `Calm`, and drift slowly on the ambient clock. Capped so text keeps 4.5:1. |
 
 ## 4. Roadmap (each step ships on its own, with a version bump and an emulator check)
 
 1. **7A Foundation, no visible redesign:** motion tokens, `tactileScale` behind `oneUiBouncyClickable`, haptics,
-   the shared live clock, the structural tweens to springs. Measure idle frames: still none while nothing is live.
+   the ambient clock (with its stop conditions), the structural tweens to springs. Check that with "Minder effecten"
+   on, or the app in the background, no frames are drawn at all.
 2. **7B Glass foundation:** move `Backdrop`, add `liquidGlass` and the specular border to the nav bar, dock, station bar
    and cards, AGSL rim on nav bar and dock.
 3. **7C In-window liquid sheet:** `LiquidSheet` replaces `ModalBottomSheet`, journey sheet first. It can then sample the
@@ -69,11 +74,13 @@ No navigation graph: four tabs in `NanartravelApp` behind one `AnimatedContent`.
    alert banner resize with `FluidMorph` and a short ripple instead of jumping.
 6. **7F Map harmony:** the full-screen map becomes an in-window screen with a draggable leg sheet; its drag sets the
    camera padding. Live markers breathe on the shared clock.
-7. **7G Measure on the phone:** `dumpsys gfxinfo` jank on Planner scroll and sheet drag, idle frames, battery over
-   10 minutes on the Planner. Tune or drop what costs too much.
+7. **7G Measure on the phone:** `dumpsys gfxinfo` jank on Planner scroll and sheet drag, and battery over 10 minutes on
+   the Planner with ambient motion on and with "Minder effecten" on, so the cost of the living screen is a number the
+   user can weigh. Tune what costs too much.
 
 ## 5. Decisions for the user
 - **In-window sheets (7C).** Needed for card-to-sheet morphs, real glass on sheets and velocity drag. Back, the
   keyboard and accessibility then become the app's job instead of Material's. Recommended.
 - **AGSL only on Android 13+.** Older phones get the same glass without the rim lens.
-- **What may move while idle:** proposed only live data on screen (a running trip, a live train dot, a departing row).
+- **What may move while idle: decided 2026-11-11, ambient motion is allowed** (see section 2), within the stop
+  conditions there. "Minder effecten" is the way back to a still, cheap app.
