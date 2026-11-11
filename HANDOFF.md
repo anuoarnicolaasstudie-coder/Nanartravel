@@ -189,6 +189,10 @@ The review lists what was kept and what was undone (W1 to W8).
   "I'm on it" taking it back (`docs/live-trip/6-*`, `7-*`), Refresh on the notification (↻ 21:41 to 21:43) and in
   the sheet ("Trip updated at 21:43"). **Not measured yet:** the battery on the phone itself. Version 0.9.9 (10)
 
+- [ ] 7. **Proposed 2026-11-11, waiting for the user's approval:** motion and liquid glass (the user's brief: tactile,
+  fluid, alive). Audit, `ui/motion` + `ui/glass` architecture and roadmap 7A to 7G in
+  **[docs/PHASE7_MOTION_GLASS.md](docs/PHASE7_MOTION_GLASS.md)**. Nothing implemented yet. Start at 7A once approved.
+
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as
   the app uses **no map ID** (cloud styling makes it `Dynamic Maps`, 10,000 free loads a month, then paid), no
