@@ -8,6 +8,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import nl.nanartravel.app.ui.i18n.tripLive
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -41,6 +50,9 @@ internal fun JourneySheetActions(
     reminderPanelOpen: Boolean,
     onToggleReminderPanel: () -> Unit,
     modifier: Modifier = Modifier,
+    refreshing: Boolean = false,
+    /** Checks the journey's times now. Null hides the button. */
+    onRefresh: (() -> Unit)? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -71,6 +83,23 @@ internal fun JourneySheetActions(
                 )
             } else {
                 Spacer(Modifier.weight(1f))
+            }
+            // A journey still to come or underway can be checked against the live times, as in 9292.
+            if (onRefresh != null && journey.arrival.isAfter(LocalDateTime.now())) {
+                val turn by rememberInfiniteTransition(label = "refresh").animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+                    label = "refreshTurn",
+                )
+                OneUiIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = s.tripLive.refresh,
+                    onClick = onRefresh,
+                    tint = if (refreshing) c.accent else c.textPrimary,
+                    container = c.cardElevated,
+                    iconModifier = Modifier.graphicsLayer { rotationZ = if (refreshing) turn else 0f },
+                )
             }
             OneUiIconButton(
                 icon = if (trip != null) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,

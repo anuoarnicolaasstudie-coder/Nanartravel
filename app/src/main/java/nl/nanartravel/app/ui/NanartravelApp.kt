@@ -200,6 +200,15 @@ fun NanartravelApp(
                 }
             },
             loadLegShape = { leg -> withContext(Dispatchers.IO) { container.trackShapes.shapeOf(leg) } },
+            refreshJourney = { journey ->
+                // Asked for by hand: the sources are asked again, whatever the cache holds.
+                container.transit.expireJourneys()
+                nl.nanartravel.app.alerts.liveVersionOf(journey, container)?.also { live ->
+                    if (container.activeTrip.active.value?.id == journey.id) {
+                        container.activeTrip.showLive(live, java.time.LocalDateTime.now())
+                    }
+                }
+            },
             loadStationFacilities = { station ->
                 val code = (station.nsCode ?: station.id.takeIf { it.length <= 5 && it.all(Char::isLetter) })?.uppercase()
                 if (code == null) {
@@ -216,8 +225,8 @@ fun NanartravelApp(
         )
     }
     val activeJourneyId = activeJourney?.id
-    val tripControls = remember(tripActions, scheduledTrips, activeJourneyId) {
-        tripActions.copy(trips = scheduledTrips, activeJourneyId = activeJourneyId)
+    val tripControls = remember(tripActions, scheduledTrips, activeJourney) {
+        tripActions.copy(trips = scheduledTrips, activeJourneyId = activeJourneyId, activeJourney = activeJourney)
     }
 
     StartAtCurrentLocationEffect(

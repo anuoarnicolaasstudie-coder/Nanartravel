@@ -12,7 +12,8 @@ import nl.nanartravel.app.util.hhmm
 
 /**
  * A missed ride: the live trip notification turns into what to do instead, and a separate alert makes sound once,
- * since a Live Update only alerts when it first shows. Both offer the trip the planner found and the planner itself.
+ * since a Live Update only alerts when it first shows. Both offer the trip the planner found, a way to say the alert
+ * is wrong ("I'm on it"), and, with a tap on the notification, the planner with the other trips.
  */
 internal object TripMissedNotifications {
     const val CHANNEL_ID = "trip_missed"
@@ -52,7 +53,8 @@ internal object TripMissedNotifications {
                     addAction(0, s.tripLive.takeAlternative(leaves.hhmm()), actions.takeAlternative)
                 }
             }
-            .addAction(0, s.tripLive.otherTrips, actions.otherTrips)
+            // Wrong? One tap takes it back. The other trips are behind a tap on the notification itself.
+            .addAction(0, s.tripLive.notMissed, actions.notMissed)
 
     /** The live trip notification while a ride is missed. It stays promoted, so it keeps its place in the Now Bar. */
     fun live(context: Context, miss: TripMiss, s: AppStrings, actions: TripActions): Notification =

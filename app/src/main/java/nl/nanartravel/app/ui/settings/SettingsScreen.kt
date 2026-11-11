@@ -113,7 +113,8 @@ fun SettingsScreen(
                 eyebrow = s.versionLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                 eyebrowIcon = Icons.Rounded.Settings,
                 eyebrowIconTint = c.accent,
-                title = s.settingsTitle,
+                // The app's name: the bar above already says "Settings".
+                title = androidx.compose.ui.res.stringResource(nl.nanartravel.app.R.string.app_name),
             )
         },
     ) {

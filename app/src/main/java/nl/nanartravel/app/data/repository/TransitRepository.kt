@@ -108,6 +108,12 @@ interface TransitRepository {
     /** Forces a fresh network reload of cached trips, departures, and disruptions. */
     suspend fun forceRefresh() {}
 
+    /**
+     * Makes the next journey search ask its source again instead of answering from the cache: for a refresh the
+     * traveller asked for by hand. What was known stays until the new answer is in.
+     */
+    fun expireJourneys() {}
+
     /** Registers a dynamically discovered stop or GPS station so `station(id)` resolves it. */
     fun registerDynamicStation(station: Station) {}
 }

@@ -22,18 +22,25 @@ data class TripLive(
     val now: LocalDateTime,
     val step: TripStep,
     val track: TripTrack,
-    /** True while [TripTrackingService] follows the phone's position. */
-    val tracking: Boolean,
     val missed: TripMiss?,
+    /** When the live times were last checked, or null when never. */
+    val checkedAt: LocalDateTime?,
 ) {
     companion object {
-        fun of(journey: Journey, now: LocalDateTime, position: GeoPoint?, tracking: Boolean, missed: TripMiss?) =
-            TripLive(journey, now, TripProgress.stepAt(journey, now), TripTracks.of(journey, now, position), tracking, missed)
+        /** [position] is the phone's, when a recent fix knows it. Without one the timetable places the traveller. */
+        fun of(journey: Journey, now: LocalDateTime, position: GeoPoint?, missed: TripMiss?, checkedAt: LocalDateTime?) =
+            TripLive(journey, now, TripProgress.stepAt(journey, now), TripTracks.of(journey, now, position), missed, checkedAt)
     }
 }
 
 /** What the buttons on the trip notifications do. */
-class TripActions(val stop: PendingIntent, val takeAlternative: PendingIntent, val otherTrips: PendingIntent)
+class TripActions(
+    val stop: PendingIntent,
+    val refresh: PendingIntent,
+    val takeAlternative: PendingIntent,
+    val notMissed: PendingIntent,
+    val otherTrips: PendingIntent,
+)
 
 class TripLiveContent(val title: CharSequence, val text: CharSequence, val status: CharSequence)
 
@@ -43,11 +50,14 @@ internal object TripLiveTexts {
         val walking = live.track.mode == TransitMode.WALK || live.track.mode == TransitMode.BIKE
         val left = live.track.metersLeft?.takeIf { walking }
         val text = if (left != null) "${s.tripLive.metersLeft(left)} · ${base.text}" else base.text
-        return TripLiveContent(base.title, text, status(live.journey, s))
+        return TripLiveContent(base.title, text, status(live.journey, s, live.checkedAt))
     }
 
-    /** "Arrive 17:05 · On time", the state in the Android 17 semantic colours: safe, caution or danger. */
-    fun status(journey: Journey, s: AppStrings): CharSequence {
+    /**
+     * "Arrive 17:05 · On time · ↻ 16:41": the state in the Android 17 semantic colours (safe, caution or danger), and
+     * when the times were last checked, so the traveller can tell fresh times from old ones.
+     */
+    fun status(journey: Journey, s: AppStrings, checkedAt: LocalDateTime?): CharSequence {
         val delay = journey.maxDelayMin
         val (label, style) = when {
             delay <= 0 -> s.onTime to NotificationCompat.SEMANTIC_STYLE_SAFE
@@ -58,5 +68,6 @@ internal object TripLiveTexts {
             .append(s.tripLive.arriveAt(journey.arrival.hhmm()))
             .append(" · ")
             .append(label, NotificationCompat.createSemanticStyleAnnotation(style), 0)
+            .apply { checkedAt?.let { append(" · ").append(s.tripLive.checkedAt(it.hhmm())) } }
     }
 }

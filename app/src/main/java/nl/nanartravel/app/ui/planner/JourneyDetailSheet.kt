@@ -83,6 +83,8 @@ import nl.nanartravel.app.ui.i18n.platformLabel
 import nl.nanartravel.app.ui.theme.Nanar
 import nl.nanartravel.app.ui.theme.OneUiMotion
 import nl.nanartravel.app.ui.trips.JourneyTripControls
+import kotlinx.coroutines.launch
+import nl.nanartravel.app.ui.i18n.tripLive
 import nl.nanartravel.app.util.hhmm
 
 /** How often the live dot moves. Often enough to follow a train, light enough for a feed of every train in the country. */
@@ -91,6 +93,10 @@ private const val LIVE_VEHICLE_REFRESH_MS = 15_000L
 /** Which part of the journey the full-screen map should show. Null means all of it. */
 private data class MapRequest(val legIndex: Int?)
 
+/**
+ * The journey's sheet. Its times can be brought up to date with the refresh button, as in 9292, and a trip in progress
+ * follows its live notification: what the sheet shows is always the newest of the three.
+ */
 @Composable
 fun JourneyDetailSheet(
     journey: Journey,
@@ -98,6 +104,42 @@ fun JourneyDetailSheet(
     tripControls: JourneyTripControls = JourneyTripControls(),
     /** Plans again from a station, for a connection that can no longer be made. Null hides the option. */
     onReplanFrom: ((Station) -> Unit)? = null,
+) {
+    val s = currentStrings
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var refreshed by remember(journey.id) { mutableStateOf<Journey?>(null) }
+    var refreshing by remember(journey.id) { mutableStateOf(false) }
+    val running = tripControls.activeJourney?.takeIf { it.id == journey.id }
+    val refresh = tripControls.refreshJourney
+    JourneyDetailSheetBody(
+        journey = running ?: refreshed ?: journey,
+        onDismiss = onDismiss,
+        tripControls = tripControls,
+        onReplanFrom = onReplanFrom,
+        refreshing = refreshing,
+        onRefresh = if (refresh == null) null else {
+            {
+                if (!refreshing) scope.launch {
+                    refreshing = true
+                    val live = try { refresh(running ?: refreshed ?: journey) } finally { refreshing = false }
+                    if (live != null) refreshed = live
+                    val message = if (live != null) s.tripLive.refreshed(java.time.LocalDateTime.now().hhmm()) else s.tripLive.refreshFailed
+                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun JourneyDetailSheetBody(
+    journey: Journey,
+    onDismiss: () -> Unit,
+    tripControls: JourneyTripControls,
+    onReplanFrom: ((Station) -> Unit)?,
+    refreshing: Boolean,
+    onRefresh: (() -> Unit)?,
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -322,6 +364,8 @@ fun JourneyDetailSheet(
             tripControls = tripControls,
             reminderPanelOpen = reminderPanelOpen,
             onToggleReminderPanel = { reminderPanelOpen = !reminderPanelOpen },
+            refreshing = refreshing,
+            onRefresh = onRefresh,
         )
 
         mapRequest?.let { request ->

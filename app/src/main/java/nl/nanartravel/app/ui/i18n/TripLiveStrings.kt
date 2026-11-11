@@ -5,8 +5,6 @@ data class TripLiveStrings(
     val metersLeft: (Int) -> String,
     val arriveAt: (String) -> String,
     val delay: (Int) -> String,
-    val now: String,
-    val minutes: (Long) -> String,
     /** The status bar chip while a ride is missed: a word or two. */
     val missedChip: String,
     val missedTitle: (String, String) -> String,
@@ -16,7 +14,13 @@ data class TripLiveStrings(
     val noAlternative: String,
     /** The button that takes the suggested trip, with its departure time: short enough for three buttons. */
     val takeAlternative: (String) -> String,
-    val otherTrips: String,
+    /** The button on a missed-ride alert that says it is wrong. Short: it shares a row with two others. */
+    val notMissed: String,
+    val refresh: String,
+    /** When the times were last checked, after the status: "↻ 16:41". */
+    val checkedAt: (String) -> String,
+    val refreshed: (String) -> String,
+    val refreshFailed: String,
     val channelAlerts: String,
 )
 
@@ -27,8 +31,6 @@ private val DutchTripLive = TripLiveStrings(
     metersLeft = { "Nog ${distance(it, ",")}" },
     arriveAt = { "Aankomst $it" },
     delay = { "+$it min" },
-    now = "Nu",
-    minutes = { "$it min" },
     missedChip = "Gemist",
     missedTitle = { line, time -> "$line van $time gemist" },
     connectionLostTitle = { line, time -> "Overstap op $line van $time gaat niet lukken" },
@@ -37,7 +39,11 @@ private val DutchTripLive = TripLiveStrings(
     },
     noAlternative = "Zoek een andere reis in de planner",
     takeAlternative = { "Neem $it" },
-    otherTrips = "Andere reizen",
+    notMissed = "Niet gemist",
+    refresh = "Vernieuwen",
+    checkedAt = { "↻ $it" },
+    refreshed = { "Reis bijgewerkt om $it" },
+    refreshFailed = "Geen nieuwe tijden gevonden. Probeer het zo nog eens.",
     channelAlerts = "Gemiste ritten",
 )
 
@@ -45,8 +51,6 @@ private val EnglishTripLive = TripLiveStrings(
     metersLeft = { "${distance(it, ".")} to go" },
     arriveAt = { "Arrive $it" },
     delay = { "+$it min" },
-    now = "Now",
-    minutes = { "$it min" },
     missedChip = "Missed",
     missedTitle = { line, time -> "Missed the $line at $time" },
     connectionLostTitle = { line, time -> "You won't make the $line at $time" },
@@ -55,7 +59,11 @@ private val EnglishTripLive = TripLiveStrings(
     },
     noAlternative = "Find another trip in the planner",
     takeAlternative = { "Take $it" },
-    otherTrips = "Other trips",
+    notMissed = "I'm on it",
+    refresh = "Refresh",
+    checkedAt = { "↻ $it" },
+    refreshed = { "Trip updated at $it" },
+    refreshFailed = "No new times found. Try again in a moment.",
     channelAlerts = "Missed rides",
 )
 

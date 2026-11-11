@@ -167,6 +167,13 @@ class LiveTransitRepository(
         }?.also { nsStationIndex = it }
     }
 
+    override fun expireJourneys() {
+        // Kept for a minute as the fallback if the new request fails, then dropped by evictOldTrips.
+        val staleAt = System.currentTimeMillis() - EVICT_AFTER_MS + 60_000L
+        tripsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = minOf(entry.fetchedAtMs, staleAt)) }
+        failedAtMs.keys.removeIf { it.startsWith("trip:") }
+    }
+
     override suspend fun forceRefresh() = withContext(Dispatchers.IO) {
         tripsCache.clear()
         // Expired, not removed: what is on screen stays there if the refresh fails.

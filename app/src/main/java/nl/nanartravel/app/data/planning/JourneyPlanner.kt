@@ -2,6 +2,7 @@ package nl.nanartravel.app.data.planning
 
 import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.repository.TransitRepository
@@ -52,11 +53,40 @@ class JourneyPlanner(private val transit: TransitRepository) {
             .sameRidesAs(journey)
     }
 
-    /** [refreshed], but waits for fresh times. For a notification or a background check. */
-    suspend fun refreshedLive(journey: Journey, options: JourneyOptions = JourneyOptions.Default): Journey? {
+    /**
+     * [refreshed], but waits for fresh times: for a notification, a background check or the refresh button. A journey
+     * between two fixed places is first asked for as a whole. One from or to the GPS position cannot be (the same
+     * search now starts where the traveller is by now), and neither can one the search no longer returns: those are
+     * brought up to date ride by ride ([withLiveRides]). The journey keeps its id either way.
+     */
+    suspend fun refreshedLive(
+        journey: Journey,
+        options: JourneyOptions = JourneyOptions.Default,
+        now: LocalDateTime = LocalDateTime.now(),
+    ): Journey? {
         if (journey.transitLegs.isEmpty()) return null
-        return fetch(journey.from.id, journey.to.id, journey.plannedDeparture.minusMinutes(1), TimeMode.DEPART, options)
-            .sameRidesAs(journey)
+        // By id as well: a stored journey may have lost the flag.
+        val fixedEnds = listOf(journey.from, journey.to)
+            .none { it.isCurrentLocation || it.id == Station.CURRENT_LOCATION_ID }
+        val whole = if (fixedEnds) {
+            fetch(journey.from.id, journey.to.id, journey.plannedDeparture.minusMinutes(1), TimeMode.DEPART, options)
+                .sameRidesAs(journey)
+        } else {
+            null
+        }
+        return (whole ?: refreshedPerRide(journey, now))?.copy(id = journey.id)
+    }
+
+    /** One request per ride that has not arrived yet, from its own stop to its own stop. */
+    private suspend fun refreshedPerRide(journey: Journey, now: LocalDateTime): Journey? {
+        val answers = journey.transitLegs
+            .filter { it.actualArrival.isAfter(now.minusMinutes(2)) }
+            .flatMap { leg ->
+                // A stop from a search is only known for one session.
+                listOf(leg.from, leg.to).filter { transit.station(it.id) == null }.forEach(transit::registerDynamicStation)
+                transit.fetchJourneys(leg.from.id, leg.to.id, leg.plannedDeparture.minusMinutes(1), TimeMode.DEPART)
+            }
+        return journey.withLiveRides(answers)
     }
 
     private fun List<Journey>.sameRidesAs(journey: Journey): Journey? {

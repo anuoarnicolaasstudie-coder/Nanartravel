@@ -13,7 +13,9 @@ internal object TripIntents {
 
     fun actions(context: Context, from: Station, to: Station) = TripActions(
         stop = broadcast(context, TripReceiver.ACTION_STOP, 2),
+        refresh = broadcast(context, TripReceiver.ACTION_REFRESH, 5),
         takeAlternative = broadcast(context, TripReceiver.ACTION_TAKE_ALTERNATIVE, 3),
+        notMissed = broadcast(context, TripReceiver.ACTION_NOT_MISSED, 6),
         otherTrips = plan(context, from, to),
     )
 

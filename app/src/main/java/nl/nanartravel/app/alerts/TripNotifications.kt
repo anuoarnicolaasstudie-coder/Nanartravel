@@ -7,7 +7,6 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.ProgressStyle
 import androidx.core.app.NotificationManagerCompat
-import java.time.Duration
 import java.time.ZoneId
 import nl.nanartravel.app.MainActivity
 import nl.nanartravel.app.R
@@ -48,18 +47,15 @@ internal object TripNotifications {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setRequestPromotedOngoing(true)
+            .addAction(0, s.tripLive.refresh, actions.refresh)
             .addAction(0, s.stopTrip, actions.stop)
+        // The countdown, also in the status bar chip and the Now Bar, is the system's own chronometer: it stays right
+        // without the app waking up to redraw it, which a text of its own ("9 min") would need every minute.
         live.step.nextEventAt?.let { at ->
             builder.setWhen(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
                 .setShowWhen(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
-            // The chip in the status bar and the Now Bar. Only while the trip is tracked, because only then is it
-            // redrawn often enough to stay right; otherwise the chronometer above counts down by itself.
-            if (live.tracking) {
-                val minutes = Duration.between(live.now, at).toMinutes()
-                builder.setShortCriticalText(if (minutes < 1) s.tripLive.now else s.tripLive.minutes(minutes))
-            }
         }
         return builder.build()
     }

@@ -2,57 +2,80 @@ package nl.nanartravel.app.alerts
 
 import java.time.Duration
 import java.time.LocalDateTime
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.model.GeoPoint
+import nl.nanartravel.app.data.model.Journey
 
 /**
- * What [TripTrackingService] does with each position and each tick: move the traveller along the Live Update, refresh
- * live times now and then, and notice a missed ride. A miss counts only when two fixes at least [CONFIRM_SECONDS]
- * apart agree, so one jumpy GPS reading in a station hall never cries wolf.
+ * What [TripTrackingService] does for a started trip: say what the trip needs from the phone's position right now,
+ * keep it moving while the screen is on, and settle after each departure whether the traveller is on the ride.
+ * A miss counts only when two good fixes at least [CONFIRM_SECONDS] apart agree and fresh times still say the ride
+ * has gone: one jumpy reading in a station hall, or a bus running late, never cries wolf.
  */
 internal class TripWatcher(private val container: AppContainer) {
     private val trips get() = container.activeTrip
     private val lock = Mutex()
     private var firstMissAt: LocalDateTime? = null
-    private var missedRideId: String? = null
 
-    suspend fun onFix(point: GeoPoint, accuracyMeters: Float, now: LocalDateTime) = lock.withLock {
-        trips.position = point
-        val journey = trips.active.value ?: return@withLock
-        val missed = trips.missed.value
-        when {
-            // A false alarm after all: the traveller is on the ride.
-            missed != null && MissedRides.isAboard(missed.ride, point) -> trips.clearMissed()
-            missed == null && accuracyMeters <= MAX_ACCURACY_M -> check(journey, point, now)
-        }
-        trips.refresh(now)
+    fun need(now: LocalDateTime, screenOn: Boolean): TrackingNeed {
+        val journey = trips.active.value ?: return TrackingNeed.NONE
+        return TripSchedule.need(journey, TripProgress.stepAt(journey, now), now, screenOn, trips.memory.settledRides)
     }
 
-    suspend fun onTick(now: LocalDateTime, refreshTimes: Boolean) = lock.withLock {
-        val journey = trips.active.value ?: return@withLock
-        // A traveller standing still sends no new fixes; the last one still says where they are.
-        if (trips.missed.value == null) trips.position?.let { check(journey, it, now) }
-        val live = if (refreshTimes) liveVersionOf(journey, container) else null
-        if (live != null) trips.show(live, now) else trips.refresh(now)
+    /** Runs until the screen goes off: times that may be old are checked once, then the trip moves every half minute. */
+    suspend fun whileScreenOn() {
+        trips.refresh()
+        val journey = trips.active.value ?: return
+        val checked = trips.memory.checkedAt
+        if (checked == null || Duration.between(checked, LocalDateTime.now()).seconds >= STALE_SECONDS) {
+            liveVersionOf(journey, container)?.let { trips.showLive(it, LocalDateTime.now()) }
+        }
+        while (true) {
+            delay(SCREEN_TICK_MS)
+            trips.refresh()
+        }
     }
 
-    private suspend fun check(journey: nl.nanartravel.app.data.model.Journey, point: GeoPoint, now: LocalDateTime) {
-        val miss = MissedRides.check(journey, now, point)
-        if (miss == null || miss.leg.tripId == missedRideId) {
-            if (miss == null) firstMissAt = null
-            return
+    suspend fun onFix(point: GeoPoint, accuracyMeters: Float, now: LocalDateTime, screenOn: Boolean) = lock.withLock {
+        trips.memory.onPosition(point, now)
+        val journey = trips.active.value ?: return@withLock
+        // With the screen off nobody sees the walker move: only a decision is worth a redraw.
+        if (screenOn) trips.refresh(now)
+        val ride = TripSchedule.rideToCheck(journey, now, trips.memory.settledRides) ?: return@withLock
+        if (accuracyMeters > MAX_ACCURACY_M) return@withLock
+        if (MissedRides.isAboard(ride, point)) {
+            // On it: no more GPS for this ride, and an alert that said otherwise is taken back.
+            trips.memory.settle(ride.tripId)
+            firstMissAt = null
+            if (trips.missed.value?.ride?.tripId == ride.tripId) trips.clearMissed()
+            trips.refresh(now)
+            return@withLock
         }
+        if (trips.missed.value != null) return@withLock
+        val miss = MissedRides.check(journey, now, point)?.takeIf { it.leg.tripId == ride.tripId }
         val first = firstMissAt
-        if (first == null) {
-            firstMissAt = now
-            return
+        when {
+            miss == null -> firstMissAt = null
+            first == null -> firstMissAt = now
+            Duration.between(first, now).seconds >= CONFIRM_SECONDS -> {
+                firstMissAt = null
+                confirm(journey, miss, point, now)
+            }
         }
-        if (Duration.between(first, now).seconds < CONFIRM_SECONDS) return
-        firstMissAt = null
-        missedRideId = miss.leg.tripId
-        val alternative = TripReplanner.alternative(journey, miss, point, now, container)
+    }
+
+    /** Before saying so, the times are asked for once more: a ride that turns out to be late is not a missed ride. */
+    private suspend fun confirm(journey: Journey, miss: MissedRide, point: GeoPoint, now: LocalDateTime) {
+        container.transit.expireJourneys()
+        val live = liveVersionOf(journey, container)
+        if (live != null) {
+            trips.showLive(live, now)
+            if (MissedRides.check(live, now, point)?.leg?.tripId != miss.leg.tripId) return
+        }
+        val alternative = TripReplanner.alternative(live ?: journey, miss, point, now, container)
         trips.markMissed(TripMiss(miss.leg, miss.kind, alternative))
     }
 
@@ -60,5 +83,7 @@ internal class TripWatcher(private val container: AppContainer) {
         /** Fixes vaguer than this are only used to draw, never to decide a ride was missed. */
         const val MAX_ACCURACY_M = 120f
         const val CONFIRM_SECONDS = 30L
+        const val STALE_SECONDS = 90L
+        const val SCREEN_TICK_MS = 30_000L
     }
 }

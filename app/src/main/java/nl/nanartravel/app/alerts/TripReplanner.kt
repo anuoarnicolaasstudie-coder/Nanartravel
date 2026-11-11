@@ -25,7 +25,8 @@ internal object TripReplanner {
         container: AppContainer,
     ): Journey? = withTimeoutOrNull(TIMEOUT_MS) {
         val transit = container.transit
-        val previous = journey.transitLegs.getOrNull(journey.transitLegs.indexOf(miss.leg) - 1)
+        // By id: after a refresh the journey holds a newer copy of the same ride.
+        val previous = journey.transitLegs.getOrNull(journey.transitLegs.indexOfFirst { it.tripId == miss.leg.tripId } - 1)
         val (origin, at) = if (miss.kind == MissKind.ON_PREVIOUS_RIDE && previous != null) {
             previous.to to maxOf(now, previous.actualArrival)
         } else {

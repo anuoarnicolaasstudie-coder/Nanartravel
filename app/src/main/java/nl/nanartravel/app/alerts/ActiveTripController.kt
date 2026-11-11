@@ -17,9 +17,10 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.ui.i18n.AppStrings
 
 /**
- * A trip the traveller started: one Live Update that shows where they are on the journey and what to do next.
- * [TripTrackingService] feeds it the phone's position while location is allowed. Without it the trip still runs on the
- * clock: an alarm at every step change wakes [TripReceiver] to redraw.
+ * A trip the traveller started: one Live Update that shows where they are on the journey and what to do next. It runs
+ * on the timetable and live times: an alarm wakes [TripReceiver] when a step ends, when a ride has just left and when
+ * the times are due a check ([TripSchedule.nextWake]). [TripTrackingService] adds the phone's position only while that
+ * is worth its battery ([TripSchedule.need]).
  */
 class ActiveTripController(
     private val context: Context,
@@ -36,16 +37,17 @@ class ActiveTripController(
     private val _missed = MutableStateFlow(_active.value?.let(missedStore::restore))
     val missed: StateFlow<TripMiss?> = _missed.asStateFlow()
 
-    /** The phone's last position on this trip, from [TripTrackingService]. */
-    @Volatile
-    var position: GeoPoint? = null
+    internal val memory = TripMemory(prefs)
 
-    /** True while [TripTrackingService] runs. */
-    @Volatile
-    var tracking: Boolean = false
+    private val _pulse = MutableStateFlow(0L)
+    /** Changes at every redraw: [TripTrackingService] then looks again at what the trip needs from it. */
+    val pulse: StateFlow<Long> = _pulse.asStateFlow()
 
     fun start(journey: Journey) {
         clearMissed()
+        memory.clear()
+        // Planned a moment ago: its times are as fresh as they get.
+        memory.checkedAt = LocalDateTime.now()
         show(journey, LocalDateTime.now())
         TripTrackingService.start(context)
     }
@@ -57,13 +59,19 @@ class ActiveTripController(
         clearMissed()
         prefs.edit().remove(KEY_JOURNEY).apply()
         _active.value = null
-        position = null
+        memory.clear()
+    }
+
+    /** [show] with times that just came from the source. */
+    fun showLive(journey: Journey, now: LocalDateTime) {
+        memory.checkedAt = now
+        show(journey, now)
     }
 
     /** Shows [journey] as it stands at [now], with live times if the caller found them, and arms the next update. */
     @Synchronized
     fun show(journey: Journey, now: LocalDateTime) {
-        val live = TripLive.of(journey, now, position, tracking, _missed.value)
+        val live = TripLive.of(journey, now, memory.positionAt(now), _missed.value, memory.checkedAt)
         if (live.step.kind == TripStepKind.ARRIVED) {
             stop()
             TripNotifications.showArrived(context, live, strings())
@@ -72,7 +80,8 @@ class ActiveTripController(
         prefs.edit().putString(KEY_JOURNEY, JourneyCodec.encode(journey)).apply()
         _active.value = journey
         TripNotifications.show(context, live, strings(), actions(journey))
-        live.step.nextEventAt?.let { arm(it.plusSeconds(5)) }
+        arm(TripSchedule.nextWake(journey, live.step, now))
+        _pulse.value = _pulse.value + 1
     }
 
     /** Redraws the started trip without asking the network: for a new position or the minute changing. */
@@ -82,7 +91,7 @@ class ActiveTripController(
 
     /** The notification as it stands, for [TripTrackingService] to start in the foreground with. */
     fun notification(now: LocalDateTime = LocalDateTime.now()): Notification? = _active.value?.let { journey ->
-        val live = TripLive.of(journey, now, position, tracking, _missed.value)
+        val live = TripLive.of(journey, now, memory.positionAt(now), _missed.value, memory.checkedAt)
         TripNotifications.build(context, live, strings(), actions(journey))
     }
 
@@ -100,13 +109,20 @@ class ActiveTripController(
         TripMissedNotifications.cancelAlert(context)
     }
 
+    /** "I'm on it" on a missed ride: the alert was wrong, and this ride is not checked again. */
+    fun dismissMissed() {
+        _missed.value?.let { memory.settle(it.ride.tripId) }
+        clearMissed()
+        refresh()
+    }
+
     /** "Take this trip" on a missed ride: the trip the planner found becomes the started trip. */
     fun takeAlternative() {
         _missed.value?.alternative?.let(::start)
     }
 
     private fun actions(journey: Journey): TripActions {
-        val origin = _missed.value?.alternative?.from ?: position?.let(::here) ?: journey.from
+        val origin = _missed.value?.alternative?.from ?: memory.lastPosition?.let(::here) ?: journey.from
         return TripIntents.actions(context, origin, journey.to)
     }
 

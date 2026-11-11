@@ -115,7 +115,8 @@ The review lists what was kept and what was undone (W1 to W8).
   - **Tracking** (`TripTrackingService`): a `location` foreground service, started only by Start trip (Android allows
     while-in-use location for a service started from the screen), fixes every 10 s but only after 10 m moved, a tick
     every 20 s, live times every 3 min. Without location permission the trip runs on the clock as before.
-  - **Missed ride** (`MissedRides`, pure, `MissedRidesTest`; `TripWatcher`): from 75 s after a ride's live departure,
+    **Replaced in 6M:** that drained the battery. GPS now runs in short windows only.
+  - **Missed ride** (`MissedRides`, pure, `MissedRidesTest`; `TripWatcher`): from 75 s (120 s since 6M) after a ride's live departure,
     for 15 min: still at the stop while the timetable has it 500 m gone, or off its line. Two fixes 30 s apart must
     agree. Still on a late previous ride means the connection is lost. `TripReplanner` asks the planner for the next
     trip from here (or from the late ride's last stop). The Live Update turns red with that trip, one alert rings
@@ -157,6 +158,36 @@ The review lists what was kept and what was undone (W1 to W8).
   emulator on a running IC 3575 (VIRM): the model in the header and from above on the line
   (`docs/live-trip/5-model-sprites.png`). The emulator's first minutes after a cold boot raise "not responding"
   dialogs (load above 30, also for System UI): wait them out. Version 0.9.8 (9)
+
+- [x] 6M. Battery, live refresh and "not missed" (the user's phone report, 2026-11-11: 4.8% of the battery on a two
+  hour trip, GPS on for 1 h 51 of it; times on the trip not updating; a wish to refresh by hand and to overrule a
+  missed alert).
+  - **Why times never updated:** `refreshedLive` planned the whole journey again from `journey.from`. From the GPS
+    position that search starts wherever the traveller is by now, so it never returned the trip. Now a journey with a
+    GPS end, or one the whole search no longer returns, is brought up to date **ride by ride**
+    (`data/planning/LiveRides.kt`: one stop-to-stop request per ride not yet arrived, matched on planned departure
+    plus train number, trip id or line). It keeps its id, walks and track. `LiveRidesTest`.
+  - **Battery** (`TripSchedule`, pure, `TripScheduleTest`): GPS only while walking with the screen on
+    (`TrackingNeed.WALK`) and for at most 4 minutes after a ride's departure plus 2 minutes of grace
+    (`BOARDING_CHECK`, ends at once when the traveller is seen on the ride). During a ride the vehicle's place on the
+    line is the timetable with live delays. `TripFixes` switches the fused provider; `TripMemory` drops a fix after
+    45 s so an old one cannot pin the train at its first stop. No 20 s timer any more: with the screen off nothing
+    runs between alarms, with it on the trip redraws every 30 s. Live times: at every step, when the screen comes on
+    (if older than 90 s), and in between at half the time to the next step (3 to 15 min, `TripSchedule.nextWake`).
+    The status bar chip is the system's own chronometer (no `setShortCriticalText`), so it needs no redraws.
+  - **Refresh by hand:** a Refresh action on the Live Update (`TripReceiver.ACTION_REFRESH`) and a refresh button in
+    the journey sheet (`JourneySheetActions`, `JourneyTripControls.refreshJourney`), for any journey not yet arrived.
+    Both skip the cache (`TransitRepository.expireJourneys`). The notification shows when times were last checked
+    ("Arrive 17:05 · On time · ↻ 16:41"). The sheet of a trip in progress follows the notification's journey.
+  - **Missed alert:** "I'm on it" (`ACTION_NOT_MISSED`, `ActiveTripController.dismissMissed`) takes it back and that
+    ride is not checked again (`TripMemory.settledRides`). "Other trips" is now a tap on the alert itself. Before an
+    alert, the times are asked for once more: a ride that turns out late is not missed. Grace 75 s to 120 s.
+  - Also: the Settings header shows the app's name instead of "Settings" twice.
+  **Seen on the API 37 emulator** with live NS data: GPS on while walking with the screen on, off within a second of
+  the screen going off, off for the 10 minutes waiting at the station, on again exactly at departure + 2 min for the
+  check, off for good after "I'm on it". A real miss with the screen off (IC 3553, "Take the IC 2755 at 15:34"),
+  "I'm on it" taking it back (`docs/live-trip/6-*`, `7-*`), Refresh on the notification (↻ 21:41 to 21:43) and in
+  the sheet ("Trip updated at 21:43"). **Not measured yet:** the battery on the phone itself. Version 0.9.9 (10)
 
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as

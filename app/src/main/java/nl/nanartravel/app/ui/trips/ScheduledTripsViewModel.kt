@@ -28,6 +28,10 @@ data class JourneyTripControls(
     val onTestReminder: (Journey) -> Unit = {},
     /** The journey of the trip in progress, if any. */
     val activeJourneyId: String? = null,
+    /** The trip in progress with its latest live times, as its notification shows it. */
+    val activeJourney: Journey? = null,
+    /** Asks the sources for this journey's times now. Null when they had no answer. */
+    val refreshJourney: (suspend (Journey) -> Journey?)? = null,
     val onStartTrip: (Journey) -> Unit = {},
     val onStopTrip: () -> Unit = {},
     val loadTrainComposition: (suspend (String) -> TrainDetails?)? = null,

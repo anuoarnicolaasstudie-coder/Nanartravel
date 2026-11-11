@@ -22,8 +22,8 @@ data class MissedRide(val leg: JourneyLeg, val kind: MissKind)
  * once a ride has left ([GRACE_SECONDS] after its live departure), and the caller confirms with a second fix.
  */
 object MissedRides {
-    /** A vehicle can leave a little late, and the phone's clock and the feed can differ. */
-    const val GRACE_SECONDS = 75L
+    /** A vehicle can leave a little late without the feed saying so, a bus above all. */
+    const val GRACE_SECONDS = 120L
 
     /** After this long on board nobody is "left behind" any more: the trip has moved on. */
     private const val WINDOW_MINUTES = 15L
