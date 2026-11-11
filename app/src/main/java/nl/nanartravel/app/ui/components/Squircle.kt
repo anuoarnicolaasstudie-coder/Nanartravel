@@ -1,5 +1,6 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.glass.specularBorder
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,11 +109,6 @@ fun SquircleCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Nanar.colors
-    val stroke = remember(c.glassStroke) {
-        Brush.verticalGradient(
-            listOf(c.glassStroke, c.glassStroke.copy(alpha = c.glassStroke.alpha * 0.3f)),
-        )
-    }
     // A little light from above, as on a pane of glass. Fades out before it reaches the text in the middle.
     val sheen = remember(c.glassStroke) {
         Brush.verticalGradient(
@@ -133,7 +129,7 @@ fun SquircleCard(
             .clip(CardShape)
             .background(color)
             .background(sheen)
-            .border(width = 0.75.dp, brush = stroke, shape = CardShape)
+            .specularBorder(c, CardShape, width = 0.75.dp)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(interactionSource, LocalIndication.current, onClick = onClick)

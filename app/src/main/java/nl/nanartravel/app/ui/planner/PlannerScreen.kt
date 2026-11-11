@@ -176,11 +176,11 @@ fun PlannerScreen(
     }
 
     val headerMood = when {
-        state.nextCommute?.isSevere == true -> nl.nanartravel.app.ui.components.HeaderMood.SEVERE
+        state.nextCommute?.isSevere == true -> nl.nanartravel.app.ui.glass.HeaderMood.SEVERE
         state.nextCommute?.isDisrupted == true ||
             state.dataSource == DataSourceStatus.OFFLINE ||
-            state.activeDisruptionSummary != null -> nl.nanartravel.app.ui.components.HeaderMood.WARNING
-        else -> nl.nanartravel.app.ui.components.HeaderMood.CALM
+            state.activeDisruptionSummary != null -> nl.nanartravel.app.ui.glass.HeaderMood.WARNING
+        else -> nl.nanartravel.app.ui.glass.HeaderMood.CALM
     }
     val sheetProgress by animateFloatAsState(
         targetValue = if (state.selectedJourney != null) 1f else 0f,

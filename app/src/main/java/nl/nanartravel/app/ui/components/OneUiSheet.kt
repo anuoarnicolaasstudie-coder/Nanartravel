@@ -1,5 +1,6 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.glass.frostedGlass
 import nl.nanartravel.app.ui.motion.NanarSprings
 import android.graphics.RenderEffect
 import android.graphics.Shader

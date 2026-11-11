@@ -1,5 +1,7 @@
 package nl.nanartravel.app.ui.departures
 
+import nl.nanartravel.app.ui.glass.GlassDepth
+import nl.nanartravel.app.ui.glass.liquidGlass
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -44,7 +46,7 @@ import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.ChipShape
 import nl.nanartravel.app.ui.components.CrowdIndicator
 import nl.nanartravel.app.ui.components.DelayChip
-import nl.nanartravel.app.ui.components.LocalScreenBackdrop
+import nl.nanartravel.app.ui.glass.LocalScreenBackdrop
 import nl.nanartravel.app.ui.components.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.components.OneUiChip
 import nl.nanartravel.app.ui.components.OneUiEmptyCard
@@ -60,10 +62,10 @@ import nl.nanartravel.app.ui.components.PillShape
 import nl.nanartravel.app.ui.components.ScreenMargin
 import nl.nanartravel.app.ui.components.StatusBadge
 import nl.nanartravel.app.ui.components.fullBleed
-import nl.nanartravel.app.ui.components.glassSurface
+import nl.nanartravel.app.ui.glass.glassSurface
 import nl.nanartravel.app.ui.components.groupedShape
 import nl.nanartravel.app.ui.components.oneUiBouncyClickable
-import nl.nanartravel.app.ui.components.rememberBackdropState
+import nl.nanartravel.app.ui.glass.rememberBackdropState
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.serviceMessage
 import nl.nanartravel.app.ui.planner.StationPickerSheet
@@ -111,12 +113,12 @@ fun DeparturesScreen(
     }
 
     val headerMood = when {
-        state.cancelledCount > 0 -> nl.nanartravel.app.ui.components.HeaderMood.SEVERE
+        state.cancelledCount > 0 -> nl.nanartravel.app.ui.glass.HeaderMood.SEVERE
         state.dataSource == DataSourceStatus.OFFLINE ||
             state.platformChangeCount > 0 ||
             state.delayedCount > 0 ||
-            state.activeDisruptions.isNotEmpty() -> nl.nanartravel.app.ui.components.HeaderMood.WARNING
-        else -> nl.nanartravel.app.ui.components.HeaderMood.CALM
+            state.activeDisruptions.isNotEmpty() -> nl.nanartravel.app.ui.glass.HeaderMood.WARNING
+        else -> nl.nanartravel.app.ui.glass.HeaderMood.CALM
     }
 
     OneUiViewingInteractionLayout(
@@ -187,12 +189,11 @@ fun DeparturesScreen(
                     .fillMaxWidth()
                     .height(56.dp)
                     // Frosted glass over the departures scrolling under it, as the Planner's search dock.
-                    .glassSurface(
+                    .liquidGlass(
                         colors = c,
                         backdrop = LocalScreenBackdrop.current ?: rememberBackdropState(),
                         shape = PillShape,
-                        tint = c.dockGlass,
-                        fallbackTint = c.sheetSolid,
+                        depth = GlassDepth.Dock,
                     )
                     .clip(PillShape),
                 contentAlignment = Alignment.CenterStart,

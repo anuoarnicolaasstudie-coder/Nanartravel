@@ -204,7 +204,20 @@ The user allowed ambient motion (it may move while idle), within the stop condit
   purpose: opacity fades, the map draw-in, the loading shimmer and refresh spinner loops.
   **Measured on the API 37 emulator, frames in 10 s:** Planner with the live pill 439, app in the background 0,
   "Minder effecten" on 15 (the minute and countdown updates). Version 0.10.0 (11)
-- [ ] 7B. Glass foundation (next).
+- [x] 7B. Glass foundation, `ui/glass`. `Backdrop.kt` moved there from `ui/components` (all imports updated).
+  `GlassLight` (`LocalGlassLight`, one per app): the light every glass edge catches, from the top left, wandering 9
+  degrees on the ambient clock and sweeping 14 degrees with the screen's scroll (`OneUiViewingInteractionLayout`
+  sets `scrollSource`). `specularBorder`: a gradient made once per size and only rotated per frame; when moving it
+  sits between two `graphicsLayer`s, so a frame redraws only the 1 dp edge, never the blur or the text under it.
+  It replaces the flat strokes on `glassSurface` and `SquircleCard`; chips (`frostedCapsule`) keep their static edge.
+  `GlassShaders`: the AGSL rim lens (bend 7 dp over a 16 dp rim, a slight colour split), Android 13+, chained after
+  the blur on the blur's own layer (`FrostedGlassNode.applyEffect`, rebuilt only when the glass's place in its layer
+  changes; the corner radius is read from the shape's outline). `liquidGlass(depth)`: `Chrome` (nav bar) and `Dock`
+  (search dock, station bar) have the lens, `Panel` not. **Checked on the API 37 emulator:** a debug build that tinted
+  the rim red showed it exactly along the dock and the nav bar (`docs/phase7/7b-lens-rim-test.png`); at 7 dp the bend
+  is subtle over the dark blur, as meant. Frames in 10 s: Planner 272, Settings 548 (the glass light), background 0.
+  Version 0.10.1 (12)
+- [ ] 7C. In-window liquid sheet (next).
 
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as

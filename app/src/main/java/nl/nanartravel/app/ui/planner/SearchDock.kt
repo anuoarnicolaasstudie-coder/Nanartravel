@@ -1,5 +1,7 @@
 package nl.nanartravel.app.ui.planner
 
+import nl.nanartravel.app.ui.glass.GlassDepth
+import nl.nanartravel.app.ui.glass.liquidGlass
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
@@ -32,11 +34,11 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import nl.nanartravel.app.ui.components.LocalScreenBackdrop
+import nl.nanartravel.app.ui.glass.LocalScreenBackdrop
 import nl.nanartravel.app.ui.components.PillShape
-import nl.nanartravel.app.ui.components.glassSurface
+import nl.nanartravel.app.ui.glass.glassSurface
 import nl.nanartravel.app.ui.components.oneUiBouncyClickable
-import nl.nanartravel.app.ui.components.rememberBackdropState
+import nl.nanartravel.app.ui.glass.rememberBackdropState
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.theme.Nanar
 import nl.nanartravel.app.ui.theme.OneUiMotion
@@ -72,7 +74,7 @@ fun SmoothPlannerBottomDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .glassSurface(c, backdrop, shape, tint = c.dockGlass, fallbackTint = c.sheetSolid)
+            .liquidGlass(c, backdrop, shape, GlassDepth.Dock)
             .clip(shape)
             // A tap between the controls must not land on the journey under the glass.
             .pointerInput(Unit) {},

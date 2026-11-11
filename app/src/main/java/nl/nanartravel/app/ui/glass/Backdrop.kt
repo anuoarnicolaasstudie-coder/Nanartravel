@@ -1,5 +1,7 @@
-package nl.nanartravel.app.ui.components
+package nl.nanartravel.app.ui.glass
 
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import nl.nanartravel.app.ui.components.LocalNanarPowerState
 import android.graphics.Paint as NativePaint
 import android.graphics.RadialGradient
 import android.graphics.Shader
@@ -139,7 +141,9 @@ fun Modifier.frostedGlass(
     mask: Brush? = null,
     strokeBrush: Brush? = null,
     alpha: () -> Float = DefaultAlpha,
-): Modifier = this then FrostedGlassElement(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha)
+    /** Bend the backdrop at the rim, as thick glass does ([GlassShaders]). Android 13+, and only with real blur. */
+    lens: Boolean = false,
+): Modifier = this then FrostedGlassElement(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, lens)
 
 private val DefaultAlpha: () -> Float = { 1f }
 
@@ -152,8 +156,9 @@ private data class FrostedGlassElement(
     val mask: Brush?,
     val strokeBrush: Brush?,
     val alpha: () -> Float,
+    val lens: Boolean,
 ) : ModifierNodeElement<FrostedGlassNode>() {
-    override fun create() = FrostedGlassNode(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha)
+    override fun create() = FrostedGlassNode(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, lens)
 
     override fun update(node: FrostedGlassNode) {
         node.backdrop = backdrop
@@ -164,6 +169,7 @@ private data class FrostedGlassElement(
         node.mask = mask
         node.strokeBrush = strokeBrush
         node.alpha = alpha
+        node.lens = lens
         node.invalidateOutline()
         node.invalidateDraw()
     }
@@ -182,7 +188,11 @@ private class FrostedGlassNode(
     var mask: Brush?,
     var strokeBrush: Brush?,
     var alpha: () -> Float,
+    var lens: Boolean,
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+
+    /** What the blur layer's effect was made for, so it is only made again when that changes. */
+    private val effectKey = FloatArray(6) { Float.NaN }
 
     private var blurLayer: GraphicsLayer? = null
     private var appliedBlurPx = -1f
@@ -250,6 +260,34 @@ private class FrostedGlassNode(
         drawContent()
     }
 
+    /**
+     * The blur, and with [lens] on Android 13+ the rim lens after it. The lens works in the layer's own pixels: the
+     * glass sits at minus [left], [top] there, scaled by [BLUR_INPUT_SCALE].
+     */
+    private fun ContentDrawScope.applyEffect(layer: GraphicsLayer, blurPx: Float, left: Float, top: Float) {
+        val s = BLUR_INPUT_SCALE
+        val withLens = lens && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val radius = when (val o = outline) {
+            is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x
+            is Outline.Rectangle -> 0f
+            else -> size.minDimension * 0.3f
+        }.coerceAtMost(size.minDimension / 2f)
+        val key = floatArrayOf(blurPx, if (withLens) 1f else 0f, -left * s, -top * s, size.width * s, size.height * s)
+        if (key.contentEquals(effectKey) && appliedBlurPx == blurPx) return
+        key.copyInto(effectKey)
+        appliedBlurPx = blurPx
+        if (!withLens) {
+            layer.renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
+            return
+        }
+        val x0 = -left * s
+        val y0 = -top * s
+        val rect = floatArrayOf(x0, y0, x0 + size.width * s, y0 + size.height * s)
+        val blur = android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP)
+        layer.renderEffect = GlassShaders.lensAfter(blur, rect, radius * s, LENS_RIM.toPx() * s, LENS_BEND.toPx() * s)
+            .asComposeRenderEffect()
+    }
+
     private fun ContentDrawScope.resolveOutline(): Outline {
         val cached = outline
         if (cached != null && outlineSize == size && outlineDirection == layoutDirection) return cached
@@ -290,10 +328,7 @@ private class FrostedGlassNode(
                 blurLayer = it
             }
         val scaledBlurPx = (blurPx * BLUR_INPUT_SCALE).coerceAtLeast(1f)
-        if (appliedBlurPx != scaledBlurPx) {
-            layer.renderEffect = BlurEffect(scaledBlurPx, scaledBlurPx, TileMode.Clamp)
-            appliedBlurPx = scaledBlurPx
-        }
+        applyEffect(layer, scaledBlurPx, left, top)
         val scaledW = max(1, ceil((right - left) * BLUR_INPUT_SCALE).toInt())
         val scaledH = max(1, ceil((bottom - top) * BLUR_INPUT_SCALE).toInt())
         layer.alpha = layerAlpha
@@ -309,12 +344,16 @@ private class FrostedGlassNode(
     }
 }
 
+/** How wide the lens's bending rim is, and how far its very edge pulls the backdrop in. */
+private val LENS_RIM = 16.dp
+private val LENS_BEND = 7.dp
+
 /** Frosted glass reads as colourful rather than grey because the backdrop is saturated a little. */
 private val VibrancyFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) })
 
 /**
- * The complete floating glass look shared by the bar, its action button and the alert banner:
- * soft shadow, blurred backdrop and a hairline highlight along the edge.
+ * The complete floating glass look shared by the bar, its action button, the dock and the alert banner: soft shadow,
+ * blurred backdrop, and an edge that catches the light ([specularBorder]). [lens] adds the rim lens.
  */
 fun Modifier.glassSurface(
     colors: NanarColors,
@@ -323,6 +362,7 @@ fun Modifier.glassSurface(
     tint: Color = colors.glassTint,
     fallbackTint: Color = colors.glassFallback,
     alpha: () -> Float = DefaultAlpha,
+    lens: Boolean = false,
 ): Modifier = this
     .dropShadow(shape) {
         val a = alpha().coerceIn(0f, 1f)
@@ -336,11 +376,11 @@ fun Modifier.glassSurface(
         shape = shape,
         tint = tint,
         fallbackTint = fallbackTint,
-        strokeBrush = Brush.verticalGradient(
-            listOf(colors.glassStroke, colors.glassStroke.copy(alpha = colors.glassStroke.alpha * 0.35f)),
-        ),
         alpha = alpha,
+        lens = lens,
     )
+    // The edge catches the one light all glass shares, and follows it as it wanders and as the screen scrolls.
+    .specularBorder(colors, shape)
 
 /** Mood of the viewing-area header: calm follows the time of day, warnings and severe delays tint the top glow. */
 enum class HeaderMood { CALM, WARNING, SEVERE }

@@ -53,8 +53,8 @@ import nl.nanartravel.app.ui.components.AppTab
 import nl.nanartravel.app.ui.components.FloatingBarEdgeFade
 import nl.nanartravel.app.ui.components.OneUiFloatingBar
 import nl.nanartravel.app.ui.components.PlatformAlertBanner
-import nl.nanartravel.app.ui.components.backdropSource
-import nl.nanartravel.app.ui.components.rememberBackdropState
+import nl.nanartravel.app.ui.glass.backdropSource
+import nl.nanartravel.app.ui.glass.rememberBackdropState
 import nl.nanartravel.app.ui.departures.DeparturesScreen
 import nl.nanartravel.app.ui.departures.DeparturesViewModel
 import nl.nanartravel.app.ui.i18n.currentStrings
@@ -287,11 +287,13 @@ fun NanartravelApp(
 
     // Everything that moves by itself runs on this one clock, and stops with low power or the app off screen.
     val ambientClock = nl.nanartravel.app.ui.motion.rememberAmbientClock(lowPower = powerState.isLowPowerEffective)
+    val glassLight = remember { nl.nanartravel.app.ui.glass.GlassLight() }
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalNanarPowerState provides powerState,
         LocalDockHeightSink provides dockHeightPx,
         nl.nanartravel.app.ui.motion.LocalAmbientClock provides ambientClock,
+        nl.nanartravel.app.ui.glass.LocalGlassLight provides glassLight,
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Screens draw edge to edge and scroll under the floating elements below, which blur them.

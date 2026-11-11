@@ -15,8 +15,8 @@ import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.AppTab
 import nl.nanartravel.app.ui.components.FloatingBarEdgeFade
 import nl.nanartravel.app.ui.components.OneUiFloatingBar
-import nl.nanartravel.app.ui.components.backdropSource
-import nl.nanartravel.app.ui.components.rememberBackdropState
+import nl.nanartravel.app.ui.glass.backdropSource
+import nl.nanartravel.app.ui.glass.rememberBackdropState
 import nl.nanartravel.app.ui.departures.DeparturesScreen
 import nl.nanartravel.app.ui.departures.DeparturesUiState
 import nl.nanartravel.app.ui.planner.NextCommuteInfo

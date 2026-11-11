@@ -1,5 +1,14 @@
 package nl.nanartravel.app.ui.components
 
+import androidx.compose.runtime.DisposableEffect
+import nl.nanartravel.app.ui.glass.LocalGlassLight
+import nl.nanartravel.app.ui.glass.ambientBackground
+import nl.nanartravel.app.ui.glass.headerGlowColors
+import nl.nanartravel.app.ui.glass.HeaderMood
+import nl.nanartravel.app.ui.glass.frostedGlass
+import nl.nanartravel.app.ui.glass.backdropSource
+import nl.nanartravel.app.ui.glass.LocalScreenBackdrop
+import nl.nanartravel.app.ui.glass.rememberBackdropState
 import nl.nanartravel.app.ui.motion.NanarSprings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -132,6 +141,14 @@ fun OneUiViewingInteractionLayout(
     // What scrolls on this screen, recorded so the glass floating over it (title edge, dock) can blur it.
     val listBackdrop = rememberBackdropState()
     val dockHeightSink = LocalDockHeightSink.current
+    // The light on every glass edge sweeps as this screen scrolls. Rows are counted as about 300 px each: precise
+    // enough for light, and it never needs to measure them.
+    val glassLight = LocalGlassLight.current
+    DisposableEffect(listState, glassLight) {
+        val source = { listState.firstVisibleItemIndex * 300f + listState.firstVisibleItemScrollOffset }
+        glassLight.scrollSource = source
+        onDispose { if (glassLight.scrollSource === source) glassLight.scrollSource = { 0f } }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val topBarBottom = safeArea.calculateTopPadding() + TopBarHeight

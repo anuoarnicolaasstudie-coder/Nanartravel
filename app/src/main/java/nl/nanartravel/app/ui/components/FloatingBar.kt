@@ -1,5 +1,10 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.glass.GlassDepth
+import nl.nanartravel.app.ui.glass.liquidGlass
+import nl.nanartravel.app.ui.glass.glassSurface
+import nl.nanartravel.app.ui.glass.frostedGlass
+import nl.nanartravel.app.ui.glass.BackdropState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -198,7 +203,8 @@ fun OneUiFloatingBar(
                 .align(Alignment.CenterHorizontally)
                 .widthIn(max = FloatingBarMaxWidth)
                 .height(FloatingBarHeight)
-                .glassSurface(c, backdrop, PillShape)
+                // The navigation bar: chrome glass, with the rim lens.
+                .liquidGlass(c, backdrop, PillShape, GlassDepth.Chrome)
                 .padding(5.dp)
                 .drawBehind {
                     val segment = size.width / tabs.size
