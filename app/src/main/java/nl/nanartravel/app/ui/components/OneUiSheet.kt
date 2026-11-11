@@ -1,12 +1,12 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.motion.NanarSprings
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -197,7 +197,7 @@ private fun HostViewBlur(hostView: View, visible: Boolean, radius: Dp) {
         animate(
             initialValue = current,
             targetValue = target,
-            animationSpec = tween(durationMillis = if (visible) 240 else 160),
+            animationSpec = NanarSprings.calm(),
         ) { value, _ ->
             updateHostViewBlur(hostView, token, value)
         }

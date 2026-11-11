@@ -1,8 +1,8 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.motion.NanarSprings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import java.time.LocalTime
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,8 +123,8 @@ fun OneUiViewingInteractionLayout(
 ) {
     val c = Nanar.colors
     val (targetPrimaryGlow, targetSecondaryGlow) = headerGlowColors(c, headerMood, hourOfDay)
-    val primaryGlow by animateColorAsState(targetPrimaryGlow, tween(650), label = "headerPrimaryGlow")
-    val secondaryGlow by animateColorAsState(targetSecondaryGlow, tween(650), label = "headerSecondaryGlow")
+    val primaryGlow by animateColorAsState(targetPrimaryGlow, NanarSprings.calm(), label = "headerPrimaryGlow")
+    val secondaryGlow by animateColorAsState(targetSecondaryGlow, NanarSprings.calm(), label = "headerSecondaryGlow")
     val listState = rememberLazyListState()
     val layoutDirection = LocalLayoutDirection.current
     val safeArea = WindowInsets.safeDrawing.asPaddingValues()

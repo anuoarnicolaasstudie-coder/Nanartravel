@@ -1,7 +1,7 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.motion.NanarSprings
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -21,8 +21,8 @@ import androidx.compose.ui.composed
  * hard edge. An end fades only while there is more to scroll that way. Put it before `horizontalScroll`.
  */
 fun Modifier.fadingScrollEdges(state: ScrollState, width: Dp = 28.dp): Modifier = composed {
-    val start by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(180), label = "fadeStart")
-    val end by animateFloatAsState(if (state.canScrollForward) 1f else 0f, tween(180), label = "fadeEnd")
+    val start by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, NanarSprings.calm(), label = "fadeStart")
+    val end by animateFloatAsState(if (state.canScrollForward) 1f else 0f, NanarSprings.calm(), label = "fadeEnd")
     this
         // Offscreen, so the mask removes the row's own pixels and not the card behind them.
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }

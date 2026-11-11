@@ -1,84 +1,68 @@
 package nl.nanartravel.app.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.tween
+import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import androidx.compose.ui.preferredFrameRate
+import nl.nanartravel.app.ui.motion.AmbientClock
+import nl.nanartravel.app.ui.motion.LocalAmbientClock
 
 /**
- * A soft ring that grows and fades around a live indicator. It animates in the draw phase only, and stands still
- * when [enabled] is false (battery saver or "Minder effecten").
+ * A soft ring that grows and fades around a live indicator, on the app's [AmbientClock]: it moves only while that
+ * clock runs, and asks for a normal frame rate, as a slow pulse needs no 120 Hz.
  */
-fun Modifier.liveTransitPulse(color: Color, enabled: Boolean = true): Modifier =
-    this then LiveTransitPulseElement(color = color, enabled = enabled)
+fun Modifier.liveTransitPulse(color: Color): Modifier =
+    this.preferredFrameRate(FrameRateCategory.Normal) then LiveTransitPulseElement(color)
 
-private data class LiveTransitPulseElement(
-    val color: Color,
-    val enabled: Boolean,
-) : ModifierNodeElement<LiveTransitPulseNode>() {
-    override fun create() = LiveTransitPulseNode(color, enabled)
+private data class LiveTransitPulseElement(val color: Color) : ModifierNodeElement<LiveTransitPulseNode>() {
+    override fun create() = LiveTransitPulseNode(color)
 
     override fun update(node: LiveTransitPulseNode) {
         node.color = color
-        node.updateEnabled(enabled)
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "liveTransitPulse"
         properties["color"] = color
-        properties["enabled"] = enabled
     }
 }
 
-private class LiveTransitPulseNode(
-    var color: Color,
-    var enabled: Boolean,
-) : Modifier.Node(), DrawModifierNode {
-    private val pulseProgress = Animatable(0f)
-    private var pulseJob: Job? = null
+private class LiveTransitPulseNode(var color: Color) :
+    Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+    private var clock: AmbientClock? = null
+    private var unsubscribe: (() -> Unit)? = null
 
     override fun onAttach() {
-        if (enabled) startPulse()
+        val ambient = currentValueOf(LocalAmbientClock)
+        clock = ambient
+        unsubscribe = ambient.subscribe()
     }
 
-    fun updateEnabled(newEnabled: Boolean) {
-        if (enabled == newEnabled) return
-        enabled = newEnabled
-        pulseJob?.cancel()
-        if (newEnabled) {
-            startPulse()
-        } else {
-            coroutineScope.launch { pulseProgress.snapTo(0f) }
-        }
-        invalidateDraw()
-    }
-
-    private fun startPulse() {
-        pulseJob = coroutineScope.launch {
-            pulseProgress.snapTo(0f)
-            pulseProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(durationMillis = 1400)),
-            )
-        }
+    override fun onDetach() {
+        unsubscribe?.invoke()
+        unsubscribe = null
+        clock = null
     }
 
     override fun ContentDrawScope.draw() {
-        if (enabled) {
-            val p = pulseProgress.value
+        val ambient = clock
+        if (ambient != null && ambient.running) {
+            val p = ambient.phase(PERIOD_MS)
             drawCircle(
                 color = color.copy(alpha = (1f - p) * 0.45f),
                 radius = (size.minDimension / 2f) * (1f + (p * 0.65f)),
             )
         }
         drawContent()
+    }
+
+    private companion object {
+        const val PERIOD_MS = 1400
     }
 }

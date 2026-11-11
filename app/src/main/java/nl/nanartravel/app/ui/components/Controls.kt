@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -62,6 +61,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp as lerpFloat
+import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.theme.Nanar
 
 /** Side margin of the screens: cards sit this far from the display edge. */
@@ -372,7 +372,7 @@ fun OneUiSwitch(
         modifier = modifier
             .oneUiBouncy(
                 interactionSource,
-                hapticType = if (checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
+                haptic = if (checked) NanarHaptic.ToggleOff else NanarHaptic.ToggleOn,
             )
             .size(width = 46.dp, height = 26.dp)
             .toggleable(

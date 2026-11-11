@@ -1,7 +1,12 @@
 package nl.nanartravel.app.ui.theme
 
+import nl.nanartravel.app.ui.motion.NanarSprings
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -31,9 +36,8 @@ object OneUiMotion {
     /** How far a pressed card or list row squishes. Larger surfaces need less travel to feel the same. */
     const val CardPressedScale = 0.97f
 
-    /** The lively spring a pressed control squishes and bounces back with. */
-    fun <T> bounce(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+    /** The lively spring a control bounces back with: [NanarSprings.bouncy]. */
+    fun <T> bounce(): FiniteAnimationSpec<T> = NanarSprings.bouncy()
 }
 
 /**
@@ -54,10 +58,25 @@ fun <S> AnimatedContentTransitionScope<S>.oneUiRollTransition(upward: Boolean = 
         ) using SizeTransform(clip = false)
 }
 
-/** Simultaneous overlapping crossfade between bottom-bar tabs so the screen never dips through a black frame. */
-fun <S : Enum<S>> AnimatedContentTransitionScope<S>.oneUiTabFadeThrough(): ContentTransform =
-    (fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith
-        fadeOut(animationSpec = tween(durationMillis = 180))) using SizeTransform(clip = false)
+/**
+ * Between bottom-bar tabs: the new screen glides in a little from the side of its tab and settles, the old one drifts
+ * the other way, both cross-fading so the screen never dips through a black frame. Springs, so a quick second tap
+ * redirects the motion instead of restarting it.
+ */
+fun <S : Enum<S>> AnimatedContentTransitionScope<S>.oneUiTabFadeThrough(): ContentTransform {
+    val forward = targetState.ordinal >= initialState.ordinal
+    val glide = NanarSprings.settle<IntOffset>()
+    val shift = { width: Int -> (width * TAB_GLIDE_FRACTION).toInt() * if (forward) 1 else -1 }
+    val enter = slideInHorizontally(glide) { shift(it) } +
+        scaleIn(NanarSprings.settle(), initialScale = TAB_SCALE) + fadeIn(NanarSprings.calm())
+    val exit = slideOutHorizontally(glide) { -shift(it) } +
+        scaleOut(NanarSprings.settle(), targetScale = TAB_SCALE) + fadeOut(NanarSprings.calm())
+    return (enter togetherWith exit) using SizeTransform(clip = false)
+}
+
+/** How far a tab glides in, as part of the screen's width: enough to show direction, not a page slide. */
+private const val TAB_GLIDE_FRACTION = 0.06f
+private const val TAB_SCALE = 0.985f
 
 /** Staggered upward spring entrance for rows and cards as a list populates. */
 @Composable

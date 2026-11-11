@@ -1,5 +1,7 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.perform
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -116,10 +117,10 @@ fun PlatformBadge(
     LaunchedEffect(platform) {
         if (previousPlatform != platform) {
             previousPlatform = platform
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            haptics.perform(NanarHaptic.Alert)
             flipAngle.snapTo(-92f)
             delay(65)
-            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            haptics.perform(NanarHaptic.Press)
             flipAngle.animateTo(0f, OneUiMotion.bounce())
         }
     }
@@ -301,7 +302,6 @@ fun DataSourcePill(status: nl.nanartravel.app.data.repository.DataSourceStatus, 
     val c = Nanar.colors
     val bg = c.onTimeContainer
     val fg = c.onTime
-    val lowPower = LocalNanarPowerState.current.isLowPowerEffective
     Row(
         modifier = modifier
             .frostedCapsule(bg, PillShape)
@@ -312,7 +312,7 @@ fun DataSourcePill(status: nl.nanartravel.app.data.repository.DataSourceStatus, 
         Spacer(
             modifier = Modifier
                 .size(6.dp)
-                .liveTransitPulse(color = fg, enabled = !lowPower)
+                .liveTransitPulse(color = fg)
                 .clip(PillShape)
                 .background(fg),
         )

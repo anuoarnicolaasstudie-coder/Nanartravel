@@ -1,5 +1,7 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.perform
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Box
@@ -24,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,7 +72,7 @@ fun OneUiWheelPicker(
 
     LaunchedEffect(listState) {
         snapshotFlow { centerIndex }.drop(1).collect { index ->
-            haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            haptics.perform(NanarHaptic.Step)
             currentOnValueChange(index % count)
         }
     }

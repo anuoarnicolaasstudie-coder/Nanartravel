@@ -1,5 +1,7 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.perform
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -14,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 
 private val OneUiRefreshContainer = Color(0xFF17171A)
@@ -40,7 +41,7 @@ fun OneUiPullToRefreshBox(
     LaunchedEffect(crossed, isRefreshing) {
         if (crossed && !thresholdTicked && !isRefreshing) {
             thresholdTicked = true
-            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            haptics.perform(NanarHaptic.Threshold)
         } else if (!crossed && !isRefreshing) {
             thresholdTicked = false
         }

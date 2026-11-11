@@ -189,9 +189,22 @@ The review lists what was kept and what was undone (W1 to W8).
   "I'm on it" taking it back (`docs/live-trip/6-*`, `7-*`), Refresh on the notification (↻ 21:41 to 21:43) and in
   the sheet ("Trip updated at 21:43"). **Not measured yet:** the battery on the phone itself. Version 0.9.9 (10)
 
-- [ ] 7. **Proposed 2026-11-11, waiting for the user's approval:** motion and liquid glass (the user's brief: tactile,
-  fluid, alive). Audit, `ui/motion` + `ui/glass` architecture and roadmap 7A to 7G in
-  **[docs/PHASE7_MOTION_GLASS.md](docs/PHASE7_MOTION_GLASS.md)**. Nothing implemented yet. Start at 7A once approved.
+## Phase 7: motion and liquid glass (approved 2026-11-11, plan in [docs/PHASE7_MOTION_GLASS.md](docs/PHASE7_MOTION_GLASS.md))
+The user allowed ambient motion (it may move while idle), within the stop conditions in the plan's section 2.
+- [x] 7A. Motion foundation, `ui/motion`. `NanarSprings` (snappyMicro, bouncy, fluidMorph, settle, calm): the only place
+  spring numbers live; `OneUiMotion.bounce()` now points at `bouncy`. `tactileScale` (`TactileSize.Control` 0.94,
+  `Card` 0.97 with a 3 degree lean toward the finger): driven by the press events, a release waits until the squish
+  has landed (at most 80 ms) instead of a fixed hold. `oneUiBouncy` / `oneUiBouncyClickable` delegate to it, so no
+  call site changed. `NanarHaptic` (Press, Step, Threshold, ToggleOn/Off, Commit, Reject, Alert): every haptic goes
+  through it; new: Commit on Start trip, on saving a trip, on fresh times; Reject on a refresh without an answer.
+  `AmbientClock` (`rememberAmbientClock` in `NanartravelApp`, `LocalAmbientClock`): one clock, ticks only while a user
+  is subscribed and the app is started, stops with battery saver or "Minder effecten". `liveTransitPulse` runs on it
+  and asks `preferredFrameRate(FrameRateCategory.Normal)`. Tweens that moved things are springs now: tab switch (a
+  6% glide by tab direction, scale 0.985, fade), header glow, sheet behind-blur, chip-row edges. Left as tweens on
+  purpose: opacity fades, the map draw-in, the loading shimmer and refresh spinner loops.
+  **Measured on the API 37 emulator, frames in 10 s:** Planner with the live pill 439, app in the background 0,
+  "Minder effecten" on 15 (the minute and countdown updates). Version 0.10.0 (11)
+- [ ] 7B. Glass foundation (next).
 
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as

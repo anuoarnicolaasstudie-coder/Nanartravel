@@ -85,6 +85,8 @@ import nl.nanartravel.app.ui.theme.OneUiMotion
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.ui.i18n.tripLive
+import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.perform
 import nl.nanartravel.app.util.hhmm
 
 /** How often the live dot moves. Often enough to follow a train, light enough for a feed of every train in the country. */
@@ -108,6 +110,7 @@ fun JourneyDetailSheet(
     val s = currentStrings
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     var refreshed by remember(journey.id) { mutableStateOf<Journey?>(null) }
     var refreshing by remember(journey.id) { mutableStateOf(false) }
     val running = tripControls.activeJourney?.takeIf { it.id == journey.id }
@@ -124,6 +127,7 @@ fun JourneyDetailSheet(
                     refreshing = true
                     val live = try { refresh(running ?: refreshed ?: journey) } finally { refreshing = false }
                     if (live != null) refreshed = live
+                    haptics.perform(if (live != null) NanarHaptic.Commit else NanarHaptic.Reject)
                     val message = if (live != null) s.tripLive.refreshed(java.time.LocalDateTime.now().hhmm()) else s.tripLive.refreshFailed
                     android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
                 }

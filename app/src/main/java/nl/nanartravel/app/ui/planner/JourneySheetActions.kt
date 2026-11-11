@@ -17,6 +17,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import nl.nanartravel.app.ui.i18n.tripLive
+import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.perform
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -56,6 +58,7 @@ internal fun JourneySheetActions(
 ) {
     val c = Nanar.colors
     val s = currentStrings
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -76,7 +79,14 @@ internal fun JourneySheetActions(
                 val running = tripControls.activeJourneyId == journey.id
                 OneUiButton(
                     text = if (running) s.stopTrip else s.startTrip,
-                    onClick = { if (running) tripControls.onStopTrip() else tripControls.onStartTrip(journey) },
+                    onClick = {
+                        if (running) {
+                            tripControls.onStopTrip()
+                        } else {
+                            haptics.perform(NanarHaptic.Commit)
+                            tripControls.onStartTrip(journey)
+                        }
+                    },
                     icon = if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                     style = if (running) OneUiButtonStyle.Tonal else OneUiButtonStyle.Primary,
                     modifier = Modifier.weight(1f),
@@ -104,7 +114,10 @@ internal fun JourneySheetActions(
             OneUiIconButton(
                 icon = if (trip != null) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = if (trip != null) s.removeSavedTrip else s.saveTrip,
-                onClick = { tripControls.onToggleSaved(journey) },
+                onClick = {
+                    if (trip == null) haptics.perform(NanarHaptic.Commit)
+                    tripControls.onToggleSaved(journey)
+                },
                 tint = if (trip != null) c.delayRed else c.textPrimary,
                 container = c.cardElevated,
             )

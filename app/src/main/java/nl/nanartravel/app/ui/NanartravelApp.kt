@@ -285,9 +285,13 @@ fun NanartravelApp(
         label = "alertBannerLift",
     )
 
+    // Everything that moves by itself runs on this one clock, and stops with low power or the app off screen.
+    val ambientClock = nl.nanartravel.app.ui.motion.rememberAmbientClock(lowPower = powerState.isLowPowerEffective)
+
     androidx.compose.runtime.CompositionLocalProvider(
         LocalNanarPowerState provides powerState,
         LocalDockHeightSink provides dockHeightPx,
+        nl.nanartravel.app.ui.motion.LocalAmbientClock provides ambientClock,
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Screens draw edge to edge and scroll under the floating elements below, which blur them.
