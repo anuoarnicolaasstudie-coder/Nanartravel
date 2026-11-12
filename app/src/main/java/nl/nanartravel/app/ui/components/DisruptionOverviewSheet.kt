@@ -27,10 +27,7 @@ fun DisruptionOverviewSheet(
 ) {
     val c = Nanar.colors
     val s = currentStrings
-    OneUiBottomSheet(
-        onDismissRequest = onDismiss,
-        skipPartiallyExpanded = false,
-    ) {
+    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.allDisruptionsSheetTitle) {
         val dismissSheet = LocalOneUiSheetDismiss.current
         Column(
             modifier = Modifier

@@ -26,22 +26,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
+import nl.nanartravel.app.ui.components.LiquidPage
 import nl.nanartravel.app.ui.components.OneUiIconButton
 import nl.nanartravel.app.ui.components.SquircleCard
 import nl.nanartravel.app.ui.components.modeIcon
@@ -53,6 +48,9 @@ import nl.nanartravel.app.util.hhmm
 
 /** Room for the bottom control pill + strip of legs: a card with a navigation pill, plus its margins. */
 private val LegStripHeight = 224.dp
+
+/** Back and the 2D/3D switch with the handle above them, when the legs are folded away. */
+private val FoldedStripHeight = 104.dp
 
 /** Full-screen map with a bottom-ergonomic 3D Chase / 2D Overview toggle pill and leg strip below it. */
 @Composable
@@ -71,19 +69,11 @@ fun TransitRouteMapDialog(
     val stripState = rememberLazyListState()
     LaunchedEffect(focusedLeg) { focusedLeg?.let { stripState.animateScrollToItem(it) } }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        // A dialog is its own window: without this its status bar icons stay white, also on a light map.
-        val view = LocalView.current
-        SideEffect {
-            (view.parent as? DialogWindowProvider)?.window?.let { window ->
-                val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !c.isDark
-                controller.isAppearanceLightNavigationBars = !c.isDark
-            }
-        }
+    // The legs fold away under a drag down on the controls (or a tap on their handle), and the map takes the room.
+    var stripFolded by remember { mutableStateOf(false) }
+    // A full-screen page in the app's own window, over the journey sheet: the back gesture lowers it.
+    LiquidPage(onDismissRequest = onDismiss, paneTitle = s.mapTitle) {
+        val close = nl.nanartravel.app.ui.components.LocalOneUiSheetDismiss.current
         val safeArea = WindowInsets.safeDrawing.asPaddingValues()
         Box(modifier = Modifier.fillMaxSize().background(c.canvas)) {
             if (segments.isNotEmpty()) {
@@ -98,7 +88,9 @@ fun TransitRouteMapDialog(
                     // Keeps the route clear of the status bar above it and the controls below it.
                     contentPadding = PaddingValues(
                         top = safeArea.calculateTopPadding() + 16.dp,
-                        bottom = safeArea.calculateBottomPadding() + LegStripHeight,
+                        // Set when the legs settle folded or open, not while they move: a new padding moves the map.
+                        bottom = safeArea.calculateBottomPadding() +
+                            if (stripFolded) FoldedStripHeight else LegStripHeight,
                     ),
                 )
             }
@@ -107,10 +99,12 @@ fun TransitRouteMapDialog(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 12.dp)
+                    .legStripFold(stripFolded) { stripFolded = it },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                LegStripHandle(stripFolded) { stripFolded = !stripFolded }
                 // Back sits with the other controls, within thumb reach, and not in the far top corner.
                 Row(
                     modifier = Modifier
@@ -122,7 +116,7 @@ fun TransitRouteMapDialog(
                     OneUiIconButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = s.back,
-                        onClick = onDismiss,
+                        onClick = close,
                         container = c.sheetSolid,
                     )
                     nl.nanartravel.app.ui.components.OneUiSegmentedControl(
@@ -138,7 +132,7 @@ fun TransitRouteMapDialog(
                             .border(0.75.dp, c.glassStroke, nl.nanartravel.app.ui.components.PillShape),
                     )
                 }
-                LazyRow(
+                FoldingLegs(folded = stripFolded) { LazyRow(
                     state = stripState,
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -155,7 +149,7 @@ fun TransitRouteMapDialog(
                             onClick = { focusedLeg = index },
                         )
                     }
-                }
+                } }
             }
         }
     }

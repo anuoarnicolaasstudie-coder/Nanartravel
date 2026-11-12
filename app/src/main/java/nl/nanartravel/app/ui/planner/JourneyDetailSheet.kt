@@ -106,6 +106,8 @@ fun JourneyDetailSheet(
     tripControls: JourneyTripControls = JourneyTripControls(),
     /** Plans again from a station, for a connection that can no longer be made. Null hides the option. */
     onReplanFrom: ((Station) -> Unit)? = null,
+    /** The route card the sheet grows out of, in root coordinates; null rises from below. */
+    origin: androidx.compose.ui.geometry.Rect? = null,
 ) {
     val s = currentStrings
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -120,6 +122,7 @@ fun JourneyDetailSheet(
         onDismiss = onDismiss,
         tripControls = tripControls,
         onReplanFrom = onReplanFrom,
+        origin = origin,
         refreshing = refreshing,
         onRefresh = if (refresh == null) null else {
             {
@@ -142,6 +145,7 @@ private fun JourneyDetailSheetBody(
     onDismiss: () -> Unit,
     tripControls: JourneyTripControls,
     onReplanFrom: ((Station) -> Unit)?,
+    origin: androidx.compose.ui.geometry.Rect?,
     refreshing: Boolean,
     onRefresh: (() -> Unit)?,
 ) {
@@ -182,7 +186,7 @@ private fun JourneyDetailSheetBody(
     val livePositions = remember(liveVehicles) { liveVehicles.map { it.position } }
 
     // An in-window sheet: the planner behind blurs and shrinks with every pixel it is dragged.
-    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.stepByStepTitle) {
+    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.stepByStepTitle, origin = origin) {
         val dismissSheet = LocalOneUiSheetDismiss.current
         Column(
             modifier = Modifier

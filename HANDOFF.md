@@ -236,8 +236,38 @@ The user allowed ambient motion (it may move while idle), within the stop condit
   on a drag past 30%, back, the close button and a scrim tap; the planner then opens it again. Flick velocity can't
   be checked there: `adb input swipe` lifts more than 40 ms after its last move, so Compose reports 0 px/s. Check
   a flick on the phone. Frames in 10 s with the sheet open: 174 (the light on its edge). Version 0.10.2 (13)
-- [ ] 7C (part 2). Time, options, station and add-route sheets (5 `OneUiBottomSheet` calls) onto `LiquidSheet`,
-  and the search dock morphing into them.
+- [x] 7C (part 2). Every sheet is a `LiquidSheet` now (time, options, station picker, add route, disruptions);
+  `OneUiBottomSheet` is left only as the fallback without a host (previews). `LiquidSheet(origin = rect)`: a sheet
+  opened from a control grows out of that control's bounds (root coordinates) and folds back into it when closed by a
+  button, back or a tap outside; a drag or fling still slides it down. `SheetMotion(morphs)` adds a `morph`
+  Animatable (`fluidMorph`); `sheetSurface` (`SheetMorph.kt`) clips the pane to a rounded rect lerped from the origin
+  to the sheet, content fades in over the second half (`morphContent`), the moving edge light joins once settled. The
+  planner's time, options and station sheets grow out of the search dock (`DockBounds`, kept outside state so the
+  shrinking app behind does not recompose the planner). **Rule:** a sheet's content composes at the root, after the
+  screen: a `FocusRequester` in it must be requested from inside the content (the station picker does that now).
+  Checked on the API 37 emulator: options grows out of the dock (caught mid-morph exactly on the dock's bounds),
+  folds back on Back; the station search types with the keyboard up and the sheet above it.
+- [x] 7D. Route card to sheet: the journey sheet grows out of the tapped route card (`cardAt`, by journey id, dropped
+  when the card leaves the list). **Not done, on purpose:** shared elements for the times, badges and ribbon. The
+  card and the sheet live in different compositions (screen and root layer), so `SharedTransitionLayout` would have
+  to wrap both and every animated scope; the container morph gives the continuity at a fraction of the risk.
+- [x] 7E. `pourIn` (`ui/motion/PourIn.kt`) replaces the list entrance: 28 dp in dp (was 24 px), 38 ms steps, 7 rows,
+  spring 0.74/360; `oneUiListEntrance` delegates to it. `PlatformBadge` fades its colours and resizes on
+  `fluidMorph`, and a ring spreads out from it once when the platform changes (`changeRipple`, still at rest). The
+  alert banner enters and leaves on springs and grows with a longer text.
+- [x] 7F. The journey map is a `LiquidPage` (full screen in the app's window, `LiquidPage.kt`) instead of a `Dialog`:
+  it rises on a spring, the back gesture lowers it (by layout, since a map ignores layer transforms), and while it is
+  all the way up the app behind is not drawn (`host.pageCovers`). Its legs fold away with a drag down on the controls
+  or a tap on the handle (`LegStripFold.kt`); the camera padding follows when they settle, not per frame. Live
+  vehicles get a breathing halo (`LiveVehicleHalo`, a `Circle`) stepped to 12 sizes per 2.4 s, about five map
+  redraws a second, still with low power. Checked on the emulator: opens, folds (the Google logo moves down with
+  the padding), Back returns to the journey sheet. The halo needs a live vehicle: check it on the phone.
+  Frames in 10 s: Planner 271 (as in 7B), options sheet open 188. Version 0.10.3 (14)
+- [ ] 7G. Measure on the user's phone (needs the user: never drive their phone unasked). With 0.10.3 installed:
+  `adb -s <phone> shell dumpsys gfxinfo nl.nanartravel.app reset`, then scroll the Planner and drag a sheet for
+  10 s, then `dumpsys gfxinfo nl.nanartravel.app` for janky frames and the 90th percentile. Battery: Settings,
+  Battery, app usage after 10 min on the Planner with ambient motion, and again with "Minder effecten" on. Also try a
+  quick flick down on a sheet (the emulator cannot), and a live vehicle's halo on the map. Tune what costs too much.
 
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as

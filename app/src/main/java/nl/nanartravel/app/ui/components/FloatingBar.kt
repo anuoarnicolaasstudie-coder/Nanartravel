@@ -1,5 +1,7 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.motion.NanarSprings
+import androidx.compose.animation.animateContentSize
 import nl.nanartravel.app.ui.glass.GlassDepth
 import nl.nanartravel.app.ui.glass.liquidGlass
 import nl.nanartravel.app.ui.glass.glassSurface
@@ -341,8 +343,11 @@ fun PlatformAlertBanner(
 
     AnimatedVisibility(
         visible = alert != null,
-        enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom, clip = false),
-        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom, clip = false),
+        // Springs, so a banner that comes and goes quickly turns around mid-motion instead of restarting.
+        enter = fadeIn(NanarSprings.calm()) +
+            expandVertically(NanarSprings.fluidMorph(), expandFrom = Alignment.Bottom, clip = false),
+        exit = fadeOut(NanarSprings.calm()) +
+            shrinkVertically(NanarSprings.fluidMorph(), shrinkTowards = Alignment.Bottom, clip = false),
         modifier = modifier,
     ) {
         val shown = alert ?: lastAlert.value ?: return@AnimatedVisibility
@@ -350,6 +355,8 @@ fun PlatformAlertBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = ScreenMargin, end = ScreenMargin, bottom = 10.dp)
+                // A second alert with a longer text grows the banner instead of snapping it taller.
+                .animateContentSize(NanarSprings.fluidMorph())
                 .glassSurface(
                     colors = c,
                     backdrop = backdrop,

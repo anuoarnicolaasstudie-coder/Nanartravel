@@ -37,6 +37,13 @@ fun LiquidSheetScene(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        // Under a full-screen page that is all the way up nothing of the app shows: draw none of it.
+                        if (host.pageCovers) {
+                            alpha = 0f
+                            renderEffect = null
+                            return@graphicsLayer
+                        }
+                        alpha = 1f
                         val p = host.progress
                         val scale = lerp(1f, BehindScale, p)
                         scaleX = scale
@@ -52,8 +59,19 @@ fun LiquidSheetScene(
                     .then(if (host.covering) Modifier.clearAndSetSemantics {} else Modifier),
                 content = content,
             )
-            host.entries.forEach { entry ->
-                key(entry) { LiquidSheetFrame(entry, host, solid = !blur) }
+            val entries = host.entries.toList()
+            entries.forEachIndexed { index, entry ->
+                // A sheet or page with another open over it is hidden from accessibility services.
+                val covered = entries.drop(index + 1).any { !it.released }
+                key(entry) {
+                    Box(if (covered) Modifier.clearAndSetSemantics {} else Modifier) {
+                        if (entry.page != null) {
+                            LiquidPageFrame(entry, host)
+                        } else {
+                            LiquidSheetFrame(entry, host, solid = !blur)
+                        }
+                    }
+                }
             }
         }
     }

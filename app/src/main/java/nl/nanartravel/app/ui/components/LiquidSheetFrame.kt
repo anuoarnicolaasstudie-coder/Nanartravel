@@ -18,12 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import nl.nanartravel.app.ui.glass.specularBorder
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.SheetMotion
 import nl.nanartravel.app.ui.motion.nestedScroll
@@ -41,7 +39,9 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
     val c = Nanar.colors
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val motion = remember { SheetMotion(scope) { haptics.perform(NanarHaptic.Threshold) } }
+    val motion = remember {
+        SheetMotion(scope, morphs = entry.origin != null) { haptics.perform(NanarHaptic.Threshold) }
+    }
     // Once the sheet has slid away, the screen is told; [dismiss] starts that slide.
     val gone: () -> Unit = remember(entry) { { entry.onDismissRequest() } }
     val dismiss: () -> Unit = remember(motion, gone) { { motion.close(then = gone) } }
@@ -74,9 +74,7 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .sheetPlacement(motion)
-                .clip(SheetShape)
-                .background(if (solid) c.sheetSolid else c.sheetGlass)
-                .specularBorder(c, SheetShape)
+                .sheetSurface(motion, entry.origin, if (solid) c.sheetSolid else c.sheetGlass, c)
                 .sheetSemantics(entry.paneTitle, dismiss)
                 .draggable(
                     state = drag,
@@ -86,10 +84,14 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
                 )
                 .nestedScroll(scroll),
         ) {
-            SheetDragHandle()
+            Box(Modifier.morphContent(motion)) { SheetDragHandle() }
             CompositionLocalProvider(LocalOneUiSheetDismiss provides dismiss) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().oneUiSheetMorphEntrance(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .morphContent(motion)
+                        // A sheet growing out of a control fades its content in instead.
+                        .then(if (entry.origin == null) Modifier.oneUiSheetMorphEntrance() else Modifier),
                     content = entry.content,
                 )
             }

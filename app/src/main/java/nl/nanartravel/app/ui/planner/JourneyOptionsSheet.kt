@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.ui.components.LocalOneUiSheetDismiss
-import nl.nanartravel.app.ui.components.OneUiBottomSheet
+import nl.nanartravel.app.ui.components.LiquidSheet
 import nl.nanartravel.app.ui.components.OneUiButton
 import nl.nanartravel.app.ui.components.OneUiButtonStyle
 import nl.nanartravel.app.ui.components.OneUiSegmentedControl
@@ -44,6 +44,8 @@ fun JourneyOptionsSheet(
     searchResults: List<nl.nanartravel.app.data.model.Station> = emptyList(),
     isSearching: Boolean = false,
     onSearchStations: (String) -> Unit = {},
+    /** The control the sheet grows out of, in root coordinates. */
+    origin: androidx.compose.ui.geometry.Rect? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -51,7 +53,7 @@ fun JourneyOptionsSheet(
     var draft by remember { mutableStateOf(initial) }
     var showViaPicker by remember { mutableStateOf(false) }
 
-    OneUiBottomSheet(onDismissRequest = onDismiss) {
+    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.optionsHeading, origin = origin) {
         val dismissSheet = LocalOneUiSheetDismiss.current
         Column(
             modifier = Modifier

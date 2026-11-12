@@ -29,7 +29,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.ui.components.LocalOneUiSheetDismiss
-import nl.nanartravel.app.ui.components.OneUiBottomSheet
+import nl.nanartravel.app.ui.components.LiquidSheet
 import nl.nanartravel.app.ui.components.OneUiIconButton
 import nl.nanartravel.app.ui.components.OneUiSegmentedControl
 import nl.nanartravel.app.ui.components.OneUiWheelPicker
@@ -53,6 +53,8 @@ fun DateTimePickerSheet(
     onConfirm: (TimeMode, LocalDateTime) -> Unit,
     onNow: (TimeMode) -> Unit,
     onDismiss: () -> Unit,
+    /** The control the sheet grows out of, in root coordinates. */
+    origin: androidx.compose.ui.geometry.Rect? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -61,7 +63,7 @@ fun DateTimePickerSheet(
     var hour by remember { mutableIntStateOf(initialMoment.hour) }
     var minute by remember { mutableIntStateOf(initialMoment.minute) }
 
-    OneUiBottomSheet(onDismissRequest = onDismiss) {
+    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.chooseDateTime, origin = origin) {
         val dismissSheet = LocalOneUiSheetDismiss.current
         Column(
             modifier = Modifier

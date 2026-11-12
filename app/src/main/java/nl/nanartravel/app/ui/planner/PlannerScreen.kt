@@ -1,5 +1,8 @@
 package nl.nanartravel.app.ui.planner
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -81,7 +84,7 @@ import nl.nanartravel.app.ui.components.fadingScrollEdges
 import nl.nanartravel.app.ui.components.CrowdIndicator
 import nl.nanartravel.app.ui.components.DelayChip
 import nl.nanartravel.app.ui.components.IconDisc
-import nl.nanartravel.app.ui.components.OneUiBottomSheet
+import nl.nanartravel.app.ui.components.LiquidSheet
 import nl.nanartravel.app.ui.components.OneUiChip
 import nl.nanartravel.app.ui.components.OneUiEmptyCard
 import nl.nanartravel.app.ui.components.OneUiLoadingCard
@@ -151,6 +154,11 @@ fun PlannerScreen(
     var pickerTarget by rememberSaveable { mutableStateOf<StationPickerTarget?>(null) }
     var showTimeSheet by rememberSaveable { mutableStateOf(false) }
     var showOptionsSheet by rememberSaveable { mutableStateOf(false) }
+    // Where the search dock is, for its sheets to grow out of. Not state: it changes while the app behind a sheet
+    // shrinks, and nothing has to redraw for that; a sheet reads it once, when it opens.
+    val dockAt = remember { DockBounds() }
+    // The same for each route card, by journey id, so the journey sheet grows out of the card that was tapped.
+    val cardAt = remember { HashMap<String, androidx.compose.ui.geometry.Rect>() }
     var pendingGpsAsOrigin by remember { mutableStateOf(true) }
     val locationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
@@ -213,6 +221,7 @@ fun PlannerScreen(
         bottomDock = { collapsed, expand ->
             MorphingPlannerBottomBar(
                 isCompact = collapsed,
+                modifier = Modifier.onGloballyPositioned { dockAt.rect = it.boundsInRoot() },
                 fromText = state.fromStation.shortName,
                 toText = state.toStation.shortName,
                 // Only the time: the folded pill is short, and the room goes to the two place names.
@@ -307,10 +316,13 @@ fun PlannerScreen(
         }
 
         itemsIndexed(items = state.journeys, key = { _, j -> j.id }, contentType = { _, _ -> "journey" }) { index, journey ->
+            // A card scrolled out of the list has no place to grow out of.
+            DisposableEffect(journey.id) { onDispose { cardAt.remove(journey.id) } }
             JourneyOptionCard(
                 journey = journey,
                 onClick = { onSelectJourney(journey) },
                 modifier = Modifier
+                    .onGloballyPositioned { cardAt[journey.id] = it.boundsInRoot() }
                     .animateItem()
                     .oneUiListEntrance(index),
             )
@@ -347,6 +359,7 @@ fun PlannerScreen(
             journey = state.selectedJourney,
             onDismiss = onDismissJourney,
             tripControls = tripControls,
+            origin = cardAt[state.selectedJourney.id],
             onReplanFrom = { station ->
                 onSelectFrom(station)
                 onResetTimeNow(TimeMode.DEPART)
@@ -363,6 +376,7 @@ fun PlannerScreen(
             onConfirm = onSetQueryMoment,
             onNow = onResetTimeNow,
             onDismiss = { showTimeSheet = false },
+            origin = dockAt.rect,
         )
     }
 
@@ -375,6 +389,7 @@ fun PlannerScreen(
             searchResults = state.stationSearchResults,
             isSearching = state.isSearchingStations,
             onSearchStations = onSearchStations,
+            origin = dockAt.rect,
         )
     }
 
@@ -405,8 +420,14 @@ fun PlannerScreen(
                 pickerTarget = null
             },
             onDismiss = { pickerTarget = null },
+            origin = dockAt.rect,
         )
     }
+}
+
+/** The search dock's bounds in root coordinates, kept outside of state. */
+private class DockBounds {
+    var rect: androidx.compose.ui.geometry.Rect? = null
 }
 
 @Composable
@@ -895,6 +916,8 @@ fun StationPickerSheet(
     autoFocusSearch: Boolean = false,
     searchPlaceholder: String? = null,
     onClearSavedPlace: (() -> Unit)? = null,
+    /** The control the sheet grows out of, in root coordinates. */
+    origin: androidx.compose.ui.geometry.Rect? = null,
 ) {
     val c = Nanar.colors
     val s = currentStrings
@@ -907,11 +930,6 @@ fun StationPickerSheet(
     }
     LaunchedEffect(query) {
         onSearchStations(query)
-    }
-    LaunchedEffect(autoFocusSearch) {
-        if (autoFocusSearch) {
-            focusRequester.requestFocus()
-        }
     }
     val filtered = remember(stations, searchResults, query) {
         if (query.isBlank()) {
@@ -926,7 +944,14 @@ fun StationPickerSheet(
         }
     }
 
-    OneUiBottomSheet(onDismissRequest = onDismiss) {
+    LiquidSheet(onDismissRequest = onDismiss, paneTitle = title, origin = origin) {
+        // Here, not outside: the sheet's content is composed by the host, after this function, and the field has
+        // to exist before it can take the focus.
+        LaunchedEffect(autoFocusSearch) {
+            if (autoFocusSearch) {
+                focusRequester.requestFocus()
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()

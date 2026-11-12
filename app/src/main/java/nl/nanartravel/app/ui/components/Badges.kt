@@ -1,5 +1,9 @@
 package nl.nanartravel.app.ui.components
 
+import nl.nanartravel.app.ui.motion.changeRipple
+import nl.nanartravel.app.ui.motion.NanarSprings
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.perform
 import androidx.compose.animation.AnimatedContent
@@ -109,8 +113,9 @@ fun PlatformBadge(
     val s = currentStrings
     val haptics = LocalHapticFeedback.current
     val changed = plannedPlatform != null && plannedPlatform != platform
-    val bg = if (changed) c.amberContainer else c.cardElevated
-    val fg = if (changed) c.onAmberContainer else c.textPrimary
+    // The badge's colour and width follow a change instead of jumping, and a ring spreads out from it once.
+    val bg by animateColorAsState(if (changed) c.amberContainer else c.cardElevated, NanarSprings.calm(), "platformBg")
+    val fg by animateColorAsState(if (changed) c.onAmberContainer else c.textPrimary, NanarSprings.calm(), "platformFg")
 
     var previousPlatform by remember { mutableStateOf(platform) }
     val flipAngle = remember { Animatable(0f) }
@@ -127,6 +132,8 @@ fun PlatformBadge(
 
     Row(
         modifier = modifier
+            .changeRipple(platform, c.amber)
+            .animateContentSize(NanarSprings.fluidMorph())
             .frostedCapsule(bg, ChipShape)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .semantics {

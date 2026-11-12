@@ -221,6 +221,7 @@ private fun GoogleRouteMap(
         // Only vehicles that are really there. The puck is one picture: where it is and where it points are set on
         // the marker, so a move does not draw it again.
         liveVehicles.forEachIndexed { idx, vehicle ->
+            LiveVehicleHalo(vehicle.position.toLatLng(), RailLineColor)
             MarkerComposable(
                 idx,
                 state = rememberUpdatedMarkerState(vehicle.position.toLatLng()),

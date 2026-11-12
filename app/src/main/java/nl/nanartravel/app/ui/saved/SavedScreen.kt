@@ -52,7 +52,7 @@ import nl.nanartravel.app.ui.components.ChipShape
 import nl.nanartravel.app.ui.components.DelayChip
 import nl.nanartravel.app.ui.components.IconDisc
 import nl.nanartravel.app.ui.components.InnerCardShape
-import nl.nanartravel.app.ui.components.OneUiBottomSheet
+import nl.nanartravel.app.ui.components.LiquidSheet
 import nl.nanartravel.app.ui.components.OneUiButton
 import nl.nanartravel.app.ui.components.OneUiButtonStyle
 import nl.nanartravel.app.ui.components.OneUiEmptyCard
@@ -457,7 +457,7 @@ private fun AddSavedRouteSheet(
     var alerts by remember { mutableStateOf(true) }
     var pickFrom by remember { mutableStateOf<Boolean?>(null) }
 
-    OneUiBottomSheet(onDismissRequest = onDismiss) {
+    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.addFavoriteRouteTitle) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

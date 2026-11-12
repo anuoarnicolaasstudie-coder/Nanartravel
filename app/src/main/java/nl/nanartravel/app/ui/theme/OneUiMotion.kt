@@ -1,5 +1,6 @@
 package nl.nanartravel.app.ui.theme
 
+import nl.nanartravel.app.ui.motion.pourIn
 import nl.nanartravel.app.ui.motion.NanarSprings
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -80,28 +81,7 @@ private const val TAB_SCALE = 0.985f
 
 /** Staggered upward spring entrance for rows and cards as a list populates. */
 @Composable
-fun Modifier.oneUiListEntrance(index: Int): Modifier {
-    if (LocalInspectionMode.current || index > 5) return this
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        val staggerMs = (index.coerceIn(0, 5) * 24).toLong()
-        if (staggerMs > 0) delay(staggerMs)
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 440f),
-        )
-    }
-    return graphicsLayer {
-        val p = progress.value
-        if (p < 0.999f) {
-            alpha = p.coerceIn(0f, 1f)
-            translationY = (1f - p) * 24f
-            val s = 0.96f + 0.04f * p
-            scaleX = s
-            scaleY = s
-        }
-    }
-}
+fun Modifier.oneUiListEntrance(index: Int): Modifier = pourIn(index)
 
 /** Morph-in expansion when a card opens into a bottom sheet. */
 @Composable

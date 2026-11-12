@@ -16,8 +16,16 @@ import kotlinx.coroutines.launch
  * rubber band; past [CLOSE_AT] of its height, or flung down, it closes.
  */
 @Stable
-class SheetMotion(private val scope: CoroutineScope, private val onThreshold: () -> Unit) {
+class SheetMotion(
+    private val scope: CoroutineScope,
+    /** The sheet grows out of a control on the screen (and folds back into it) instead of rising from below. */
+    private val morphs: Boolean = false,
+    private val onThreshold: () -> Unit,
+) {
     val offset = Animatable(0f)
+
+    /** 0 folded into its origin to 1 fully the sheet. Always 1 for a sheet without an origin. */
+    val morph = Animatable(if (morphs) 0f else 1f)
 
     var height by mutableFloatStateOf(0f)
         private set
@@ -47,7 +55,7 @@ class SheetMotion(private val scope: CoroutineScope, private val onThreshold: ()
 
     /** 0 hidden to 1 open: what dims, blurs and shrinks the screen behind. */
     val progress: Float
-        get() = if (!opened || height <= 0f) 0f else (1f - offset.value / height).coerceIn(0f, 1f)
+        get() = if (!opened || height <= 0f) 0f else (1f - offset.value / height).coerceIn(0f, 1f) * morph.value
 
     /** The sheet's size is known: the first time, it rises from below. [hiddenAt] includes the space under it. */
     fun measured(hiddenAt: Float) {
@@ -55,9 +63,14 @@ class SheetMotion(private val scope: CoroutineScope, private val onThreshold: ()
         height = hiddenAt
         if (!first) return
         scope.launch {
-            offset.snapTo(hiddenAt)
-            opened = true
-            offset.animateTo(0f, NanarSprings.settle())
+            if (morphs) {
+                opened = true
+                morph.animateTo(1f, NanarSprings.fluidMorph())
+            } else {
+                offset.snapTo(hiddenAt)
+                opened = true
+                offset.animateTo(0f, NanarSprings.settle())
+            }
         }
     }
 
@@ -89,13 +102,22 @@ class SheetMotion(private val scope: CoroutineScope, private val onThreshold: ()
         }
     }
 
-    /** Slides the sheet away, carrying [velocity], then runs [then]. A second call while closing does nothing. */
+    /**
+     * Slides the sheet away, carrying [velocity], then runs [then]. A sheet with an origin that is resting (closed by
+     * a button, back or a tap outside) folds back into it instead. A second call while closing does nothing.
+     */
     fun close(velocity: Float = 0f, then: () -> Unit = {}) {
         if (closing) return
         closing = true
+        val foldBack = morphs && velocity == 0f && position == 0f
         dragTarget = null
-        scope.launch { offset.animateTo(height, NanarSprings.settle(), velocity.coerceAtLeast(0f)) }
-            .invokeOnCompletion {
+        scope.launch {
+            if (foldBack) {
+                morph.animateTo(0f, NanarSprings.fluidMorph())
+            } else {
+                offset.animateTo(height, NanarSprings.settle(), velocity.coerceAtLeast(0f))
+            }
+        }.invokeOnCompletion {
                 closed = true
                 then()
             }
