@@ -1,6 +1,5 @@
 package nl.nanartravel.app.ui.components
 
-import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,10 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.util.lerp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.Size
 import nl.nanartravel.app.ui.motion.LocalAmbientClock
-
-private const val BehindScale = 0.96f
 
 /**
  * The app with room for sheets: [content] is everything behind them, and it follows the open sheet frame by frame,
@@ -26,13 +24,12 @@ fun LiquidSheetScene(
     host: LiquidSheetHost = remember { LiquidSheetHost() },
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        !LocalNanarPowerState.current.isLowPowerEffective
+    val blur = !LocalNanarPowerState.current.isLowPowerEffective
     // Under an open sheet the app stands still: the blur hides its motion, and each tick would re-blur the screen.
     val clock = LocalAmbientClock.current
     val behindClock = remember(clock, host) { clock.heldWhen { host.covering } }
     CompositionLocalProvider(LocalLiquidSheetHost provides host) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onSizeChanged { host.sceneSize = Size(it.width.toFloat(), it.height.toFloat()) }) {
             CompositionLocalProvider(LocalAmbientClock provides behindClock) {
             Box(
                 modifier = Modifier
@@ -44,7 +41,7 @@ fun LiquidSheetScene(
                             return@graphicsLayer
                         }
                         alpha = 1f
-                        val scale = lerp(1f, BehindScale, host.progress)
+                        val scale = host.behindScale
                         scaleX = scale
                         scaleY = scale
                     }

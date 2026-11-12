@@ -122,6 +122,8 @@ fun OneUiViewingInteractionLayout(
     minViewingHeight: Dp = 170.dp,
     headerMood: HeaderMood = HeaderMood.CALM,
     hourOfDay: Int = LocalTime.now().hour,
+    /** Colour from the screen's content for the glow low on the screen, behind the dock and the bar (G4). */
+    footGlow: Color? = null,
     /**
      * The screen's main controls, docked above the navigation bar where a thumb reaches them, with the list scrolling
      * under them. `collapsed` is true once the list is scrolled away from its top, or when the screen is too low to
@@ -134,6 +136,7 @@ fun OneUiViewingInteractionLayout(
     val (targetPrimaryGlow, targetSecondaryGlow) = headerGlowColors(c, headerMood, hourOfDay)
     val primaryGlow by animateColorAsState(targetPrimaryGlow, NanarSprings.calm(), label = "headerPrimaryGlow")
     val secondaryGlow by animateColorAsState(targetSecondaryGlow, NanarSprings.calm(), label = "headerSecondaryGlow")
+    val foot by animateColorAsState(footGlow ?: c.ambientAmber, NanarSprings.calm(), label = "footGlow")
     val listState = rememberLazyListState()
     val layoutDirection = LocalLayoutDirection.current
     val safeArea = WindowInsets.safeDrawing.asPaddingValues()
@@ -250,7 +253,7 @@ fun OneUiViewingInteractionLayout(
                 .nestedScroll(dockScrollConnection)
                 // The glow is recorded too: it is what gives the glass over it its colour.
                 .backdropSource(listBackdrop)
-                .ambientBackground(c, primaryGlow, secondaryGlow),
+                .ambientBackground(c, primaryGlow, secondaryGlow, foot),
         ) {
             if (onRefresh != null) {
                 OneUiPullToRefreshBox(

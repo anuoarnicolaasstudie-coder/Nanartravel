@@ -1,6 +1,5 @@
 package nl.nanartravel.app.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -13,7 +12,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,14 +28,20 @@ import nl.nanartravel.app.ui.theme.NanarColors
 private val SheetCorner = 28.dp
 
 /**
- * The sheet's pane. Without an [origin] it is simply [SheetShape] filled with [fill] and the moving light on its edge.
+ * The sheet's pane. Without an [origin] it is simply [SheetShape] filled with glass and the moving light on its edge.
  * With one, the pane is clipped to a rounded rectangle that grows from the origin's bounds to the whole sheet as
  * [SheetMotion.morph] goes from 0 to 1 (and shrinks back on closing): the control that opened it becomes the sheet.
  * The light on the edge joins once the pane has its full shape.
  */
 @Composable
-internal fun Modifier.sheetSurface(motion: SheetMotion, origin: Rect?, fill: Color, colors: NanarColors): Modifier {
-    if (origin == null) return clip(SheetShape).background(fill).specularBorder(colors, SheetShape)
+internal fun Modifier.sheetSurface(
+    motion: SheetMotion,
+    origin: Rect?,
+    host: LiquidSheetHost,
+    solid: Boolean,
+    colors: NanarColors,
+): Modifier {
+    if (origin == null) return clip(SheetShape).sheetGlassFill(host, solid, colors).specularBorder(colors, SheetShape)
     val holder = remember { PlacedAt() }
     val settled by remember(motion) { derivedStateOf { motion.morph.value >= 1f } }
     return this
@@ -54,7 +58,7 @@ internal fun Modifier.sheetSurface(motion: SheetMotion, origin: Rect?, fill: Col
                 MorphShape(lerp(from, Rect(Offset.Zero, size), m), lerp(start, corner, m))
             }
         }
-        .background(fill)
+        .sheetGlassFill(host, solid, colors)
         .then(if (settled) Modifier.specularBorder(colors, SheetShape) else Modifier)
 }
 

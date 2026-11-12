@@ -1,13 +1,15 @@
 # Nanartravel
 
 Native Android public transit app (a personal 9292 replacement for the Netherlands), Kotlin + Jetpack Compose.
-Single Gradle module `:app`, package `nl.nanartravel.app`, minSdk 26, compile/target SDK 37.
+Single Gradle module `:app`, package `nl.nanartravel.app`, minSdk 35 (the S25 and newer), compile/target SDK 37.
 
 **Read [HANDOFF.md](HANDOFF.md) before changing anything.** It holds the user's rules, the status checklist,
 design decisions that must not be re-litigated, and emulator and data-source rules. Keep it current.
 
 ## Hard rules
 - **Every file write or edit stays under 90 lines per tool call** (larger ones time out). Split or append.
+- `AppStrings` is full: a data class's `copy` may take at most 245 fields, or the class fails to load
+  (`ClassFormatError`, every test fails). New copy goes in a nested group such as `EffectsStrings` or `TripLiveStrings`.
 - All UI copy goes through `AppStrings` (`ui/i18n`, Dutch and English). Never hardcode a sentence, also not in
   content descriptions, toasts, notifications or mappers.
 - No sample or made-up data reaches the traveller. `MockTransitRepository` is for tests and previews only.
@@ -88,8 +90,13 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
   screen around its list (`listBackdrop` in `OneUiViewingInteractionLayout`, read through `LocalScreenBackdrop`) for
   glass inside a screen: the Planner dock, the Departures station bar, the edge under the title.
 - Glass that carries text uses the heavier `dockGlass` tint. Always pass an opaque `fallbackTint`: it shows in battery
-  saver, with "Minder effecten" on (`LocalNanarPowerState`), in previews and below Android 12L.
-- Sheets are their own window and cannot sample a layer: `OneUiBottomSheet` blurs the whole screen behind it instead.
+  saver, with "Minder effecten" on (`LocalNanarPowerState`) and in previews.
+- Sheets live in the app's window (`LiquidSheet`). The app behind is blurred once, at a quarter size
+  (`SheetBehindBlur`), and that same layer is every sheet's backdrop (`SheetGlass`, lens only): never add a second
+  full-screen blur. Inside a sheet, content scrolls under the floating handle and `footer`; add `Modifier.sheetInsets()`
+  inside a sheet's scroll. Glass numbers live in `glass/GlassTokens.kt`, scaled by the traveller's `GlassIntensity`.
+- Press feedback is `tactileScale` (`motion/`): squish, light under the finger, jelly. New controls get it through
+  `PressableSurface` or `oneUiBouncy`; don't build a separate press effect.
 - Nothing can blur the Google map (it draws outside Compose). Controls over the map stay solid.
 - Never pick a display mode or refresh rate for the phone. One UI does that from the traveller's own setting.
 

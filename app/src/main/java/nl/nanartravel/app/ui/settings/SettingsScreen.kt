@@ -83,6 +83,8 @@ fun SettingsScreen(
     onUseCurrentLocationForPlace: (PlaceSlot) -> Unit = {},
     lowPowerCommuteMode: Boolean = false,
     onSetLowPowerCommuteMode: (Boolean) -> Unit = {},
+    glassIntensity: nl.nanartravel.app.ui.glass.GlassIntensity = nl.nanartravel.app.ui.glass.GlassIntensity.BALANCED,
+    onSetGlassIntensity: (nl.nanartravel.app.ui.glass.GlassIntensity) -> Unit = {},
     startAtCurrentLocation: Boolean = true,
     onSetStartAtCurrentLocation: (Boolean) -> Unit = {},
 ) {
@@ -230,11 +232,31 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
                 SettingsToggleRow(
-                    title = s.lowPowerCommuteTitle,
-                    subtitle = s.lowPowerCommuteSubtitle,
+                    title = s.effects.lowPowerTitle,
+                    subtitle = s.effects.lowPowerSubtitle,
                     checked = lowPowerCommuteMode,
                     onCheckedChange = onSetLowPowerCommuteMode,
                     icon = Icons.Rounded.BatterySaver,
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
+                Text(text = s.effects.glassTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                Text(
+                    text = s.effects.glassSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+                nl.nanartravel.app.ui.components.OneUiSegmentedControl(
+                    options = nl.nanartravel.app.ui.glass.GlassIntensity.entries,
+                    selected = glassIntensity,
+                    label = {
+                        when (it) {
+                            nl.nanartravel.app.ui.glass.GlassIntensity.CLEAR -> s.effects.glassClear
+                            nl.nanartravel.app.ui.glass.GlassIntensity.BALANCED -> s.effects.glassBalanced
+                            nl.nanartravel.app.ui.glass.GlassIntensity.FROSTED -> s.effects.glassFrosted
+                        }
+                    },
+                    onSelect = onSetGlassIntensity,
                 )
             }
         }

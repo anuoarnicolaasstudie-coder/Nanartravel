@@ -74,7 +74,7 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .sheetPlacement(motion)
-                .sheetSurface(motion, entry.origin, if (solid) c.sheetSolid else c.sheetGlass, c)
+                .sheetSurface(motion, entry.origin, host, solid, c)
                 .sheetSemantics(entry.paneTitle, dismiss)
                 .draggable(
                     state = drag,
@@ -84,17 +84,14 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
                 )
                 .nestedScroll(scroll),
         ) {
-            Box(Modifier.morphContent(motion)) { SheetDragHandle() }
-            CompositionLocalProvider(LocalOneUiSheetDismiss provides dismiss) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .morphContent(motion)
-                        // A sheet growing out of a control fades its content in instead.
-                        .then(if (entry.origin == null) Modifier.oneUiSheetMorphEntrance() else Modifier),
-                    content = entry.content,
-                )
-            }
+            SheetBody(
+                motion = motion,
+                dismiss = dismiss,
+                // A sheet growing out of a control fades its content in instead.
+                entrance = if (entry.origin == null) Modifier.oneUiSheetMorphEntrance() else Modifier,
+                footer = entry.footer,
+                content = entry.content,
+            )
         }
     }
 }

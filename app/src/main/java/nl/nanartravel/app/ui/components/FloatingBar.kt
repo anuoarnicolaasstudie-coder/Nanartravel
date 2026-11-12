@@ -4,7 +4,6 @@ import nl.nanartravel.app.ui.motion.NanarSprings
 import androidx.compose.animation.animateContentSize
 import nl.nanartravel.app.ui.glass.GlassDepth
 import nl.nanartravel.app.ui.glass.liquidGlass
-import nl.nanartravel.app.ui.glass.glassSurface
 import nl.nanartravel.app.ui.glass.frostedGlass
 import nl.nanartravel.app.ui.glass.BackdropState
 import androidx.compose.animation.AnimatedVisibility
@@ -187,7 +186,7 @@ fun OneUiFloatingBar(
                         scaleX = s
                         scaleY = s
                     }
-                    .glassSurface(c, backdrop, PillShape, alpha = { addProgressState.value }),
+                    .liquidGlass(c, backdrop, PillShape, GlassDepth.Panel, alpha = { addProgressState.value }),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
@@ -357,10 +356,11 @@ fun PlatformAlertBanner(
                 .padding(start = ScreenMargin, end = ScreenMargin, bottom = 10.dp)
                 // A second alert with a longer text grows the banner instead of snapping it taller.
                 .animateContentSize(NanarSprings.fluidMorph())
-                .glassSurface(
+                .liquidGlass(
                     colors = c,
                     backdrop = backdrop,
                     shape = CardShape,
+                    depth = GlassDepth.Panel,
                     tint = c.amberContainer.copy(alpha = 0.86f),
                     fallbackTint = c.amberContainer,
                 )

@@ -311,6 +311,39 @@ the crash report card (it only shows after a real crash).
 **Noticed, not changed:** halfway a scroll the fading header (notice pill, disruption banner) shows through under the
 saved route pills. That is the viewing area's parallax, older than Phase 6. The Settings header says "Settings" twice.
 
+## Phase G: app-wide liquid glass (2026-11-12, the user's plan "Nanartravel app wide liquid glass.md", "implement it")
+Version 0.11.0 (16). The user's four decisions taken as the plan recommended: sheets now sample a backdrop (reverses
+7C, without a second blur), `minSdk 35`, a glass intensity setting, and G7 (glass over the map) left for later.
+- [ ] G0. Baseline on the phone: still open, the user needs to run it (7G part 2 above).
+- [x] G1. No cut-offs in sheets. `SheetBody.kt`: the content fills the sheet and scrolls under a floating handle (on
+  a band of glass the content dissolves under) and an optional `footer` (`LiquidSheet(footer = ...)`, glass that
+  samples the sheet's own content). Sheets add `Modifier.sheetInsets()` inside their scroll, so the first and last
+  items rest clear. Journey actions and the Options sheet's Cancel/Apply are footers; the station results fade under
+  the search field (`fadingTopEdge`). All six sheets use the insets.
+- [x] G2. `minSdk 35` (the S25 and newer). Every `SDK_INT` gate is gone (16, also in alerts and widgets); the
+  `fallbackTint` paths stay for "Minder effecten", battery saver and previews.
+- [x] G3. `glass/GlassTokens.kt`: `GlassDepth` now carries blur, lens rim and bend (Chrome, Dock, Panel with lens
+  on, Sheet, Control). `GlassIntensity` (Clear / Balanced / Frosted) scales every glass tint and the lens; Settings
+  has it under "Minder effecten" (`settings.glassIntensity`, `LocalGlassIntensity`).
+- [x] G4. Light for the glass: the bands behind the title edge and the dock glow 1.3x and 1.7x stronger (capped at
+  42%), the Planner's foot glow takes the first journey's colour (`footGlow`), the app behind a sheet is lifted
+  (saturation 1.5, x1.18 brighter in dark; 1.35 in light), scrims 35% to 20% (dark) and 18% to 14% (light).
+- [x] G5. Sheets are lensed glass: `SheetGlass.kt` draws the already blurred app behind (`host.behindLayer`, a
+  quarter size) where it shows behind the sheet, through the lens (`GlassShaders.lens`, no blur) on a quarter-size
+  copy of the sheet, under a tint from 58% (short) to 84% (full height) in dark, 70% to 88% in light.
+- [x] G6. Glass controls and lively touch: every button (`PressableSurface` -> `glassControl`) has the moving
+  specular edge; the journey's refresh, heart and bell share one `controlCapsule` (real glass over the timeline in
+  the footer). Every press (`tactileScale`, `PressLight.kt`): a light blooms under the finger, builds while held and
+  spreads into a ring on release; buttons follow the finger like jelly (cards a third as much), then spring back.
+  Off with low power, except the squish.
+- [ ] G7. Glass over the map: not done (recommended only if missed).
+- [~] G8. Contrast reasoned for the brightest glow behind a dark sheet (textSecondary about 5:1). Emulator pass
+  (release 0.11.0, light and dark): the journey sheet scrolls under the handle and footer with no hard line, the
+  footer capsule and the press light show, a dark sheet is tinted glass instead of black, the Settings row works.
+  A sheet at rest draws 59 frames in 5 s (0.10.4: 57). Hit on the way: `AppStrings` cannot grow (JVM limit, see
+  CLAUDE.md); the new copy is `EffectsStrings`. Still to do on the phone: gfxinfo against G0, contrast by eye in both
+  themes, the press light and jelly by hand.
+
 ## Phases 0 to 5: review plan (done)
 **Goal, in the user's words:** "a nicer 9292 app that fits my Samsung phone's UI aesthetics", for personal use and maybe a
 few friends or family. **Not a commercial or public product.** So no store listing, backend, analytics or crash service.

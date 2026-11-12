@@ -34,7 +34,7 @@ fun DisruptionOverviewSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
+                .sheetInsets(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(

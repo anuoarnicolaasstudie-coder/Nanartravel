@@ -2,7 +2,6 @@ package nl.nanartravel.app.widget
 
 import android.content.Context
 import android.content.res.Configuration
-import android.os.Build
 import android.widget.RemoteViews
 import nl.nanartravel.app.R
 import nl.nanartravel.app.data.repository.ThemeMode
@@ -43,9 +42,7 @@ class WidgetTheme private constructor(private val forced: WidgetPalette?, privat
     private fun color(views: RemoteViews, id: Int, method: String, pick: (WidgetPalette) -> Int) {
         when {
             forced != null -> views.setInt(id, method, pick(forced))
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                views.setColorInt(id, method, pick(LightWidgetPalette), pick(DarkWidgetPalette))
-            else -> views.setInt(id, method, pick(now))
+            else -> views.setColorInt(id, method, pick(LightWidgetPalette), pick(DarkWidgetPalette))
         }
     }
 

@@ -49,6 +49,7 @@ import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.ChipShape
+import nl.nanartravel.app.ui.components.sheetInsets
 import nl.nanartravel.app.ui.components.DelayChip
 import nl.nanartravel.app.ui.components.IconDisc
 import nl.nanartravel.app.ui.components.InnerCardShape
@@ -462,7 +463,7 @@ private fun AddSavedRouteSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp),
+                .sheetInsets(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(

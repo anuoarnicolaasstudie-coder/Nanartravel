@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.PowerManager
 import android.view.View
 import androidx.compose.runtime.Composable
@@ -72,12 +71,10 @@ fun rememberNanarPowerState(manualLowPower: Boolean): NanarPowerState {
 
     val lowPower = state.isLowPowerEffective
     DisposableEffect(lowPower, view) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            view.requestedFrameRate = if (lowPower) {
-                View.REQUESTED_FRAME_RATE_CATEGORY_NORMAL
-            } else {
-                View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
-            }
+        view.requestedFrameRate = if (lowPower) {
+            View.REQUESTED_FRAME_RATE_CATEGORY_NORMAL
+        } else {
+            View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
         }
         onDispose { }
     }

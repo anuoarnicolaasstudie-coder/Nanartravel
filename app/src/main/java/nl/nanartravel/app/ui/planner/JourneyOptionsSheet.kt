@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.ui.components.LocalOneUiSheetDismiss
 import nl.nanartravel.app.ui.components.LiquidSheet
+import nl.nanartravel.app.ui.components.sheetInsets
 import nl.nanartravel.app.ui.components.OneUiButton
 import nl.nanartravel.app.ui.components.OneUiButtonStyle
 import nl.nanartravel.app.ui.components.OneUiSegmentedControl
@@ -53,14 +54,40 @@ fun JourneyOptionsSheet(
     var draft by remember { mutableStateOf(initial) }
     var showViaPicker by remember { mutableStateOf(false) }
 
-    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.optionsHeading, origin = origin) {
-        val dismissSheet = LocalOneUiSheetDismiss.current
+    LiquidSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = s.optionsHeading,
+        origin = origin,
+        // Cancel and Apply float at the foot, over the options scrolling under them.
+        footer = {
+            val dismissSheet = LocalOneUiSheetDismiss.current
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OneUiButton(
+                    text = s.cancel,
+                    onClick = dismissSheet,
+                    style = OneUiButtonStyle.Tonal,
+                    modifier = Modifier.weight(1f),
+                )
+                OneUiButton(
+                    text = s.apply,
+                    onClick = {
+                        onApply(draft)
+                        dismissSheet()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp),
+                .sheetInsets(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -146,22 +173,6 @@ fun JourneyOptionsSheet(
                     selected = draft.extraTransferMinutes,
                     label = { it.toString() },
                     onSelect = { draft = draft.copy(extraTransferMinutes = it) },
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OneUiButton(
-                    text = s.cancel,
-                    onClick = dismissSheet,
-                    style = OneUiButtonStyle.Tonal,
-                    modifier = Modifier.weight(1f),
-                )
-                OneUiButton(
-                    text = s.apply,
-                    onClick = {
-                        onApply(draft)
-                        dismissSheet()
-                    },
-                    modifier = Modifier.weight(1f),
                 )
             }
         }

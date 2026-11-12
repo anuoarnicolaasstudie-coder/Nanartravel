@@ -3,7 +3,6 @@ package nl.nanartravel.app.alerts
 import android.app.AlarmManager
 import android.app.Notification
 import android.content.Context
-import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -136,7 +135,7 @@ class ActiveTripController(
 
     private fun arm(at: LocalDateTime) {
         val atMs = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        val exact = alarmManager.canScheduleExactAlarms()
         try {
             if (exact) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, TripIntents.tick(context))

@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.SizeF
 import android.widget.RemoteViews
 import nl.nanartravel.app.MainActivity
@@ -14,21 +13,17 @@ import nl.nanartravel.app.data.model.TransitMode
 
 internal object WidgetKit {
     /**
-     * One layout per size class. From Android 12 the launcher gets them all and picks while the traveller resizes;
-     * before that the widget's current size picks one. [sizes] are in dp, smallest first.
+     * One layout per size class: the launcher gets them all and picks while the traveller resizes. [sizes] are in dp,
+     * smallest first.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun responsive(
         manager: AppWidgetManager,
         id: Int,
         sizes: List<SizeF>,
         build: (SizeF) -> RemoteViews,
     ): RemoteViews {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return RemoteViews(sizes.associateWith(build))
-        val options = manager.getAppWidgetOptions(id)
-        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-        val fits = sizes.lastOrNull { it.width <= width && it.height <= height } ?: sizes.first()
-        return build(fits)
+        return RemoteViews(sizes.associateWith(build))
     }
 
     /** Opens the app. [code] keeps the PendingIntents of different taps apart. */

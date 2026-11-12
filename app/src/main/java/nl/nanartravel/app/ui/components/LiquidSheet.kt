@@ -12,6 +12,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.geometry.Size
 import nl.nanartravel.app.ui.motion.SheetMotion
 
 /**
@@ -35,11 +38,31 @@ class LiquidSheetHost {
     /** True while a sheet is open or opening: the screen behind is then hidden from accessibility services. */
     val covering: Boolean
         get() = entries.any { !it.released && it.motion?.closing != true }
+
+    /**
+     * The app behind the sheets, already blurred at [BEHIND_BLUR_SCALE] of its size, or null while it is not blurred.
+     * Sheets draw it as their own backdrop: glass without a second blur. Set while drawing, read while drawing.
+     */
+    internal var behindLayer: GraphicsLayer? = null
+
+    /** The size of the whole scene, in pixels: the app behind is shrunk around its centre. */
+    internal var sceneSize: Size = Size.Zero
+
+    /** How far the app behind is shrunk now, around the centre of [sceneSize]. */
+    internal val behindScale: Float
+        get() = lerp(1f, BEHIND_SCALE, progress)
 }
+
+/** The app behind an open sheet shrinks to this, and is blurred at this fraction of its size. */
+internal const val BEHIND_SCALE = 0.96f
+internal const val BEHIND_BLUR_SCALE = 0.25f
 
 @Stable
 internal class SheetEntry {
     var content: @Composable ColumnScope.() -> Unit by mutableStateOf({})
+
+    /** Actions that float at the sheet's foot, over the content scrolling under them, or null for none. */
+    var footer: (@Composable () -> Unit)? by mutableStateOf(null)
     var onDismissRequest: () -> Unit by mutableStateOf({})
     var paneTitle: String? by mutableStateOf(null)
 
@@ -70,15 +93,20 @@ fun LiquidSheet(
     onDismissRequest: () -> Unit,
     paneTitle: String? = null,
     origin: Rect? = null,
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val host = LocalLiquidSheetHost.current
     if (host == null) {
-        OneUiBottomSheet(onDismissRequest = onDismissRequest, content = content)
+        OneUiBottomSheet(onDismissRequest = onDismissRequest) {
+            content()
+            footer?.invoke()
+        }
         return
     }
     val entry = remember { SheetEntry().also { it.origin = origin } }
     entry.content = content
+    entry.footer = footer
     entry.onDismissRequest = onDismissRequest
     entry.paneTitle = paneTitle
     DisposableEffect(host, entry) {

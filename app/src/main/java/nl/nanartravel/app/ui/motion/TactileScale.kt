@@ -1,38 +1,41 @@
 package nl.nanartravel.app.ui.motion
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import nl.nanartravel.app.ui.components.LocalNanarPowerState
+import nl.nanartravel.app.ui.theme.Nanar
 
 /** How a control gives under the finger. */
-enum class TactileSize(val pressedScale: Float, val tiltDegrees: Float) {
-    /** Buttons, chips, toggles: a clear squish, no tilt. */
-    Control(0.94f, 0f),
+enum class TactileSize(val pressedScale: Float, val tiltDegrees: Float, val jelly: Float) {
+    /** Buttons, chips, toggles: a clear squish and the full jelly, no tilt. */
+    Control(0.94f, 0f, 1f),
 
-    /** Cards and rows: less travel (a large surface feels the same with less), and a tilt toward the finger. */
-    Card(0.97f, 3f),
+    /** Cards and rows: less travel (a large surface feels the same with less), a tilt toward the finger. */
+    Card(0.97f, 3f, 0.35f),
 }
 
 /**
- * Press feedback driven by the press events themselves: the control squishes and leans toward the finger on touch-down
- * ([NanarSprings.snappyMicro]) and springs back with an overshoot on release ([NanarSprings.bouncy]). Every animation
- * takes over the velocity of the one it interrupts, so pressing again mid-bounce bends the motion, it never jumps.
+ * Press feedback driven by the press itself, as on iOS and ColorOS: the control squishes and leans toward the finger
+ * on touch-down ([NanarSprings.snappyMicro]), a light blooms where the finger is and builds while it is held, the
+ * control follows the finger like jelly, and on release it springs back with an overshoot ([NanarSprings.bouncy])
+ * while the light spreads into a fading ring. Every animation takes over the velocity of the one it interrupts.
  * A quick tap in a list sends press and release in one frame: the release then waits until the squish has visibly
- * landed (at most [LAND_TIMEOUT_MS]), instead of holding for a fixed time.
- * Place it before `clip` and `background`, so the whole control moves.
+ * landed (at most [LAND_TIMEOUT_MS]). With low power only the squish stays. Place it before `clip` and `background`.
  */
 @Composable
 fun Modifier.tactileScale(
@@ -43,44 +46,52 @@ fun Modifier.tactileScale(
 ): Modifier {
     val haptics = LocalHapticFeedback.current
     val currentHaptic by rememberUpdatedState(haptic)
-    val scale = remember { Animatable(1f) }
-    val lean = remember { Animatable(0f) }
-    val pressAt = remember { floatArrayOf(Float.NaN, Float.NaN) }
+    val state = remember { PressState() }
+    val c = Nanar.colors
+    val lively = !LocalNanarPowerState.current.isLowPowerEffective
+    val lightColor = if (c.isDark) Color.White.copy(alpha = 0.17f) else c.accent.copy(alpha = 0.11f)
     LaunchedEffect(interactionSource, pressedScale) {
         var release: Job? = null
+        var hold: Job? = null
         interactionSource.interactions.collect { interaction ->
             when (interaction) {
                 is PressInteraction.Press -> {
                     release?.cancel()
-                    pressAt[0] = interaction.pressPosition.x
-                    pressAt[1] = interaction.pressPosition.y
+                    state.downX.floatValue = interaction.pressPosition.x
+                    state.downY.floatValue = interaction.pressPosition.y
+                    state.x.floatValue = interaction.pressPosition.x
+                    state.y.floatValue = interaction.pressPosition.y
                     currentHaptic?.let(haptics::perform)
-                    launch { scale.animateTo(pressedScale, NanarSprings.snappyMicro()) }
-                    launch { lean.animateTo(1f, NanarSprings.snappyMicro()) }
+                    launch { state.scale.animateTo(pressedScale, NanarSprings.snappyMicro()) }
+                    launch { state.lean.animateTo(1f, NanarSprings.snappyMicro()) }
+                    launch { state.ring.snapTo(0f) }
+                    launch { state.light.animateTo(1f, NanarSprings.snappyMicro()) }
+                    // Held on: the light keeps building, as if the glass warms under the finger.
+                    hold = launch {
+                        delay(HOLD_MS)
+                        state.light.animateTo(PressState.HELD_LIGHT, NanarSprings.calm())
+                    }
                 }
                 is PressInteraction.Release, is PressInteraction.Cancel -> release = launch {
+                    hold?.cancel()
                     val landed = 1f - (1f - pressedScale) * 0.6f
-                    withTimeoutOrNull(LAND_TIMEOUT_MS) { snapshotFlow { scale.value <= landed }.first { it } }
-                    launch { lean.animateTo(0f, NanarSprings.bouncy()) }
-                    scale.animateTo(1f, NanarSprings.bouncy())
+                    withTimeoutOrNull(LAND_TIMEOUT_MS) { snapshotFlow { state.scale.value <= landed }.first { it } }
+                    launch { state.lean.animateTo(0f, NanarSprings.bouncy()) }
+                    launch { state.ring.animateTo(1f, NanarSprings.settle()) }
+                    launch { state.light.animateTo(0f, NanarSprings.calm()) }
+                    state.scale.animateTo(1f, NanarSprings.bouncy())
                 }
             }
         }
     }
-    return graphicsLayer {
-        scaleX = scale.value
-        scaleY = scale.value
-        val tilt = size.tiltDegrees * lean.value
-        if (tilt != 0f && !pressAt[0].isNaN() && this.size.width > 0f) {
-            // Leans toward the finger: the touched edge goes down, as if pressed into the surface.
-            val dx = (pressAt[0] / this.size.width - 0.5f) * 2f
-            val dy = (pressAt[1] / this.size.height - 0.5f) * 2f
-            rotationY = -dx.coerceIn(-1f, 1f) * tilt
-            rotationX = dy.coerceIn(-1f, 1f) * tilt
-            cameraDistance = 12f * density
-        }
+    val base = graphicsLayer {
+        scaleX = state.scale.value
+        scaleY = state.scale.value
+        tilt(state, size.tiltDegrees)
+        if (lively) jelly(state, size.jelly)
     }
+    return if (lively) followFinger(state).then(base).pressLight(state, lightColor) else base
 }
 
 private const val LAND_TIMEOUT_MS = 80L
-
+private const val HOLD_MS = 320L

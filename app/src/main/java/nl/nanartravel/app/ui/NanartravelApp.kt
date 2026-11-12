@@ -1,7 +1,6 @@
 package nl.nanartravel.app.ui
 
 import android.Manifest
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.widget.Toast
@@ -147,7 +146,7 @@ fun NanartravelApp(
 
     // Asked when the traveller turns on an alert or reminder, when it is clear what it is for.
     val requestNotificationPermissionIfNeeded = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !container.notifier.canNotify()) {
+        if (!container.notifier.canNotify()) {
             notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
@@ -273,6 +272,9 @@ fun NanartravelApp(
     val tabStates = rememberSaveableStateHolder()
     val lowPowerCommute by container.settings.lowPowerCommuteMode.collectAsStateWithLifecycle()
     val powerState = rememberNanarPowerState(manualLowPower = lowPowerCommute)
+    val glassIntensityName by container.settings.glassIntensity.collectAsStateWithLifecycle()
+    val glassIntensity = nl.nanartravel.app.ui.glass.GlassIntensity.entries
+        .firstOrNull { it.name == glassIntensityName } ?: nl.nanartravel.app.ui.glass.GlassIntensity.BALANCED
 
     // The Planner and Departures dock their main controls above the navigation bar. The alert banner has to clear them.
     val dockHeightPx = remember { mutableIntStateOf(0) }
@@ -294,6 +296,7 @@ fun NanartravelApp(
         LocalDockHeightSink provides dockHeightPx,
         nl.nanartravel.app.ui.motion.LocalAmbientClock provides ambientClock,
         nl.nanartravel.app.ui.glass.LocalGlassLight provides glassLight,
+        nl.nanartravel.app.ui.glass.LocalGlassIntensity provides glassIntensity,
     ) {
     // Sheets open in this window, over everything below; the app behind follows them.
     nl.nanartravel.app.ui.components.LiquidSheetScene {
@@ -448,6 +451,8 @@ fun NanartravelApp(
                                 },
                                 lowPowerCommuteMode = lowPowerCommute,
                                 onSetLowPowerCommuteMode = container.settings::setLowPowerCommuteMode,
+                                glassIntensity = glassIntensity,
+                                onSetGlassIntensity = { container.settings.setGlassIntensity(it.name) },
                                 startAtCurrentLocation = startAtLocation,
                                 onSetStartAtCurrentLocation = container.settings::setStartAtCurrentLocation,
                             )

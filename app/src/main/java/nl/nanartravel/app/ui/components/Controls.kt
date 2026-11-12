@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp as lerpFloat
 import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.glass.specularBorder
 import nl.nanartravel.app.ui.theme.Nanar
 
 /** Side margin of the screens: cards sit this far from the display edge. */
@@ -99,7 +100,22 @@ fun Modifier.frostedCapsule(color: Color, shape: Shape): Modifier {
         .border(width = 0.75.dp, brush = borderBrush, shape = shape)
 }
 
-/** Base of every One UI button: a clipped, tinted shape that gives a little when pressed. */
+/**
+ * A control made of glass: the tinted capsule, with an edge that catches the moving light all glass shares instead of
+ * a fixed one, so buttons read as one family with the bar, the dock and the sheets. A naked icon has no edge.
+ */
+@Composable
+fun Modifier.glassControl(color: Color, shape: Shape): Modifier {
+    if (color == Color.Transparent) return this.clip(shape)
+    val c = Nanar.colors
+    val fillBrush = Brush.verticalGradient(listOf(color.copy(alpha = color.alpha * 0.72f), color))
+    return this
+        .clip(shape)
+        .background(fillBrush, shape)
+        .specularBorder(c, shape, width = 0.75.dp)
+}
+
+/** Base of every One UI button: a glass shape that gives under the finger and lights up where it is touched. */
 @Composable
 fun PressableSurface(
     onClick: () -> Unit,
@@ -116,7 +132,7 @@ fun PressableSurface(
     Box(
         modifier = modifier
             .oneUiBouncy(interactionSource)
-            .frostedCapsule(color, shape)
+            .glassControl(color, shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,

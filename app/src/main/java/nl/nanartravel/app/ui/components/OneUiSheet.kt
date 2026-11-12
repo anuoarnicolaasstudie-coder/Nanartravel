@@ -4,7 +4,6 @@ import nl.nanartravel.app.ui.glass.frostedGlass
 import nl.nanartravel.app.ui.motion.NanarSprings
 import android.graphics.RenderEffect
 import android.graphics.Shader
-import android.os.Build
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.animation.core.animate
@@ -54,7 +53,6 @@ import nl.nanartravel.app.ui.theme.oneUiSheetMorphEntrance
 
 internal val SheetMargin = 8.dp
 private val BehindBlurRadius = 28.dp
-private val SheetBlurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /**
  * Inside an [OneUiBottomSheet]: slides the sheet away and then dismisses it. Use it for buttons in the
@@ -83,7 +81,7 @@ fun OneUiBottomSheet(
     val c = Nanar.colors
     val hostView = LocalView.current
     // Not in battery saver or with "Minder effecten" on: the sheet is then simply solid.
-    val blurEnabled = SheetBlurSupported && !LocalInspectionMode.current &&
+    val blurEnabled = !LocalInspectionMode.current &&
         !LocalNanarPowerState.current.isLowPowerEffective
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
     val scope = rememberCoroutineScope()
@@ -163,7 +161,6 @@ internal fun SheetDragHandle() {
 private val ActiveHostBlurs = WeakHashMap<View, MutableMap<Any, Float>>()
 
 private fun updateHostViewBlur(view: View, token: Any, radiusPx: Float) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val map = ActiveHostBlurs.getOrPut(view) { mutableMapOf() }
     if (radiusPx >= 0.5f) {
         map[token] = radiusPx
@@ -183,7 +180,6 @@ private fun updateHostViewBlur(view: View, token: Any, radiusPx: Float) {
 /** Blurs the underlying [hostView] behind the current sheet dialog window. */
 @Composable
 private fun HostViewBlur(hostView: View, visible: Boolean, radius: Dp) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val token = remember { Any() }
     val radiusPx = with(LocalDensity.current) { radius.toPx() }
 

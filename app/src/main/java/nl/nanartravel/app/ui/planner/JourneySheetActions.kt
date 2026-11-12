@@ -34,6 +34,7 @@ import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.ui.components.OneUiButton
 import nl.nanartravel.app.ui.components.OneUiButtonStyle
 import nl.nanartravel.app.ui.components.OneUiIconButton
+import nl.nanartravel.app.ui.components.controlCapsule
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.theme.Nanar
 import nl.nanartravel.app.ui.trips.JourneyTripControls
@@ -93,6 +94,8 @@ internal fun JourneySheetActions(
             } else {
                 Spacer(Modifier.weight(1f))
             }
+            // Refresh, keep and remind share one piece of glass, each with its own 48 dp target.
+            Row(modifier = Modifier.controlCapsule(), verticalAlignment = Alignment.CenterVertically) {
             // A journey still to come or underway can be checked against the live times, as in 9292.
             if (onRefresh != null && journey.arrival.isAfter(LocalDateTime.now())) {
                 // The spin exists only while refreshing: an idle infinite animation would draw every frame.
@@ -112,7 +115,6 @@ internal fun JourneySheetActions(
                     contentDescription = s.tripLive.refresh,
                     onClick = onRefresh,
                     tint = if (refreshing) c.accent else c.textPrimary,
-                    container = c.cardElevated,
                     iconModifier = Modifier.graphicsLayer { rotationZ = turn() },
                 )
             }
@@ -124,15 +126,14 @@ internal fun JourneySheetActions(
                     tripControls.onToggleSaved(journey)
                 },
                 tint = if (trip != null) c.delayRed else c.textPrimary,
-                container = c.cardElevated,
             )
             OneUiIconButton(
                 icon = if (trip?.reminderMinutes != null) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
                 contentDescription = s.reminderTitle,
                 onClick = onToggleReminderPanel,
                 tint = if (trip?.reminderMinutes != null) c.amber else c.textPrimary,
-                container = c.cardElevated,
             )
+            }
         }
     }
 }

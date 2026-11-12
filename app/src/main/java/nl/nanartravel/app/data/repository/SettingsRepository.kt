@@ -46,6 +46,10 @@ class SettingsRepository(context: Context) {
     private val _lowPowerCommuteMode = MutableStateFlow(prefs.getBoolean(KEY_LOW_POWER_COMMUTE, false))
     val lowPowerCommuteMode: StateFlow<Boolean> = _lowPowerCommuteMode.asStateFlow()
 
+    /** How clear or frosted the app's glass is, by name of [nl.nanartravel.app.ui.glass.GlassIntensity]. */
+    private val _glassIntensity = MutableStateFlow(prefs.getString(KEY_GLASS_INTENSITY, null) ?: "BALANCED")
+    val glassIntensity: StateFlow<String> = _glassIntensity.asStateFlow()
+
     /** The Planner opens with the GPS position as the origin, when the app may read it. */
     private val _startAtCurrentLocation = MutableStateFlow(prefs.getBoolean(KEY_START_AT_LOCATION, true))
     val startAtCurrentLocation: StateFlow<Boolean> = _startAtCurrentLocation.asStateFlow()
@@ -88,6 +92,11 @@ class SettingsRepository(context: Context) {
     fun setDefaultWalkingSpeed(speed: WalkingSpeed) {
         prefs.edit().putString(KEY_WALKING_SPEED, speed.name).apply()
         _defaultWalkingSpeed.value = speed
+    }
+
+    fun setGlassIntensity(name: String) {
+        prefs.edit().putString(KEY_GLASS_INTENSITY, name).apply()
+        _glassIntensity.value = name
     }
 
     fun setLowPowerCommuteMode(enabled: Boolean) {
@@ -138,6 +147,7 @@ class SettingsRepository(context: Context) {
         const val KEY_DISRUPTION_WARNINGS = "master_disruption_warnings"
         const val KEY_WALKING_SPEED = "default_walking_speed"
         const val KEY_LOW_POWER_COMMUTE = "low_power_commute_mode"
+        const val KEY_GLASS_INTENSITY = "glass_intensity"
         const val KEY_START_AT_LOCATION = "start_at_current_location"
         const val KEY_LOCATION_PROMPT_SHOWN = "location_prompt_shown"
         const val KEY_LAST_FROM = "last_from_station"

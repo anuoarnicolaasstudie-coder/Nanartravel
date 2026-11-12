@@ -65,6 +65,7 @@ import nl.nanartravel.app.ui.components.IconDisc
 import nl.nanartravel.app.ui.components.InnerCardShape
 import nl.nanartravel.app.ui.components.LocalOneUiSheetDismiss
 import nl.nanartravel.app.ui.components.LiquidSheet
+import nl.nanartravel.app.ui.components.sheetInsets
 import nl.nanartravel.app.ui.components.OneUiIconButton
 import nl.nanartravel.app.ui.components.OneUiProgressBar
 import nl.nanartravel.app.ui.components.OneUiRollingText
@@ -186,16 +187,32 @@ private fun JourneyDetailSheetBody(
     val livePositions = remember(liveVehicles) { liveVehicles.map { it.position } }
 
     // An in-window sheet: the planner behind blurs and shrinks with every pixel it is dragged.
-    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.stepByStepTitle, origin = origin) {
+    LiquidSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = s.stepByStepTitle,
+        origin = origin,
+        // The actions float at the foot, over the timeline scrolling under them.
+        footer = {
+            JourneySheetActions(
+                journey = journey,
+                trip = trip,
+                tripControls = tripControls,
+                reminderPanelOpen = reminderPanelOpen,
+                onToggleReminderPanel = { reminderPanelOpen = !reminderPanelOpen },
+                refreshing = refreshing,
+                onRefresh = onRefresh,
+            )
+        },
+    ) {
         val dismissSheet = LocalOneUiSheetDismiss.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // Leaves room for the actions pinned under it, and takes no more than its content needs.
+                // Takes no more than its content needs, and scrolls under the floating handle and actions.
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp),
+                .sheetInsets(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Sheet Header
@@ -362,16 +379,6 @@ private fun JourneyDetailSheetBody(
                 liveVehicles = liveVehicles,
             )
         }
-
-        JourneySheetActions(
-            journey = journey,
-            trip = trip,
-            tripControls = tripControls,
-            reminderPanelOpen = reminderPanelOpen,
-            onToggleReminderPanel = { reminderPanelOpen = !reminderPanelOpen },
-            refreshing = refreshing,
-            onRefresh = onRefresh,
-        )
 
         mapRequest?.let { request ->
             TransitRouteMapDialog(

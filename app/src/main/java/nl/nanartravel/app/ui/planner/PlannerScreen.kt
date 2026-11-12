@@ -80,6 +80,8 @@ import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.components.ChipShape
+import nl.nanartravel.app.ui.components.sheetInsets
+import nl.nanartravel.app.ui.components.fadingTopEdge
 import nl.nanartravel.app.ui.components.fadingScrollEdges
 import nl.nanartravel.app.ui.components.CrowdIndicator
 import nl.nanartravel.app.ui.components.DelayChip
@@ -203,6 +205,11 @@ fun PlannerScreen(
         viewingFraction = 0.2f,
         minViewingHeight = 120.dp,
         headerMood = headerMood,
+        // The first journey's own colour (NS yellow, a bus line's colour) glows behind the dock's glass.
+        footGlow = state.journeys.firstOrNull()?.legs
+            ?.firstOrNull { it.mode != nl.nanartravel.app.data.model.TransitMode.WALK &&
+                it.mode != nl.nanartravel.app.data.model.TransitMode.BIKE }
+            ?.brandColor?.let { androidx.compose.ui.graphics.Color(it).copy(alpha = 0.2f) },
         hourOfDay = state.queryDateTime.hour,
         viewingContent = {
             PlannerViewingHeader(
@@ -956,7 +963,7 @@ fun StationPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp),
+                .sheetInsets(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -1024,11 +1031,14 @@ fun StationPickerSheet(
             }
 
             // Yields height to the keyboard rather than pushing the search field off-screen.
+            val resultsState = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyColumn(
+                state = resultsState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .heightIn(max = 420.dp),
+                    .heightIn(max = 420.dp)
+                    .fadingTopEdge(resultsState),
             ) {
                 itemsIndexed(
                     items = filtered,

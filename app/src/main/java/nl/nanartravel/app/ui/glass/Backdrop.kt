@@ -5,7 +5,6 @@ import nl.nanartravel.app.ui.components.LocalNanarPowerState
 import android.graphics.Paint as NativePaint
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
@@ -67,13 +66,6 @@ import nl.nanartravel.app.ui.theme.NanarColors
  */
 private const val BLUR_INPUT_SCALE = 0.5f
 
-/**
- * Real-time blur needs RenderEffect (API 31), and from API 32 a RenderNode drawn into a second
- * parent reliably refreshes when its content changes. Older devices get [frostedGlass]'s more
- * opaque fallback tint, which keeps the same layout and legibility without the blur.
- */
-private val BackdropBlurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2
-
 /** The content behind a set of glass surfaces. Create with [rememberBackdropState]. */
 @Stable
 class BackdropState internal constructor(internal val layer: GraphicsLayer?) {
@@ -82,7 +74,7 @@ class BackdropState internal constructor(internal val layer: GraphicsLayer?) {
 
 @Composable
 fun rememberBackdropState(): BackdropState {
-    val layer = if (BackdropBlurSupported && !LocalInspectionMode.current) rememberGraphicsLayer() else null
+    val layer = if (!LocalInspectionMode.current) rememberGraphicsLayer() else null
     return remember(layer) { BackdropState(layer) }
 }
 
@@ -141,9 +133,13 @@ fun Modifier.frostedGlass(
     mask: Brush? = null,
     strokeBrush: Brush? = null,
     alpha: () -> Float = DefaultAlpha,
-    /** Bend the backdrop at the rim, as thick glass does ([GlassShaders]). Android 13+, and only with real blur. */
+    /** Bend the backdrop at the rim, as thick glass does ([GlassShaders]). Only with real blur. */
     lens: Boolean = false,
-): Modifier = this then FrostedGlassElement(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, lens)
+    lensRim: Dp = GlassDepth.Dock.rim,
+    lensBend: Dp = GlassDepth.Dock.bend,
+): Modifier = this then FrostedGlassElement(
+    backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, lens, lensRim, lensBend,
+)
 
 private val DefaultAlpha: () -> Float = { 1f }
 
@@ -157,8 +153,11 @@ private data class FrostedGlassElement(
     val strokeBrush: Brush?,
     val alpha: () -> Float,
     val lens: Boolean,
+    val lensRim: Dp,
+    val lensBend: Dp,
 ) : ModifierNodeElement<FrostedGlassNode>() {
-    override fun create() = FrostedGlassNode(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, lens)
+    override fun create() =
+        FrostedGlassNode(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, lens, lensRim, lensBend)
 
     override fun update(node: FrostedGlassNode) {
         node.backdrop = backdrop
@@ -170,6 +169,8 @@ private data class FrostedGlassElement(
         node.strokeBrush = strokeBrush
         node.alpha = alpha
         node.lens = lens
+        node.lensRim = lensRim
+        node.lensBend = lensBend
         node.invalidateOutline()
         node.invalidateDraw()
     }
@@ -189,10 +190,12 @@ private class FrostedGlassNode(
     var strokeBrush: Brush?,
     var alpha: () -> Float,
     var lens: Boolean,
+    var lensRim: Dp,
+    var lensBend: Dp,
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
 
     /** What the blur layer's effect was made for, so it is only made again when that changes. */
-    private val effectKey = FloatArray(6) { Float.NaN }
+    private val effectKey = FloatArray(8) { Float.NaN }
 
     private var blurLayer: GraphicsLayer? = null
     private var appliedBlurPx = -1f
@@ -239,7 +242,7 @@ private class FrostedGlassNode(
                     }
                 }
             }
-            drawOutline(currentOutline, tint, alpha = a)
+            drawOutline(currentOutline, tint.atIntensity(currentValueOf(LocalGlassIntensity)), alpha = a)
         } else {
             drawOutline(currentOutline, fallbackTint, alpha = a)
         }
@@ -266,13 +269,16 @@ private class FrostedGlassNode(
      */
     private fun ContentDrawScope.applyEffect(layer: GraphicsLayer, blurPx: Float, left: Float, top: Float) {
         val s = BLUR_INPUT_SCALE
-        val withLens = lens && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val withLens = lens
         val radius = when (val o = outline) {
             is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x
             is Outline.Rectangle -> 0f
             else -> size.minDimension * 0.3f
         }.coerceAtMost(size.minDimension / 2f)
-        val key = floatArrayOf(blurPx, if (withLens) 1f else 0f, -left * s, -top * s, size.width * s, size.height * s)
+        val bendScale = currentValueOf(LocalGlassIntensity).bendScale
+        val rim = lensRim.toPx() * s
+        val bend = lensBend.toPx() * s * bendScale
+        val key = floatArrayOf(blurPx, if (withLens) 1f else 0f, -left * s, -top * s, size.width * s, size.height * s, rim, bend)
         if (key.contentEquals(effectKey) && appliedBlurPx == blurPx) return
         key.copyInto(effectKey)
         appliedBlurPx = blurPx
@@ -284,7 +290,7 @@ private class FrostedGlassNode(
         val y0 = -top * s
         val rect = floatArrayOf(x0, y0, x0 + size.width * s, y0 + size.height * s)
         val blur = android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP)
-        layer.renderEffect = GlassShaders.lensAfter(blur, rect, radius * s, LENS_RIM.toPx() * s, LENS_BEND.toPx() * s)
+        layer.renderEffect = GlassShaders.lensAfter(blur, rect, radius * s, rim, bend)
             .asComposeRenderEffect()
     }
 
@@ -344,10 +350,6 @@ private class FrostedGlassNode(
     }
 }
 
-/** How wide the lens's bending rim is, and how far its very edge pulls the backdrop in. */
-private val LENS_RIM = 16.dp
-private val LENS_BEND = 7.dp
-
 /** Frosted glass reads as colourful rather than grey because the backdrop is saturated a little. */
 private val VibrancyFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) })
 
@@ -363,6 +365,9 @@ fun Modifier.glassSurface(
     fallbackTint: Color = colors.glassFallback,
     alpha: () -> Float = DefaultAlpha,
     lens: Boolean = false,
+    blurRadius: Dp = GlassDepth.Dock.blur,
+    lensRim: Dp = GlassDepth.Dock.rim,
+    lensBend: Dp = GlassDepth.Dock.bend,
 ): Modifier = this
     .dropShadow(shape) {
         val a = alpha().coerceIn(0f, 1f)
@@ -377,7 +382,10 @@ fun Modifier.glassSurface(
         tint = tint,
         fallbackTint = fallbackTint,
         alpha = alpha,
+        blurRadius = blurRadius,
         lens = lens,
+        lensRim = lensRim,
+        lensBend = lensBend,
     )
     // The edge catches the one light all glass shares, and follows it as it wanders and as the screen scrolls.
     .specularBorder(colors, shape)
@@ -414,6 +422,7 @@ fun Modifier.ambientBackground(
     colors: NanarColors,
     topPrimaryGlow: Color = colors.ambientBlue,
     topSecondaryGlow: Color = colors.ambientViolet,
+    footGlow: Color = colors.ambientAmber,
 ): Modifier = drawWithCache {
     val w = size.width
     val h = size.height
@@ -424,16 +433,18 @@ fun Modifier.ambientBackground(
     val bitmap = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
     val bmpCanvas = android.graphics.Canvas(bitmap)
     bmpCanvas.drawColor(colors.canvas.toArgb())
+    // Glass needs light behind it: the bands under the title edge and under the dock and bar glow more strongly than
+    // the middle, where small text stands straight on the canvas and keeps its contrast.
     val glows = arrayOf(
-        glowPaint(topPrimaryGlow, x = fw * 0.08f, y = fh * 0.02f, radius = fw * 1.05f),
-        glowPaint(topSecondaryGlow, x = fw * 1.00f, y = fh * 0.16f, radius = fw * 0.95f),
+        glowPaint(topPrimaryGlow.glassBand(1.3f), x = fw * 0.08f, y = fh * 0.02f, radius = fw * 1.05f),
+        glowPaint(topSecondaryGlow.glassBand(1.3f), x = fw * 1.00f, y = fh * 0.16f, radius = fw * 0.95f),
         glowPaint(colors.ambientBlue, x = fw * 0.85f, y = fh * 0.44f, radius = fw * 0.85f),
         glowPaint(colors.ambientViolet, x = fw * 0.14f, y = fh * 0.66f, radius = fw * 0.88f),
         glowPaint(colors.ambientAmber, x = fw * 0.15f, y = fh * 0.92f, radius = fw * 1.15f),
         // Low on the screen, behind the dock and the navigation bar: glass needs colour behind it to look like glass.
         // Kept away from the middle, where small text stands straight on the canvas and needs its contrast.
-        glowPaint(colors.ambientBlue, x = fw * 0.95f, y = fh * 1.00f, radius = fw * 0.90f),
-        glowPaint(colors.ambientAmber, x = fw * 0.30f, y = fh * 1.02f, radius = fw * 0.70f),
+        glowPaint(colors.ambientBlue.glassBand(1.7f), x = fw * 0.95f, y = fh * 1.00f, radius = fw * 0.90f),
+        glowPaint(footGlow.glassBand(1.7f), x = fw * 0.30f, y = fh * 1.02f, radius = fw * 0.80f),
     )
     for (paint in glows) {
         bmpCanvas.drawRect(0f, 0f, fw, fh, paint)
@@ -448,6 +459,9 @@ fun Modifier.ambientBackground(
         )
     }
 }
+
+/** A glow made stronger for a band behind glass, but never so strong that it shouts. */
+private fun Color.glassBand(factor: Float): Color = copy(alpha = (alpha * factor).coerceAtMost(0.42f))
 
 private fun glowPaint(color: Color, x: Float, y: Float, radius: Float) = NativePaint().apply {
     isDither = true

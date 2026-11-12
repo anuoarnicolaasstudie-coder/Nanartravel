@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import java.time.LocalDateTime
 import java.time.ZoneId
 import nl.nanartravel.app.data.repository.ReminderScheduler
@@ -19,7 +18,7 @@ class AlarmReminderScheduler(private val context: Context) : ReminderScheduler {
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
 
     fun canScheduleExact(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        alarmManager.canScheduleExactAlarms()
 
     override fun schedule(trip: ScheduledTrip) {
         cancel(trip)

@@ -2,7 +2,6 @@ package nl.nanartravel.app
 
 import android.app.Activity
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -50,9 +49,7 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         // The floating bar's own blur keeps the navigation area legible; no system scrim on top of it.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isNavigationBarContrastEnforced = false
-        }
+        window.isNavigationBarContrastEnforced = false
         val container = (application as NanartravelApplication).container
 
         setContent {

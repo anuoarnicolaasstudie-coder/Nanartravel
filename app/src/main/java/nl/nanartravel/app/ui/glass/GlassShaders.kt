@@ -2,7 +2,6 @@ package nl.nanartravel.app.ui.glass
 
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
-import android.os.Build
 import androidx.annotation.RequiresApi
 
 /**
@@ -39,13 +38,16 @@ internal object GlassShaders {
      * A blur followed by the lens. The shader is compiled once and shared: an effect copies its uniforms when made,
      * so the next glass setting its own does not disturb this one.
      */
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun lensAfter(blur: RenderEffect, rect: FloatArray, radius: Float, rim: Float, bend: Float): RenderEffect {
+    fun lensAfter(blur: RenderEffect, rect: FloatArray, radius: Float, rim: Float, bend: Float): RenderEffect =
+        RenderEffect.createChainEffect(lens(rect, radius, rim, bend), blur)
+
+    /** The lens alone, for a backdrop that is blurred already (a sheet over the blurred app). */
+    fun lens(rect: FloatArray, radius: Float, rim: Float, bend: Float): RenderEffect {
         val shader = compiled ?: RuntimeShader(LENS).also { compiled = it }
         shader.setFloatUniform("rect", rect[0], rect[1], rect[2], rect[3])
         shader.setFloatUniform("radius", radius)
         shader.setFloatUniform("rim", rim)
         shader.setFloatUniform("bend", bend)
-        return RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"), blur)
+        return RenderEffect.createRuntimeShaderEffect(shader, "content")
     }
 }

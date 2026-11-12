@@ -29,6 +29,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.ui.components.LocalOneUiSheetDismiss
+import nl.nanartravel.app.ui.components.sheetInsets
 import nl.nanartravel.app.ui.components.LiquidSheet
 import nl.nanartravel.app.ui.components.OneUiIconButton
 import nl.nanartravel.app.ui.components.OneUiSegmentedControl
@@ -69,7 +70,7 @@ fun DateTimePickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 12.dp),
+                .sheetInsets(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

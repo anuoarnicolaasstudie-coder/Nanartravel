@@ -55,3 +55,29 @@ fun Modifier.fadingScrollEdges(state: ScrollState, width: Dp = 28.dp): Modifier 
             }
         }
 }
+
+/**
+ * A list that scrolls under something fixed above it (the station search field) dissolves at its top instead of
+ * stopping at a hard line, but only once there is something scrolled away up there.
+ */
+fun Modifier.fadingTopEdge(state: androidx.compose.foundation.lazy.LazyListState, depth: Dp = 24.dp): Modifier =
+    composed {
+        val shown by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, NanarSprings.calm(), label = "fadeTop")
+        this
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                if (shown <= 0f) return@drawWithContent
+                val edge = depth.toPx().coerceAtMost(size.height / 3f)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 1f - shown),
+                        1f to Color.Black,
+                        startY = 0f,
+                        endY = edge,
+                    ),
+                    size = size.copy(height = edge),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+    }
