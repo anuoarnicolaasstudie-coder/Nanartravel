@@ -295,7 +295,8 @@ fun NanartravelApp(
         nl.nanartravel.app.ui.motion.LocalAmbientClock provides ambientClock,
         nl.nanartravel.app.ui.glass.LocalGlassLight provides glassLight,
     ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    // Sheets open in this window, over everything below; the app behind follows them.
+    nl.nanartravel.app.ui.components.LiquidSheetScene {
         // Screens draw edge to edge and scroll under the floating elements below, which blur them.
         Box(
             modifier = Modifier

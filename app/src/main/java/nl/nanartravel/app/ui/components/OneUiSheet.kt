@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 import nl.nanartravel.app.ui.theme.Nanar
 import nl.nanartravel.app.ui.theme.oneUiSheetMorphEntrance
 
-private val SheetMargin = 8.dp
+internal val SheetMargin = 8.dp
 private val BehindBlurRadius = 28.dp
 private val SheetBlurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -144,7 +144,7 @@ fun OneUiBottomSheet(
 }
 
 @Composable
-private fun SheetDragHandle() {
+internal fun SheetDragHandle() {
     val c = Nanar.colors
     Box(
         modifier = Modifier

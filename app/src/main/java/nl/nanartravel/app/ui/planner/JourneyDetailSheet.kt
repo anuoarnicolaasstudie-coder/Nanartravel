@@ -64,7 +64,7 @@ import nl.nanartravel.app.ui.components.DelayChip
 import nl.nanartravel.app.ui.components.IconDisc
 import nl.nanartravel.app.ui.components.InnerCardShape
 import nl.nanartravel.app.ui.components.LocalOneUiSheetDismiss
-import nl.nanartravel.app.ui.components.OneUiBottomSheet
+import nl.nanartravel.app.ui.components.LiquidSheet
 import nl.nanartravel.app.ui.components.OneUiIconButton
 import nl.nanartravel.app.ui.components.OneUiProgressBar
 import nl.nanartravel.app.ui.components.OneUiRollingText
@@ -181,11 +181,8 @@ private fun JourneyDetailSheetBody(
     }
     val livePositions = remember(liveVehicles) { liveVehicles.map { it.position } }
 
-    OneUiBottomSheet(
-        onDismissRequest = onDismiss,
-        // Opens to its full height: half open, the actions pinned at its bottom would be below the screen edge.
-        skipPartiallyExpanded = true,
-    ) {
+    // An in-window sheet: the planner behind blurs and shrinks with every pixel it is dragged.
+    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.stepByStepTitle) {
         val dismissSheet = LocalOneUiSheetDismiss.current
         Column(
             modifier = Modifier

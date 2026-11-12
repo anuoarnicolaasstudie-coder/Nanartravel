@@ -217,7 +217,27 @@ The user allowed ambient motion (it may move while idle), within the stop condit
   the rim red showed it exactly along the dock and the nav bar (`docs/phase7/7b-lens-rim-test.png`); at 7 dp the bend
   is subtle over the dark blur, as meant. Frames in 10 s: Planner 272, Settings 548 (the glass light), background 0.
   Version 0.10.1 (12)
-- [ ] 7C. In-window liquid sheet (next).
+- [x] 7C (part 1). In-window liquid sheet, journey sheet first. `LiquidSheet` (`ui/components`) is a portal: the
+  screen keeps it in composition, the host at the app root (`LiquidSheetScene` in `NanartravelApp`, around screens,
+  edge fade and nav bar) draws it as the top layer of the same window. Without a host (previews) it falls back to
+  `OneUiBottomSheet`. Its content composes at the root, so it sees the app's composition locals, not the screen's.
+  `SheetMotion` (`ui/motion`): one `Animatable` offset, `NanarSprings.settle`, rubber band above rest (6% max),
+  closes when flung down (> 1600 px/s) or let go past 30% (`closesOnRelease`, unit tested), haptic `Threshold` when
+  crossing it. `SheetMotion.nestedScroll`: pulling down with the content at its top drags the sheet; pushing up lifts
+  it first. `PredictiveBackHandler` shrinks it toward its bottom edge. The app behind blurs (28 dp, Android 12+, not
+  with low power), shrinks to 0.96 and leaves accessibility (`clearAndSetSemantics`) frame by frame with
+  `host.progress`; the sheet is a pane (`paneTitle`, dismiss action "Close"). The planner's own dim and scale are
+  gone. **Design choice:** the sheet does not sample the backdrop with `liquidGlass`: the app behind is already
+  blurred as one layer, so a second blur would cost a full-screen pass for no visible gain. It is `sheetGlass` over
+  that blur, with the moving light (`specularBorder`) on its edge. **Bug found and fixed in testing:** a drag or
+  fling that closed the sheet must call the screen's dismiss directly, not the animated dismiss (that one is a no-op
+  while closing), or the planner keeps the journey selected and the next tap does nothing.
+  **Checked on the API 37 emulator:** opens, follows a drag in its content and on its handle, springs back, closes
+  on a drag past 30%, back, the close button and a scrim tap; the planner then opens it again. Flick velocity can't
+  be checked there: `adb input swipe` lifts more than 40 ms after its last move, so Compose reports 0 px/s. Check
+  a flick on the phone. Frames in 10 s with the sheet open: 174 (the light on its edge). Version 0.10.2 (13)
+- [ ] 7C (part 2). Time, options, station and add-route sheets (5 `OneUiBottomSheet` calls) onto `LiquidSheet`,
+  and the search dock morphing into them.
 
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as

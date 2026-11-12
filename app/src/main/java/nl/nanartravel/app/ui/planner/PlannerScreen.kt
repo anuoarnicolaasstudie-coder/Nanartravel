@@ -182,32 +182,13 @@ fun PlannerScreen(
             state.activeDisruptionSummary != null -> nl.nanartravel.app.ui.glass.HeaderMood.WARNING
         else -> nl.nanartravel.app.ui.glass.HeaderMood.CALM
     }
-    val sheetProgress by animateFloatAsState(
-        targetValue = if (state.selectedJourney != null) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f),
-        label = "TripDetailsSheetProgress",
-    )
-
-    // The sheet blurs the screen behind it. A light dim on top is enough then; without blur it has to do the work.
-    val behindSheetDim = if (LocalNanarPowerState.current.isLowPowerEffective) 0.55f else 0.2f
-
     OneUiViewingInteractionLayout(
         title = s.tabPlanner,
         compactTitle = "${state.fromStation.shortName} → ${state.toStation.shortName}",
         themeMode = themeMode,
         onCycleTheme = onCycleTheme,
-        modifier = modifier
-            .graphicsLayer {
-                val scale = lerp(1f, 0.96f, sheetProgress)
-                scaleX = scale
-                scaleY = scale
-            }
-            .drawWithContent {
-                drawContent()
-                if (sheetProgress > 0f) {
-                    drawRect(Color.Black.copy(alpha = behindSheetDim * sheetProgress))
-                }
-            },
+        // The journey sheet shrinks, blurs and dims the whole app behind it (LiquidSheetScene).
+        modifier = modifier,
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
         // The answer is in the list, so the header only takes the room its content needs.
