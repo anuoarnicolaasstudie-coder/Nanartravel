@@ -14,7 +14,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import nl.nanartravel.app.ui.i18n.tripLive
 import nl.nanartravel.app.ui.motion.NanarHaptic
@@ -96,19 +95,25 @@ internal fun JourneySheetActions(
             }
             // A journey still to come or underway can be checked against the live times, as in 9292.
             if (onRefresh != null && journey.arrival.isAfter(LocalDateTime.now())) {
-                val turn by rememberInfiniteTransition(label = "refresh").animateFloat(
-                    initialValue = 0f,
-                    targetValue = 360f,
-                    animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-                    label = "refreshTurn",
-                )
+                // The spin exists only while refreshing: an idle infinite animation would draw every frame.
+                val turn: () -> Float = if (refreshing) {
+                    val spin = rememberInfiniteTransition(label = "refresh").animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+                        label = "refreshTurn",
+                    );
+                    { spin.value }
+                } else {
+                    { 0f }
+                }
                 OneUiIconButton(
                     icon = Icons.Rounded.Refresh,
                     contentDescription = s.tripLive.refresh,
                     onClick = onRefresh,
                     tint = if (refreshing) c.accent else c.textPrimary,
                     container = c.cardElevated,
-                    iconModifier = Modifier.graphicsLayer { rotationZ = if (refreshing) turn else 0f },
+                    iconModifier = Modifier.graphicsLayer { rotationZ = turn() },
                 )
             }
             OneUiIconButton(

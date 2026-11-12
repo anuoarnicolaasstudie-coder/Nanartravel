@@ -15,7 +15,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import kotlin.math.PI
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlinx.coroutines.flow.collectLatest
 
@@ -27,22 +30,60 @@ import kotlinx.coroutines.flow.collectLatest
  * recomposes.
  */
 @Stable
-class AmbientClock internal constructor() {
+class AmbientClock internal constructor(
+    private val parent: AmbientClock? = null,
+    private val held: () -> Boolean = { false },
+) {
     internal var frameNanos by mutableLongStateOf(0L)
     internal var users by mutableIntStateOf(0)
+    private var ownRunning by mutableStateOf(false)
 
-    var running by mutableStateOf(false)
-        internal set
+    /** Where a held clock stands still: the parent's time when it was last read. */
+    private var heldNanos = 0L
+
+    var running: Boolean
+        get() = parent?.running ?: ownRunning
+        internal set(value) {
+            ownRunning = value
+        }
+
+    /** While held, the parent's ticks are not read, so nothing that follows this clock redraws. */
+    private fun nanos(): Long {
+        val p = parent ?: return frameNanos
+        if (held()) return heldNanos
+        return p.nanos().also { heldNanos = it }
+    }
 
     /** 0 to 1, repeating every [periodMs]. */
-    fun phase(periodMs: Int): Float = ((frameNanos / 1_000_000L) % periodMs).toFloat() / periodMs
+    fun phase(periodMs: Int): Float = ((nanos() / 1_000_000L) % periodMs).toFloat() / periodMs
 
     /** -1 to 1 and back, smoothly, every [periodMs]. 0 while the clock stands still. */
     fun wave(periodMs: Int, offset: Float = 0f): Float =
         if (running) sin(((phase(periodMs) + offset) * 2 * PI).toFloat()) else 0f
 
+    private val stepped = HashMap<Long, State<Float>>()
+
+    /**
+     * [phase] in [steps] steps per period, read through state: whatever draws with it redraws only when the step
+     * changes, not on every frame. For slow motion, where every frame would cost a redraw nobody can see.
+     */
+    fun steppedPhase(periodMs: Int, steps: Int): Float = stepped.getOrPut(periodMs * 10_000L + steps) {
+        derivedStateOf { if (running) floor(phase(periodMs) * steps) / steps else 0f }
+    }.value
+
+    /** [wave], in [steps] steps per period. */
+    fun steppedWave(periodMs: Int, steps: Int, offset: Float = 0f): Float =
+        if (running) sin(((steppedPhase(periodMs, steps) + offset) * 2 * PI).toFloat()) else 0f
+
+    /**
+     * This clock, standing still while [held] is true: for a screen under a sheet, where the blur hides any motion
+     * and every tick would cost a full blur of the screen.
+     */
+    fun heldWhen(held: () -> Boolean): AmbientClock = AmbientClock(this, held)
+
     /** Call when something that moves appears; the result undoes it when it goes away. */
     fun subscribe(): () -> Unit {
+        parent?.let { return it.subscribe() }
         users++
         var done = false
         return { if (!done) { done = true; users-- } }

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMapOptions
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.Dash
 import com.google.android.gms.maps.model.Gap
@@ -173,13 +174,18 @@ private fun GoogleRouteMap(
         if (interactive) cameraState.animate(update, 650) else cameraState.move(update)
     }
 
-    // On its own, so a camera change halfway cannot leave the route half drawn.
+    // On its own, so a camera change halfway cannot leave the route half drawn. A lite map paints a still picture
+    // for every change, so there the route is simply there.
     LaunchedEffect(mapLoaded) {
-        if (mapLoaded) drawProgress.animateTo(1f, androidx.compose.animation.core.tween(540))
+        if (!mapLoaded) return@LaunchedEffect
+        if (interactive) drawProgress.animateTo(1f, androidx.compose.animation.core.tween(540)) else drawProgress.snapTo(1f)
     }
 
     GoogleMap(
         modifier = modifier,
+        // The preview in a sheet takes no gestures: lite mode draws it once as a still picture, where a live map
+        // keeps rendering, and inside the app's window every map frame is a frame of the whole app.
+        googleMapOptionsFactory = { GoogleMapOptions().liteMode(!interactive) },
         cameraPositionState = cameraState,
         properties = VectorMapProperties,
         uiSettings = if (interactive) InteractiveUiSettings else PreviewUiSettings,
@@ -221,7 +227,8 @@ private fun GoogleRouteMap(
         // Only vehicles that are really there. The puck is one picture: where it is and where it points are set on
         // the marker, so a move does not draw it again.
         liveVehicles.forEachIndexed { idx, vehicle ->
-            LiveVehicleHalo(vehicle.position.toLatLng(), RailLineColor)
+            // The breathing halo only on the live map: on a lite map every breath would paint a new picture.
+            if (interactive) LiveVehicleHalo(vehicle.position.toLatLng(), RailLineColor)
             MarkerComposable(
                 idx,
                 state = rememberUpdatedMarkerState(vehicle.position.toLatLng()),

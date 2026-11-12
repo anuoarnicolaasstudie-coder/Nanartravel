@@ -263,17 +263,35 @@ The user allowed ambient motion (it may move while idle), within the stop condit
   redraws a second, still with low power. Checked on the emulator: opens, folds (the Google logo moves down with
   the padding), Back returns to the journey sheet. The halo needs a live vehicle: check it on the phone.
   Frames in 10 s: Planner 271 (as in 7B), options sheet open 188. Version 0.10.3 (14)
-- [ ] 7G. Measure on the user's phone (needs the user: never drive their phone unasked). With 0.10.3 installed:
-  `adb -s <phone> shell dumpsys gfxinfo nl.nanartravel.app reset`, then scroll the Planner and drag a sheet for
-  10 s, then `dumpsys gfxinfo nl.nanartravel.app` for janky frames and the 90th percentile. Battery: Settings,
-  Battery, app usage after 10 min on the Planner with ambient motion, and again with "Minder effecten" on. Also try a
-  quick flick down on a sheet (the emulator cannot), and a live vehicle's halo on the map. Tune what costs too much.
+- [~] 7G. Measure on the user's phone (needs the user: never drive their phone unasked).
+  **Done 2026-11-12, part 1** (Galaxy S25 Ultra, 1440x3120 at 120 Hz, release 0.10.3, with the user's OK; the user
+  then needed the phone back, so the rest ran on the emulator). Planner fine: 3.6% janky scrolling, idle 0.2%. An
+  open journey sheet was not: 69% janky dragging and 95% janky at rest, frames of 30 to 36 ms, the render thread
+  spending about 16 ms per frame issuing commands. Three causes, all fixed in 0.10.4 (15):
+  1. Anything that asked for a frame re-blurred the whole screen behind the sheet (28 dp, about 105 px on that
+     phone). `SheetBehindBlur.kt` now records the app once and blurs it in a quarter-size layer, stretched back:
+     same look, a sixteenth of the work. Emulator, sheet at rest: 84 ms frames became 18 ms; dragging 75 became 35.
+  2. The ambient clock asked for every frame (120 a second). The glass light now steps (`AmbientClock.steppedWave`,
+     120 steps per 11 s, about 11 redraws a second), the live pulse too (28 steps per 1.4 s), and the app behind an
+     open sheet gets a held clock (`AmbientClock.heldWhen { host.covering }`), still under the blur. Planner at rest:
+     626 frames in 5 s became 150 on the phone.
+  3. The journey sheet drew every frame by itself: the refresh button's infinite spin ran while not refreshing
+     (now only while refreshing), and the map card was a live `GoogleMap` (it renders continuously, and every map
+     frame is a frame of the app). The card is a preview without gestures, so it is now **lite mode**
+     (`GoogleMapOptions().liteMode(!interactive)`, no draw-in animation, no halo; the full-screen map stays live).
+     A journey sheet at rest now draws about 11 frames a second instead of 59.
+  **Still to do on the phone:** install 0.10.4 and run the same measurements (the commands above: gfxinfo reset,
+  then scroll or drag, then `dumpsys gfxinfo`); **check the lite map card shows the route, in light and dark mode**
+  (the emulator draws no Google map tiles at all, so it could not check this); a quick flick on a sheet; a live
+  vehicle's halo on the full-screen map; battery after 10 minutes on the Planner, with and without
+  "Minder effecten".
 
 **What the app costs (checked 2026-11-10): nothing.** No backend, account, ads, store listing or paid SDK.
 - Google Maps: the map is the `Maps SDK` SKU, which Google lists as unlimited at no cost. It stays that as long as
   the app uses **no map ID** (cloud styling makes it `Dynamic Maps`, 10,000 free loads a month, then paid), no
   Street View, and no Google web service (Places, Directions, Geocoding). Addresses come from Android's own
-  `Geocoder` and from Transitous, navigation is an intent to the Google Maps app. Keep it that way.
+  `Geocoder` and from Transitous, navigation is an intent to the Google Maps app. Keep it that way. The lite-mode
+  map card (since 0.10.4) is the same SKU: Google merged Mobile Native Static and Dynamic Maps into `Maps SDK`.
 - The Maps key is inside every APK that is handed over. Restricted to this app (package and SHA-1, see 6D2) and
   to "Maps SDK for Android" only, a copied key cannot run up a bill.
 - NS API (free subscription, calls are limited by NS), Transitous and OVapi (free, see Data rules).

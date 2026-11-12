@@ -23,9 +23,11 @@ class GlassLight {
      * [clock] wanders it by up to [WANDER] degrees, scrolling sweeps it by up to [SWEEP].
      */
     fun angleDegrees(clock: AmbientClock): Float =
-        BASE + WANDER * clock.wave(WANDER_PERIOD_MS) + SWEEP * sin(scrollSource() / SWEEP_PIXELS)
+        BASE + WANDER * clock.steppedWave(WANDER_PERIOD_MS, WANDER_STEPS) + SWEEP * sin(scrollSource() / SWEEP_PIXELS)
 
     private companion object {
+        /** Under half a degree a step, about 11 redraws a second instead of one per frame. */
+        const val WANDER_STEPS = 120
         const val BASE = 45f
         const val WANDER = 9f
         const val WANDER_PERIOD_MS = 11_000

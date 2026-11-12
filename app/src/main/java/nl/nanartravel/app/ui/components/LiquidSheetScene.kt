@@ -9,14 +9,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import nl.nanartravel.app.ui.motion.LocalAmbientClock
 
-private val BehindBlur = 28.dp
 private const val BehindScale = 0.96f
 
 /**
@@ -31,8 +28,12 @@ fun LiquidSheetScene(
 ) {
     val blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         !LocalNanarPowerState.current.isLowPowerEffective
+    // Under an open sheet the app stands still: the blur hides its motion, and each tick would re-blur the screen.
+    val clock = LocalAmbientClock.current
+    val behindClock = remember(clock, host) { clock.heldWhen { host.covering } }
     CompositionLocalProvider(LocalLiquidSheetHost provides host) {
         Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalAmbientClock provides behindClock) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -40,25 +41,18 @@ fun LiquidSheetScene(
                         // Under a full-screen page that is all the way up nothing of the app shows: draw none of it.
                         if (host.pageCovers) {
                             alpha = 0f
-                            renderEffect = null
                             return@graphicsLayer
                         }
                         alpha = 1f
-                        val p = host.progress
-                        val scale = lerp(1f, BehindScale, p)
+                        val scale = lerp(1f, BehindScale, host.progress)
                         scaleX = scale
                         scaleY = scale
-                        val radius = BehindBlur.toPx() * p
-                        // Below half a pixel the blur is invisible; leave the layer without an effect then.
-                        renderEffect = if (blur && radius >= 0.5f) {
-                            BlurEffect(radius, radius, TileMode.Clamp)
-                        } else {
-                            null
-                        }
                     }
+                    .sheetBehindBlur(host, enabled = blur)
                     .then(if (host.covering) Modifier.clearAndSetSemantics {} else Modifier),
                 content = content,
             )
+            }
             val entries = host.entries.toList()
             entries.forEachIndexed { index, entry ->
                 // A sheet or page with another open over it is hidden from accessibility services.

@@ -53,7 +53,8 @@ private class LiveTransitPulseNode(var color: Color) :
     override fun ContentDrawScope.draw() {
         val ambient = clock
         if (ambient != null && ambient.running) {
-            val p = ambient.phase(PERIOD_MS)
+            // Stepped: the ring redraws about 20 times a second, not on every frame of a 120 Hz screen.
+            val p = ambient.steppedPhase(PERIOD_MS, PERIOD_STEPS)
             drawCircle(
                 color = color.copy(alpha = (1f - p) * 0.45f),
                 radius = (size.minDimension / 2f) * (1f + (p * 0.65f)),
@@ -64,5 +65,6 @@ private class LiveTransitPulseNode(var color: Color) :
 
     private companion object {
         const val PERIOD_MS = 1400
+        const val PERIOD_STEPS = 28
     }
 }

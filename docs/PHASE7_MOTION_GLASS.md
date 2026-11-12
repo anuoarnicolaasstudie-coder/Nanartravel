@@ -1,6 +1,6 @@
 # Phase 7: motion and liquid glass (proposal, 2026-11-11)
 
-**Status: approved 2026-11-11. 7A to 7F done (see HANDOFF); 7G, the measurement on the phone, is left.** The user's brief: Nanartravel as the
+**Status: approved 2026-11-11. 7A to 7F done (see HANDOFF); 7G part 1 measured on the phone and fixed in 0.10.4, the re-check on the phone is left.** The user's brief: Nanartravel as the
 anti-9292, "vibrant, tactile, organic and alive": interruptible spring physics, liquid glass with depth, spatial
 continuity, living data, synchronized haptics. Audit first, then the architecture, then a roadmap.
 
