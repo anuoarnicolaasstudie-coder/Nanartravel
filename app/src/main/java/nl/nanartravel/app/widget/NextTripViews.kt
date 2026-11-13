@@ -53,7 +53,8 @@ internal object NextTripViews {
                 views.setTextViewText(R.id.trip_detail, if (state.offline) s.widget.offline else s.widget.noJourney)
             else -> Unit
         }
-        views.setOnClickPendingIntent(
+        WidgetKit.setClick(
+            views,
             android.R.id.background,
             if (route == null) WidgetKit.openApp(context, 10) { putExtra(MainActivity.EXTRA_TAB, "SAVED") }
             else WidgetKit.openApp(context, 11) { putExtra(MainActivity.EXTRA_SAVED_ROUTE_ID, route.id) },

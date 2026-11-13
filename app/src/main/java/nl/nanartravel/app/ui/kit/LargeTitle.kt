@@ -258,9 +258,16 @@ fun LiquidViewingLayout(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(topBarBottom + 16.dp)
+                .height(topBarBottom + 20.dp)
+                .graphicsLayer {
+                    alpha = (viewingScrollPx() / max(viewingItemPx * 0.5f, 1f)).coerceIn(0f, 1f)
+                }
                 .drawWithCache {
-                    val brush = Brush.verticalGradient(0f to colors.canvas.copy(alpha = 0.92f), 1f to Color.Transparent)
+                    val brush = Brush.verticalGradient(
+                        0f to colors.canvas,
+                        0.80f to colors.canvas.copy(alpha = 0.96f),
+                        1f to Color.Transparent,
+                    )
                     onDrawBehind { drawRect(brush) }
                 },
         )

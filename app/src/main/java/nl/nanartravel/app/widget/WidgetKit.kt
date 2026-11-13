@@ -26,8 +26,8 @@ internal object WidgetKit {
         return RemoteViews(sizes.associateWith(build))
     }
 
-    /** Opens the app. [code] keeps the PendingIntents of different taps apart. */
-    fun openApp(context: Context, code: Int, configure: Intent.() -> Unit = {}): PendingIntent =
+    /** Opens the app, returning null in layout preview environments where PendingIntent is stubbed. */
+    fun openApp(context: Context, code: Int, configure: Intent.() -> Unit = {}): PendingIntent? =
         PendingIntent.getActivity(
             context,
             code,
@@ -36,6 +36,10 @@ internal object WidgetKit {
                 .apply(configure),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+
+    fun setClick(views: RemoteViews, id: Int, intent: PendingIntent?) {
+        if (intent != null) views.setOnClickPendingIntent(id, intent)
+    }
 
     fun modeIcon(mode: TransitMode): Int = when (mode) {
         TransitMode.INTERCITY, TransitMode.SPRINTER -> R.drawable.ic_widget_train
@@ -74,14 +78,16 @@ internal object WidgetKit {
      */
     fun scheduleRedraw(context: Context, action: String, atMillis: Long) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
-        alarms.setWindow(AlarmManager.RTC, atMillis, 60_000L, redrawIntent(context, action))
+        val intent = redrawIntent(context, action) ?: return
+        alarms.setWindow(AlarmManager.RTC, atMillis, 60_000L, intent)
     }
 
     fun cancelRedraw(context: Context, action: String) {
-        context.getSystemService(AlarmManager::class.java)?.cancel(redrawIntent(context, action))
+        val intent = redrawIntent(context, action) ?: return
+        context.getSystemService(AlarmManager::class.java)?.cancel(intent)
     }
 
-    fun redrawIntent(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
+    fun redrawIntent(context: Context, action: String): PendingIntent? = PendingIntent.getBroadcast(
         context,
         action.hashCode(),
         Intent(context, WidgetRedrawReceiver::class.java).setAction(action),

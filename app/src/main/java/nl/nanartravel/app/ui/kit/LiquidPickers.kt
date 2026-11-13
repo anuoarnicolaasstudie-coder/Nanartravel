@@ -5,11 +5,14 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -117,7 +120,8 @@ private fun DropletRefreshIndicator(
         animationSpec = NanarSprings.bouncy(),
         label = "refreshDropletHeight",
     )
-    val dropY = if (isRefreshing) 64.dp else (16f + 48f * frac.coerceAtMost(1f)).dp
+    val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val dropY = topInset + if (isRefreshing) 64.dp else (16f + 48f * frac.coerceAtMost(1f)).dp
 
     Box(
         modifier = modifier

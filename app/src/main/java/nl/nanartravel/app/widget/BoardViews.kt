@@ -42,8 +42,9 @@ internal object BoardViews {
         theme.tint(views, R.id.board_icon) { it.accent }
         theme.tint(views, R.id.board_refresh) { it.secondary }
         views.setContentDescription(R.id.board_refresh, s.widget.refresh)
-        views.setOnClickPendingIntent(R.id.board_refresh, WidgetKit.redrawIntent(context, Widgets.REFRESH_BOARD))
-        views.setOnClickPendingIntent(
+        WidgetKit.setClick(views, R.id.board_refresh, WidgetKit.redrawIntent(context, Widgets.REFRESH_BOARD))
+        WidgetKit.setClick(
+            views,
             android.R.id.background,
             WidgetKit.openApp(context, 12) { putExtra(MainActivity.EXTRA_TAB, "DEPARTURES") },
         )

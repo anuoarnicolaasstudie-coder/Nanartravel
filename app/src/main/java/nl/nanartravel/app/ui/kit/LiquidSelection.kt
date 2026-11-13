@@ -236,12 +236,17 @@ fun <T> LiquidSegmented(
                                     onSelect(option)
                                 }
                             },
-                        ),
+                        )
+                        .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = label(option),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = if (options.size >= 3) {
+                            MaterialTheme.typography.labelMedium
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        },
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         color = if (isSelected) c.textPrimary else c.textSecondary,
                         maxLines = 1,
