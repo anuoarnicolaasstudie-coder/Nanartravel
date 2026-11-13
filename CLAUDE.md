@@ -1,7 +1,7 @@
 # Nanartravel
 
 Native Android public transit app (a personal 9292 replacement for the Netherlands), Kotlin + Jetpack Compose.
-Single Gradle module `:app`, package `nl.nanartravel.app`, minSdk 35 (the S25 and newer), compile/target SDK 37.
+Single Gradle module `:app`, package `nl.nanartravel.app`, minSdk 37 (Android 17 and up), compile/target SDK 37.
 
 **Read [HANDOFF.md](HANDOFF.md) before changing anything.** It holds the user's rules, the status checklist,
 design decisions that must not be re-litigated, and emulator and data-source rules. Keep it current.
@@ -84,6 +84,9 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 - Check UI with Compose previews first (`ui/NanartravelPreviews.kt`); the emulator is for behaviour only.
 
 ## Glass and blur
+- **Phase R (`redesign` branch) rules** (rebuilding into `ui/liquid`, replacing `ui/glass` by R9):
+  - **One `LiquidState` per tab** (`LocalTabLiquid`). Content, dock, and nav bar/banner are siblings — never nest `liquefiable` inside another `liquefiable` (debug crashes via `TraversableNode`; release logs and skips capture).
+  - Use the 6 material presets (`Chrome`, `Dock`, `Panel`, `Control`, `Lens`, `Sheet`) instead of ad-hoc glass numbers. Keep at most 3 live `liquid` nodes sampling at once per screen.
 - Real backdrop blur is `Modifier.frostedGlass` / `glassSurface` (`ui/components/Backdrop.kt`). A glass surface samples a
   recorded layer (`backdropSource`) and must be drawn **outside and after** that layer, or the layer contains itself.
 - Two layers exist: the app-wide one in `NanartravelApp` (navigation bar, alert banner, bottom edge fade) and one per

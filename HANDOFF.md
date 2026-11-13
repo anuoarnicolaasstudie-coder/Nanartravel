@@ -2,9 +2,28 @@
 
 **Read this first if you are continuing this work (any AI model or human).**
 It is updated after every completed step, so the checklist below is the source of truth.
-The project is a git repo (`main`) since 2026-11-08: `git log` and `git diff` show what changed.
+The project is a git repo (`main` / `claude-fable-audit` / `redesign`) since 2026-11-08: `git log` and `git diff` show what changed.
 
-## NOW: Phase 6, field test (approved by the user on 2026-11-10: "Yes, all of it")
+## NOW: Phase R: Nanartravel 1.0 — Liquid One UI rebuild (branch `redesign`)
+Full UI layer rebuild on `minSdk 37` (Android 17+), starting at `1.0.0-alpha01` (versionCode 18). Keep `data/`, `alerts/`, `widget/`, `util/`, ViewModel logic/`UiState`, and `ui/i18n` (`AppStrings` is at the 245-field JVM limit, so new copy goes in nested `LiquidStrings`).
+- **New rules:**
+  - **One `LiquidState` per tab** (`LocalTabLiquid`): content, dock, and nav bar/banner are siblings; **never nest `liquefiable`** (debug crashes via `TraversableNode`). At most 3 live `liquid` nodes sampling at once; sheets reuse the tab's 1/4-size blurred layer.
+  - **Materials table** (only place glass numbers live): `Chrome` (nav bar: frost 10dp, refr 0.10, curve 0.25, edge 0.10, sat 1.30, disp 0.04) | `Dock` (dock/footers with text: 14dp, 0.06, 0.18, 0.08, 1.25, 0.03) | `Panel` (banner/snackbar/add: 12dp, 0.08, 0.22, 0.10, 1.30, 0.04) | `Control` (buttons/chips on glass: 6dp, 0.14, 0.30, 0.14, 1.35, 0.05) | `Lens` (nav/switch/segment thumbs: 1dp, 0.18, 0.35, 0.15, 1.40, 0.05) | `Sheet` (28dp, 0.03, 0.12, 0.08, 1.20, 0.02).
+  - **Palette:** Obsidian (dark) / Porcelain (light), monochrome ink primary actions, **blue signal colour kept per user decision** (`#5AA9FF` dark / `#0055C8` light). Every text/background pair >= 4.5:1.
+- [x] R0. Branch `redesign` from `claude-fable-audit`, `minSdk 37`, `1.0.0-alpha01` (18), update `HANDOFF.md` + `CLAUDE.md`, 8 before-previews captured into `docs/redesign/before/`.
+- [ ] R1. `ui/liquid/` engine (`LiquidState`, `LiquidScope`, `LiquidNode`, `LiquidShader`, `LiquidLight`, `LiquidPress`, debug `LiquidLab`, `LiquidMaterialTest`).
+- [ ] R2. `ui/design/` + `ui/motion/` (`NanarTheme` Obsidian/Porcelain, `Shapes` Squircle, `LivingCanvas`, `Tactile`, `PressLight`, `Haptics` + `EnvelopeHaptics`, `FrameRate`, `PaletteContrastTest`, `EnvelopeHapticsTest`, `TactileMathTest`).
+- [ ] R3. `ui/kit/` component kit + `KitGallery.kt` light/dark `@Preview`s (`LiquidButton`, chips, `LiquidSwitch`, `LiquidSegmented`, `LiquidCard`, `LargeTitle`, `LiquidDock`, `LiquidNavBar`, `LiquidSheet`/`SheetHost`/`LiquidPage`, `LiquidBanner`/`Snackbar`, `PullToRefresh`, `WheelPicker`, `Skeleton`, `EmptyState`, `Badges`).
+- [ ] R4. `ui/shell/` (`AppShell`, `TabHost`, `ShellBack`, `ShellPermissions`), per-tab `LiquidState`, old screens hosted inside new shell.
+- [ ] R5. `ui/planner2/` (viewing area, hero, results, dock, sheets growing from dock).
+- [ ] R6. `ui/journey/` (timeline, lite-mode map card, footer capsule, live map page with glass-without-backdrop controls).
+- [ ] R7. `ui/departures2/` (station header, board rows, expanding details, mode chips, Departures/Arrivals segment, station dock).
+- [ ] R8. `ui/saved2/`, `ui/settings2/`, and `widget/` + `alerts/` Obsidian/Porcelain colour tokens.
+- [ ] R9. Remove old `ui/components/*`, `ui/glass/*`, `ui/theme/*`, old screens; rename `*2` packages back; update `NanartravelPreviews.kt`, `HANDOFF.md`, `CLAUDE.md`.
+- [ ] R9b. `util/FieldTraces.kt` (`ProfilingManager` triggers), `ui/settings2/TracesCard.kt`, `FileProvider` manifest path, `FieldTraceIndexTest`.
+- [ ] R10. Measure & polish (`gfxinfo` on emulator & phone with user OK, idle frames, contrast check, Perfetto cold-start trace).
+
+## Phase 6, field test (approved by the user on 2026-11-10: "Yes, all of it")
 The user wants to hand a real APK to themself and their brother. The review behind this phase, with the method per
 item, is in **[REVIEW_2026-11-10.md](REVIEW_2026-11-10.md)**. The user accepted its defaults: `minSdk` 26, the
 destination at start is the last one used, the location permission is asked once at the first start, 30 minutes
