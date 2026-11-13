@@ -75,7 +75,7 @@ internal object TripNotifications {
     fun base(context: Context, s: AppStrings, channel: String = CHANNEL_ID): NotificationCompat.Builder =
         NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_train)
-            .setColor(0xFF3E8BFF.toInt())
+            .setColor(0xFF5AA9FF.toInt())
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setContentIntent(openApp(context))
             .setSubText(s.channelTripName)

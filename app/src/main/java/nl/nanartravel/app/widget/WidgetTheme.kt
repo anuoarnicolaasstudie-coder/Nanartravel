@@ -22,14 +22,14 @@ data class WidgetPalette(
 )
 
 val DarkWidgetPalette = WidgetPalette(
-    0xFFFFFFFF.toInt(), 0xFFA8A8B3.toInt(), 0xFF8E8E99.toInt(), 0xFF3E8BFF.toInt(),
-    0xFFFFB300.toInt(), 0xFFFF4D4D.toInt(), 0xFF3DDC84.toInt(), 0xFF3A3A42.toInt(),
+    0xFFFFFFFF.toInt(), 0xFFB4B4BC.toInt(), 0xFF9A9AA2.toInt(), 0xFF5AA9FF.toInt(),
+    0xFFFFB547.toInt(), 0xFFFF6B61.toInt(), 0xFF34D399.toInt(), 0xFF2C2C33.toInt(),
     R.drawable.widget_bg_dark, R.drawable.widget_chip_dark,
 )
 
 val LightWidgetPalette = WidgetPalette(
-    0xFF0B0B0F.toInt(), 0xFF63636E.toInt(), 0xFF696974.toInt(), 0xFF0A6CFF.toInt(),
-    0xFF975800.toInt(), 0xFFD92D2D.toInt(), 0xFF0B773A.toInt(), 0xFFE3E3EA.toInt(),
+    0xFF0A0A0C.toInt(), 0xFF45454D.toInt(), 0xFF5A5A63.toInt(), 0xFF0055C8.toInt(),
+    0xFF845000.toInt(), 0xFFB21E29.toInt(), 0xFF066A36.toInt(), 0xFFE2E3E8.toInt(),
     R.drawable.widget_bg_light, R.drawable.widget_chip_light,
 )
 

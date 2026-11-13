@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- ProfilingManager stores traces in app storage; FileProvider shares only when user chooses Share. -->
+    <files-path
+        name="traces"
+        path="." />
+</paths>

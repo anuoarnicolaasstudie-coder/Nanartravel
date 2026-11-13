@@ -30,8 +30,8 @@ data class TripTrack(
 
 object TripTracks {
     const val TOTAL = 1000
-    const val WALK_COLOR = 0xFF8E8E99
-    const val ACCENT = 0xFF3E8BFF
+    const val WALK_COLOR = 0xFF9A9AA2
+    const val ACCENT = 0xFF5AA9FF
 
     /** Every leg gets at least this share of the line, so a two minute walk is still something to see. */
     private const val MIN_SHARE = 0.08

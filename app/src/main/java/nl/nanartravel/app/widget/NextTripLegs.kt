@@ -42,6 +42,6 @@ internal object NextTripLegs {
         if (rides.size > MAX_RIDES) gap("+${rides.size - MAX_RIDES}")
     }
 
-    /** A ride without an operator or line colour gets the app's accent, as in its journey cards. */
-    private const val ACCENT = 0xFF3E8BFF
+    /** A ride without an operator or line colour gets the app's signal accent, as in its journey cards. */
+    private const val ACCENT = 0xFF5AA9FF
 }

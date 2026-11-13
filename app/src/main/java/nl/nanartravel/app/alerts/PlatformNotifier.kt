@@ -62,7 +62,7 @@ class PlatformNotifier(
         val countdownEndMs = message.countdownTo.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val notification = NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_train)
-            .setColor(0xFF3E8BFF.toInt())
+            .setColor(0xFF5AA9FF.toInt())
             .setContentTitle(message.title)
             .setContentText(message.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message.text))
@@ -101,7 +101,7 @@ class PlatformNotifier(
         ) + " · ${alert.stationName}"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_train)
-            .setColor(0xFFFFB300.toInt())
+            .setColor(0xFFFFB547.toInt())
             .setContentTitle(s.platformChangeTitle(alert.routeLabel))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

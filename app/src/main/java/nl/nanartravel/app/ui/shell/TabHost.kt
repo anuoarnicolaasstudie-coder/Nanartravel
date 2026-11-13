@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -23,12 +24,11 @@ import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.LiquidTab
 import nl.nanartravel.app.ui.kit.LocalTabLiquid
 import nl.nanartravel.app.ui.liquid.LiquidState
-import nl.nanartravel.app.ui.liquid.liquefiable
 import nl.nanartravel.app.ui.planner2.PlannerScreen2
 import nl.nanartravel.app.ui.planner.PlannerViewModel
-import nl.nanartravel.app.ui.saved.SavedScreen
+import nl.nanartravel.app.ui.saved2.SavedScreen2
 import nl.nanartravel.app.ui.saved.SavedViewModel
-import nl.nanartravel.app.ui.settings.SettingsScreen
+import nl.nanartravel.app.ui.settings2.SettingsScreen2
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.theme.oneUiTabFadeThrough
 import nl.nanartravel.app.ui.trips.JourneyTripControls
@@ -53,6 +53,7 @@ internal fun ShellTabHost(
     permissions: ShellPermissionActions,
     showAddRouteSheet: Boolean,
     onDismissAddRouteSheet: () -> Unit,
+    addButtonOrigin: Rect? = null,
     requestedTrip: ScheduledTrip?,
     onTripOpened: () -> Unit,
     onSelectTab: (LiquidTab) -> Unit,
@@ -93,14 +94,7 @@ internal fun ShellTabHost(
             val tabLiquid = tabLiquidStates[tab]
             CompositionLocalProvider(LocalTabLiquid provides tabLiquid) {
                 tabStates.SaveableStateProvider(tab) {
-                    // R4 transitional capture only for legacy screens; R5-R7 LiquidViewingLayout owns its liquefiable slot.
-                    val needsLegacyCapture = tab == LiquidTab.SAVED || tab == LiquidTab.SETTINGS
-                    val captureMod = if (needsLegacyCapture && tabLiquid != null) {
-                        Modifier.fillMaxSize().liquefiable(tabLiquid)
-                    } else {
-                        Modifier.fillMaxSize()
-                    }
-                    Box(modifier = captureMod) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                         when (tab) {
                             LiquidTab.PLANNER ->
                                 PlannerTabSlot(plannerVm, themeMode, onCycleTheme, tripControls, permissions)
@@ -108,8 +102,8 @@ internal fun ShellTabHost(
                                 DeparturesTabSlot(departuresVm, container, themeMode, onCycleTheme, tripControls, permissions)
                             LiquidTab.SAVED -> SavedTabSlot(
                                 savedVm, plannerVm, tripsVm, themeMode, onCycleTheme, showAddRouteSheet,
-                                onDismissAddRouteSheet, requestedTrip, onTripOpened, tripControls, permissions,
-                                onOpenPlanner = { onSelectTab(LiquidTab.PLANNER) },
+                                onDismissAddRouteSheet, addButtonOrigin, requestedTrip, onTripOpened, tripControls,
+                                permissions, onOpenPlanner = { onSelectTab(LiquidTab.PLANNER) },
                             )
                             LiquidTab.SETTINGS ->
                                 SettingsTabSlot(container, plannerVm, themeMode, onCycleTheme, permissions)
@@ -208,6 +202,7 @@ private fun SavedTabSlot(
     onCycleTheme: () -> Unit,
     showAddSheet: Boolean,
     onDismissAddSheet: () -> Unit,
+    addButtonOrigin: Rect?,
     requestedTrip: ScheduledTrip?,
     onTripOpened: () -> Unit,
     tripControls: JourneyTripControls,
@@ -215,7 +210,7 @@ private fun SavedTabSlot(
     onOpenPlanner: () -> Unit,
 ) {
     val savedState by savedVm.uiState.collectAsStateWithLifecycle()
-    SavedScreen(
+    SavedScreen2(
         state = savedState,
         themeMode = themeMode,
         onCycleTheme = onCycleTheme,
@@ -241,6 +236,7 @@ private fun SavedTabSlot(
         onRequestedTripShown = onTripOpened,
         onRefresh = savedVm::refresh,
         onSearchStations = savedVm::searchStations,
+        addButtonOrigin = addButtonOrigin,
     )
 }
 
@@ -266,7 +262,7 @@ private fun SettingsTabSlot(
     val homePlace by container.savedPlaces.home.collectAsStateWithLifecycle()
     val workPlace by container.savedPlaces.work.collectAsStateWithLifecycle()
 
-    SettingsScreen(
+    SettingsScreen2(
         language = language,
         onSelectLanguage = container.settings::setLanguage,
         themeMode = themeMode,

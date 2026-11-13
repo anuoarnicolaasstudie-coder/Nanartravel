@@ -647,7 +647,7 @@ private fun DepartureRow2(
                 }
             }
         }
-        if (hasTrainDetails && loadTrainDetails != null) {
+        if (loadTrainDetails != null && departure.trainNumber != null) {
             DepartureDetails2(
                 expanded = expanded,
                 departure = departure,

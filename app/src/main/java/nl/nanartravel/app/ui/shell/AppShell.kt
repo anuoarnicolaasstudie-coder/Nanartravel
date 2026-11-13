@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -161,6 +162,7 @@ private fun AppShellContent(
 
     var currentTab by rememberSaveable { mutableStateOf(LiquidTab.PLANNER) }
     var showAddRouteSheet by rememberSaveable { mutableStateOf(false) }
+    var addButtonOrigin by remember { mutableStateOf<Rect?>(null) }
 
     val scheduledTrips by tripsVm.trips.collectAsStateWithLifecycle()
     val activeTrip by container.activeTrip.active.collectAsStateWithLifecycle()
@@ -242,6 +244,7 @@ private fun AppShellContent(
                     permissions = permissions,
                     showAddRouteSheet = showAddRouteSheet,
                     onDismissAddRouteSheet = { showAddRouteSheet = false },
+                    addButtonOrigin = addButtonOrigin,
                     requestedTrip = requestedTrip,
                     onTripOpened = onTripOpened,
                     onSelectTab = { currentTab = it },
@@ -270,6 +273,7 @@ private fun AppShellContent(
                     liquidState = activeTabLiquid,
                     showAddRoute = currentTab == LiquidTab.SAVED,
                     onAddRoute = { showAddRouteSheet = true },
+                    onAddBoundsChanged = { addButtonOrigin = it },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
