@@ -1,0 +1,278 @@
+package nl.nanartravel.app.ui.shell
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import nl.nanartravel.app.AppContainer
+import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.ui.StartAtCurrentLocationEffect
+import nl.nanartravel.app.ui.components.AppTab
+import nl.nanartravel.app.ui.components.LocalDockHeightSink as LegacyDockHeightSink
+import nl.nanartravel.app.ui.components.LocalNanarPowerState
+import nl.nanartravel.app.ui.components.LiquidSheetScene as LegacyLiquidSheetScene
+import nl.nanartravel.app.ui.components.rememberNanarPowerState
+import nl.nanartravel.app.ui.departures.DeparturesViewModel
+import nl.nanartravel.app.ui.design.LivingCanvas
+import nl.nanartravel.app.ui.design.NanarDesignTheme
+import nl.nanartravel.app.ui.glass.GlassIntensity
+import nl.nanartravel.app.ui.glass.GlassLight
+import nl.nanartravel.app.ui.glass.LocalGlassIntensity
+import nl.nanartravel.app.ui.glass.LocalGlassLight
+import nl.nanartravel.app.ui.i18n.stringsFor
+import nl.nanartravel.app.ui.kit.LiquidBanner
+import nl.nanartravel.app.ui.kit.LiquidNavBar
+import nl.nanartravel.app.ui.kit.LiquidSheetScene
+import nl.nanartravel.app.ui.kit.LiquidSnackbar
+import nl.nanartravel.app.ui.kit.LiquidTab
+import nl.nanartravel.app.ui.kit.LocalDockHeightSink
+import nl.nanartravel.app.ui.kit.LocalLiquidSnackbar
+import nl.nanartravel.app.ui.kit.liquidNavBarClearance
+import nl.nanartravel.app.ui.kit.rememberLiquidSnackbarState
+import nl.nanartravel.app.ui.liquid.LiquidLight
+import nl.nanartravel.app.ui.liquid.LocalLiquidLight
+import nl.nanartravel.app.ui.liquid.rememberLiquidState
+import nl.nanartravel.app.ui.motion.LocalAmbientClock
+import nl.nanartravel.app.ui.motion.LocalEnvelopeHaptics
+import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.rememberAmbientClock
+import nl.nanartravel.app.ui.motion.rememberEnvelopeHaptics
+import nl.nanartravel.app.ui.planner.PlannerViewModel
+import nl.nanartravel.app.ui.saved.SavedViewModel
+import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
+
+@Composable
+fun AppShell(
+    container: AppContainer,
+    themeMode: ThemeMode,
+    onCycleTheme: () -> Unit,
+    openTripId: Long? = null,
+    onTripOpened: () -> Unit = {},
+    openTab: AppTab? = null,
+    onTabOpened: () -> Unit = {},
+    openRouteId: Long? = null,
+    onRouteOpened: () -> Unit = {},
+    openPlan: Pair<Station, Station>? = null,
+    onPlanOpened: () -> Unit = {},
+) {
+    NanarDesignTheme(themeMode = themeMode) {
+        val lowPowerCommute by container.settings.lowPowerCommuteMode.collectAsStateWithLifecycle()
+        val glassIntensityName by container.settings.glassIntensity.collectAsStateWithLifecycle()
+        val glassIntensity = GlassIntensity.entries.firstOrNull { it.name == glassIntensityName }
+            ?: GlassIntensity.BALANCED
+        val powerState = rememberNanarPowerState(manualLowPower = lowPowerCommute)
+        val ambientClock = rememberAmbientClock(lowPower = powerState.isLowPowerEffective)
+        val liquidLight = remember { LiquidLight() }
+        val glassLight = remember { GlassLight() }
+        val dockHeightPx = remember { mutableIntStateOf(0) }
+        val snackbarState = rememberLiquidSnackbarState()
+        val envelopeHaptics = rememberEnvelopeHaptics()
+
+        CompositionLocalProvider(
+            LocalNanarPowerState provides powerState,
+            LocalAmbientClock provides ambientClock,
+            LocalLiquidLight provides liquidLight,
+            LocalGlassLight provides glassLight,
+            LocalGlassIntensity provides glassIntensity,
+            LocalDockHeightSink provides dockHeightPx,
+            LegacyDockHeightSink provides dockHeightPx,
+            LocalLiquidSnackbar provides snackbarState,
+            LocalEnvelopeHaptics provides envelopeHaptics,
+        ) {
+            AppShellContent(
+                container = container,
+                themeMode = themeMode,
+                onCycleTheme = onCycleTheme,
+                dockHeightPx = dockHeightPx,
+                openTripId = openTripId,
+                onTripOpened = onTripOpened,
+                openTab = openTab,
+                onTabOpened = onTabOpened,
+                openRouteId = openRouteId,
+                onRouteOpened = onRouteOpened,
+                openPlan = openPlan,
+                onPlanOpened = onPlanOpened,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppShellContent(
+    container: AppContainer,
+    themeMode: ThemeMode,
+    onCycleTheme: () -> Unit,
+    dockHeightPx: MutableIntState,
+    openTripId: Long?,
+    onTripOpened: () -> Unit,
+    openTab: AppTab?,
+    onTabOpened: () -> Unit,
+    openRouteId: Long?,
+    onRouteOpened: () -> Unit,
+    openPlan: Pair<Station, Station>?,
+    onPlanOpened: () -> Unit,
+) {
+    val plannerVm: PlannerViewModel = viewModel(
+        factory = PlannerViewModel.Factory(
+            transit = container.transit,
+            savedRepo = container.savedRoutes,
+            locationTracker = container.locationTracker,
+            settings = container.settings,
+            places = container.savedPlaces,
+        ),
+    )
+    val departuresVm: DeparturesViewModel = viewModel(
+        factory = DeparturesViewModel.Factory(
+            transit = container.transit,
+            settings = container.settings,
+            locationTracker = container.locationTracker,
+        ),
+    )
+    val savedVm: SavedViewModel = viewModel(
+        factory = SavedViewModel.Factory(container.transit, container.savedRoutes),
+    )
+    val tripsVm: ScheduledTripsViewModel = viewModel(
+        factory = ScheduledTripsViewModel.Factory(container.scheduledTrips, container.notifier) {
+            stringsFor(container.settings.language.value)
+        },
+    )
+
+    var currentTab by rememberSaveable { mutableStateOf(LiquidTab.PLANNER) }
+    var showAddRouteSheet by rememberSaveable { mutableStateOf(false) }
+
+    val scheduledTrips by tripsVm.trips.collectAsStateWithLifecycle()
+    val activeTrip by container.activeTrip.active.collectAsStateWithLifecycle()
+    val savedAlertCountFlow = remember(container.savedRoutes) {
+        container.savedRoutes.routes.map { routes -> routes.count { it.platformAlerts } }.distinctUntilChanged()
+    }
+    val savedAlertCount by savedAlertCountFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val activeAlert by container.alertWatcher.activeAlert.collectAsStateWithLifecycle()
+
+    val permissions = rememberShellPermissionActions(container, tripsVm)
+    val tripControls = rememberJourneyTripControls(container, tripsVm, scheduledTrips, activeTrip, permissions)
+
+    StartAtCurrentLocationEffect(
+        container = container,
+        plannerVm = plannerVm,
+        arrivedWithDestination = openTripId != null || openRouteId != null || openPlan != null ||
+            (openTab != null && openTab != AppTab.PLANNER),
+    )
+
+    LaunchedEffect(openTab) {
+        val tab = openTab ?: return@LaunchedEffect
+        currentTab = tab.toLiquidTab()
+        onTabOpened()
+    }
+    LaunchedEffect(openRouteId) {
+        val id = openRouteId ?: return@LaunchedEffect
+        container.savedRoutes.routes.first().firstOrNull { it.id == id }?.let { route ->
+            plannerVm.selectSavedRoute(route)
+            currentTab = LiquidTab.PLANNER
+        }
+        onRouteOpened()
+    }
+    LaunchedEffect(openPlan) {
+        val (from, to) = openPlan ?: return@LaunchedEffect
+        plannerVm.planRoute(from, to)
+        currentTab = LiquidTab.PLANNER
+        onPlanOpened()
+    }
+    LaunchedEffect(openTripId) {
+        if (openTripId != null) currentTab = LiquidTab.SAVED
+    }
+
+    val requestedTrip = openTripId?.let { id -> scheduledTrips.firstOrNull { it.id == id } }
+    val tabLiquidStates = LiquidTab.entries.associateWith { tab ->
+        key(tab) { rememberLiquidState() }
+    }
+    val activeTabLiquid = tabLiquidStates[currentTab]
+    val shellBack = rememberShellBack(currentTab) { currentTab = LiquidTab.PLANNER }
+    val density = LocalDensity.current
+    val dockLift by animateDpAsState(
+        targetValue = if (currentTab == LiquidTab.PLANNER || currentTab == LiquidTab.DEPARTURES) {
+            with(density) { dockHeightPx.intValue.toDp() } + 8.dp
+        } else {
+            0.dp
+        },
+        animationSpec = NanarSprings.calm(),
+        label = "dockLift",
+    )
+    val overlayLift = liquidNavBarClearance() + dockLift
+    val snackbarState = LocalLiquidSnackbar.current ?: rememberLiquidSnackbarState()
+
+    LegacyLiquidSheetScene {
+        LiquidSheetScene(activeTabLiquid = activeTabLiquid) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                LivingCanvas(modifier = Modifier.fillMaxSize())
+
+                ShellTabHost(
+                    currentTab = currentTab,
+                    tabLiquidStates = tabLiquidStates,
+                    shellBack = shellBack,
+                    container = container,
+                    themeMode = themeMode,
+                    onCycleTheme = onCycleTheme,
+                    plannerVm = plannerVm,
+                    departuresVm = departuresVm,
+                    savedVm = savedVm,
+                    tripsVm = tripsVm,
+                    tripControls = tripControls,
+                    permissions = permissions,
+                    showAddRouteSheet = showAddRouteSheet,
+                    onDismissAddRouteSheet = { showAddRouteSheet = false },
+                    requestedTrip = requestedTrip,
+                    onTripOpened = onTripOpened,
+                    onSelectTab = { currentTab = it },
+                )
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = overlayLift),
+                ) {
+                    LiquidBanner(
+                        alert = activeAlert,
+                        onDismiss = container.alertWatcher::dismiss,
+                        liquidState = activeTabLiquid,
+                    )
+                    LiquidSnackbar(
+                        state = snackbarState,
+                        liquidState = activeTabLiquid,
+                    )
+                }
+
+                LiquidNavBar(
+                    currentTab = currentTab,
+                    savedAlertCount = savedAlertCount,
+                    onSelectTab = { currentTab = it },
+                    liquidState = activeTabLiquid,
+                    showAddRoute = currentTab == LiquidTab.SAVED,
+                    onAddRoute = { showAddRouteSheet = true },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
+    }
+}

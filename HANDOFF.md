@@ -14,7 +14,7 @@ Full UI layer rebuild on `minSdk 37` (Android 17+), starting at `1.0.0-alpha01` 
 - [x] R1. `ui/liquid/` engine (`LiquidState`, `LiquidScope`, `LiquidNode`, `LiquidShader`, `LiquidLight`, `LiquidPress`, debug `LiquidLab`, `LiquidMaterialTest`, `NestedLiquefiableTest`). Version 1.0.0-alpha02 (19).
 - [x] R2. `ui/design/` + `ui/motion/` (`NanarTheme` Obsidian/Porcelain, `Shapes` Squircle, `LivingCanvas`, `Tactile`, `PressLight`, `Haptics` + `EnvelopeHaptics`, `FrameRate`, `PaletteContrastTest`, `EnvelopeHapticsTest`, `TactileMathTest`).
 - [x] R3. `ui/kit/` component kit + `ui/i18n/LiquidStrings.kt` + `NavScrubTest` + `KitGallery.kt` 6 light/dark `@Preview`s in `docs/redesign/after/` (`LiquidButton`, chips, `LiquidSwitch`, `LiquidSegmented`, `LiquidCard`, `LargeTitle`, `LiquidDock`, `LiquidNavBar`, `LiquidSheet`/`SheetHost`/`LiquidPage`, `LiquidBanner`/`Snackbar`, `PullToRefresh`, `WheelPicker`, `Skeleton`, `EmptyState`, `Badges`). Version 1.0.0-alpha03 (20).
-- [ ] R4. `ui/shell/` (`AppShell`, `TabHost`, `ShellBack`, `ShellPermissions`), per-tab `LiquidState`, old screens hosted inside new shell.
+- [x] R4. `ui/shell/` (`AppShell`, `TabHost`, `ShellBack`, `ShellPermissions`), per-tab `LiquidState`, old screens hosted inside new shell, `ShellTabMappingTest`. Version 1.0.0-alpha04 (21).
 - [ ] R5. `ui/planner2/` (viewing area, hero, results, dock, sheets growing from dock).
 - [ ] R6. `ui/journey/` (timeline, lite-mode map card, footer capsule, live map page with glass-without-backdrop controls).
 - [ ] R7. `ui/departures2/` (station header, board rows, expanding details, mode chips, Departures/Arrivals segment, station dock).
