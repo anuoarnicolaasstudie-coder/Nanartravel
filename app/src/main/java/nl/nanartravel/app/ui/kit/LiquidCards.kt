@@ -1,0 +1,150 @@
+package nl.nanartravel.app.ui.kit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.ui.design.CardShape
+import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.groupedSquircle
+import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.TactileSize
+import nl.nanartravel.app.ui.motion.tactile
+
+/**
+ * Translucent One UI card with a top-lit rim and subtle top sheen (never live backdrop blur).
+ * With [onClick], applies [TactileSize.Card] lean and blooming press light.
+ */
+@Composable
+fun LiquidCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = CardShape,
+    color: Color = NanarDesign.colors.card,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = NanarDesign.colors
+    val sheen = remember(c.rimLight) {
+        Brush.verticalGradient(0f to c.rimLight.copy(alpha = c.rimLight.alpha * 0.20f), 0.42f to Color.Transparent)
+    }
+    val rim = remember(c.rimLight, c.hairline) {
+        Brush.verticalGradient(listOf(c.rimLight.copy(alpha = c.rimLight.alpha * 0.45f), c.hairline))
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val tactileMod = if (onClick != null) {
+        Modifier.tactile(interactionSource, TactileSize.Card, NanarHaptic.Press)
+    } else {
+        Modifier
+    }
+    val clickMod = if (onClick != null) {
+        Modifier.clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
+    } else {
+        Modifier
+    }
+    Column(
+        modifier = modifier
+            .then(tactileMod)
+            .clip(shape)
+            .background(color, shape)
+            .background(sheen, shape)
+            .border(0.75.dp, rim, shape)
+            .then(clickMod)
+            .padding(contentPadding),
+        content = content,
+    )
+}
+/** One UI grouped list container separating adjacent [ListRow]s by [spacing]. */
+@Composable
+fun RowGroup(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 2.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+        content = content,
+    )
+}
+
+/**
+ * Grouped One UI list row with [groupedSquircle] corners, optional [leading] / [trailing] slots,
+ * and [TactileSize.Card] lean when [onClick] is provided.
+ */
+@Composable
+fun ListRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    index: Int = 0,
+    count: Int = 1,
+    color: Color = NanarDesign.colors.card,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    onClick: (() -> Unit)? = null,
+) {
+    val c = NanarDesign.colors
+    LiquidCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = groupedSquircle(index, count),
+        color = color,
+        contentPadding = contentPadding,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 28.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (leading != null) leading()
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (trailing != null) trailing()
+        }
+    }
+}
