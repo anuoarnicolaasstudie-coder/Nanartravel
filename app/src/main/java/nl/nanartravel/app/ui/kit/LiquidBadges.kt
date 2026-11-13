@@ -69,9 +69,9 @@ import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.model.onBrandColorFor
 import nl.nanartravel.app.data.repository.DataSourceStatus
-import nl.nanartravel.app.ui.components.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.ChipShape
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label

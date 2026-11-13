@@ -29,18 +29,11 @@ import kotlinx.coroutines.flow.map
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.ui.StartAtCurrentLocationEffect
-import nl.nanartravel.app.ui.components.AppTab
-import nl.nanartravel.app.ui.components.LocalDockHeightSink as LegacyDockHeightSink
-import nl.nanartravel.app.ui.components.LocalNanarPowerState
-import nl.nanartravel.app.ui.components.LiquidSheetScene as LegacyLiquidSheetScene
-import nl.nanartravel.app.ui.components.rememberNanarPowerState
 import nl.nanartravel.app.ui.departures.DeparturesViewModel
 import nl.nanartravel.app.ui.design.LivingCanvas
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesignTheme
-import nl.nanartravel.app.ui.glass.GlassIntensity
-import nl.nanartravel.app.ui.glass.GlassLight
-import nl.nanartravel.app.ui.glass.LocalGlassIntensity
-import nl.nanartravel.app.ui.glass.LocalGlassLight
+import nl.nanartravel.app.ui.design.rememberNanarPowerState
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.ui.kit.LiquidBanner
 import nl.nanartravel.app.ui.kit.LiquidNavBar
@@ -51,7 +44,9 @@ import nl.nanartravel.app.ui.kit.LocalDockHeightSink
 import nl.nanartravel.app.ui.kit.LocalLiquidSnackbar
 import nl.nanartravel.app.ui.kit.liquidNavBarClearance
 import nl.nanartravel.app.ui.kit.rememberLiquidSnackbarState
+import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.liquid.LiquidLight
+import nl.nanartravel.app.ui.liquid.LocalGlassIntensity
 import nl.nanartravel.app.ui.liquid.LocalLiquidLight
 import nl.nanartravel.app.ui.liquid.rememberLiquidState
 import nl.nanartravel.app.ui.motion.LocalAmbientClock
@@ -86,7 +81,6 @@ fun AppShell(
         val powerState = rememberNanarPowerState(manualLowPower = lowPowerCommute)
         val ambientClock = rememberAmbientClock(lowPower = powerState.isLowPowerEffective)
         val liquidLight = remember { LiquidLight() }
-        val glassLight = remember { GlassLight() }
         val dockHeightPx = remember { mutableIntStateOf(0) }
         val snackbarState = rememberLiquidSnackbarState()
         val envelopeHaptics = rememberEnvelopeHaptics()
@@ -95,10 +89,8 @@ fun AppShell(
             LocalNanarPowerState provides powerState,
             LocalAmbientClock provides ambientClock,
             LocalLiquidLight provides liquidLight,
-            LocalGlassLight provides glassLight,
             LocalGlassIntensity provides glassIntensity,
             LocalDockHeightSink provides dockHeightPx,
-            LegacyDockHeightSink provides dockHeightPx,
             LocalLiquidSnackbar provides snackbarState,
             LocalEnvelopeHaptics provides envelopeHaptics,
         ) {
@@ -224,9 +216,8 @@ private fun AppShellContent(
     val overlayLift = liquidNavBarClearance() + dockLift
     val snackbarState = LocalLiquidSnackbar.current ?: rememberLiquidSnackbarState()
 
-    LegacyLiquidSheetScene {
-        LiquidSheetScene(activeTabLiquid = activeTabLiquid) {
-            Box(modifier = Modifier.fillMaxSize()) {
+    LiquidSheetScene(activeTabLiquid = activeTabLiquid) {
+        Box(modifier = Modifier.fillMaxSize()) {
                 LivingCanvas(modifier = Modifier.fillMaxSize())
 
                 ShellTabHost(
@@ -276,7 +267,6 @@ private fun AppShellContent(
                     onAddBoundsChanged = { addButtonOrigin = it },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
-            }
         }
     }
 }

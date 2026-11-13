@@ -26,9 +26,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.min
 import nl.nanartravel.app.data.model.GeoPoint
+import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.duration
-import nl.nanartravel.app.ui.theme.Nanar
 
 /** Fits positions into a drawing area, flat-earth style, which is accurate enough for a sketch of a route. */
 internal fun fitToArea(points: List<GeoPoint>, area: Size, margin: Float): (GeoPoint) -> Offset {
@@ -59,10 +59,11 @@ internal fun SchematicRouteMap(
     contentPadding: PaddingValues,
     livePositions: List<GeoPoint> = emptyList(),
 ) {
-    val c = Nanar.colors
+    val c = NanarDesign.colors
     val s = currentStrings
     val measurer = rememberTextMeasurer()
     val bubbleStyle = MaterialTheme.typography.labelMedium.copy(color = c.textPrimary)
+    val bubbleBg = if (c.isDark) androidx.compose.ui.graphics.Color(0xFF141418) else androidx.compose.ui.graphics.Color(0xFFF6F6F9)
     val inPreview = androidx.compose.ui.platform.LocalInspectionMode.current
     val drawProgress = androidx.compose.runtime.remember {
         androidx.compose.animation.core.Animatable(if (inPreview) 1f else 0f)
@@ -114,7 +115,7 @@ internal fun SchematicRouteMap(
                 val padY = 3.dp.toPx()
                 val bubble = Size(label.size.width + padX * 2, label.size.height + padY * 2)
                 val topLeft = center - Offset(bubble.width / 2, bubble.height / 2)
-                drawRoundRect(c.sheetSolid, topLeft, bubble, CornerRadius(bubble.height / 2))
+                drawRoundRect(bubbleBg, topLeft, bubble, CornerRadius(bubble.height / 2))
                 drawText(label, topLeft = topLeft + Offset(padX, padY))
             }
         }

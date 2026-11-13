@@ -8,7 +8,7 @@ import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.TransitMode
-import nl.nanartravel.app.ui.components.MINOR_DELAY_MINUTES
+import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.tripLive
 import nl.nanartravel.app.util.hhmm

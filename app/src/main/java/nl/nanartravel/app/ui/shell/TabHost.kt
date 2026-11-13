@@ -16,21 +16,20 @@ import kotlinx.coroutines.withContext
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.repository.ScheduledTrip
-import nl.nanartravel.app.ui.components.AppTab
-import nl.nanartravel.app.ui.departures2.DeparturesScreen2
+import nl.nanartravel.app.ui.departures.DeparturesScreen
 import nl.nanartravel.app.ui.departures.DeparturesViewModel
-import nl.nanartravel.app.ui.glass.GlassIntensity
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.LiquidTab
 import nl.nanartravel.app.ui.kit.LocalTabLiquid
+import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.liquid.LiquidState
-import nl.nanartravel.app.ui.planner2.PlannerScreen2
+import nl.nanartravel.app.ui.motion.oneUiTabFadeThrough
+import nl.nanartravel.app.ui.planner.PlannerScreen
 import nl.nanartravel.app.ui.planner.PlannerViewModel
-import nl.nanartravel.app.ui.saved2.SavedScreen2
+import nl.nanartravel.app.ui.saved.SavedScreen
 import nl.nanartravel.app.ui.saved.SavedViewModel
-import nl.nanartravel.app.ui.settings2.SettingsScreen2
+import nl.nanartravel.app.ui.settings.SettingsScreen
 import nl.nanartravel.app.data.repository.ThemeMode
-import nl.nanartravel.app.ui.theme.oneUiTabFadeThrough
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
 
@@ -125,7 +124,7 @@ private fun PlannerTabSlot(
 ) {
     val s = currentStrings
     val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
-    PlannerScreen2(
+    PlannerScreen(
         state = plannerState,
         themeMode = themeMode,
         onCycleTheme = onCycleTheme,
@@ -163,7 +162,7 @@ private fun DeparturesTabSlot(
 ) {
     val s = currentStrings
     val departuresState by departuresVm.uiState.collectAsStateWithLifecycle()
-    DeparturesScreen2(
+    DeparturesScreen(
         state = departuresState,
         themeMode = themeMode,
         onCycleTheme = onCycleTheme,
@@ -210,7 +209,7 @@ private fun SavedTabSlot(
     onOpenPlanner: () -> Unit,
 ) {
     val savedState by savedVm.uiState.collectAsStateWithLifecycle()
-    SavedScreen2(
+    SavedScreen(
         state = savedState,
         themeMode = themeMode,
         onCycleTheme = onCycleTheme,
@@ -262,7 +261,7 @@ private fun SettingsTabSlot(
     val homePlace by container.savedPlaces.home.collectAsStateWithLifecycle()
     val workPlace by container.savedPlaces.work.collectAsStateWithLifecycle()
 
-    SettingsScreen2(
+    SettingsScreen(
         language = language,
         onSelectLanguage = container.settings::setLanguage,
         themeMode = themeMode,

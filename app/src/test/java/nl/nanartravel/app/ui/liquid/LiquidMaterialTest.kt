@@ -2,7 +2,6 @@ package nl.nanartravel.app.ui.liquid
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import nl.nanartravel.app.ui.glass.GlassIntensity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

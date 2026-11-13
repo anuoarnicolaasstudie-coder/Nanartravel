@@ -17,13 +17,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nanartravel.app.alerts.PlatformNotifier
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.NanartravelApp
-import nl.nanartravel.app.ui.components.AppTab
+import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.i18n.LocalAppStrings
 import nl.nanartravel.app.ui.i18n.stringsFor
-import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.shell.AppTab
 import nl.nanartravel.app.data.local.JourneyCodec
 import nl.nanartravel.app.data.model.Station
-import nl.nanartravel.app.ui.theme.NanartravelTheme
 
 class MainActivity : ComponentActivity() {
     /** The saved trip a tapped reminder notification asks to open. */
@@ -57,8 +57,8 @@ class MainActivity : ComponentActivity() {
             val language by container.settings.language.collectAsStateWithLifecycle()
 
             CompositionLocalProvider(LocalAppStrings provides stringsFor(language)) {
-                NanartravelTheme(themeMode = themeMode) {
-                    val isDark = Nanar.colors.isDark
+                NanarDesignTheme(themeMode = themeMode) {
+                    val isDark = NanarDesign.colors.isDark
                     val view = LocalView.current
                     if (!view.isInEditMode) {
                         SideEffect {

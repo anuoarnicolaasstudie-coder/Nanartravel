@@ -33,7 +33,7 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
 ## Tech stack
 - Kotlin 2.2.10, AGP 9.5, KSP, version catalog in `gradle/libs.versions.toml`.
-- Jetpack Compose (Material 3 via the Compose BOM) with a custom One UI layer in `ui/components` and `ui/theme`.
+- Jetpack Compose (Material 3 via the Compose BOM) with Liquid One UI in `ui/design`, `ui/motion`, `ui/liquid`, `ui/kit`, and `ui/shell`.
 - Coroutines and Flow; MVVM with `ViewModel` + `StateFlow`, collected with lifecycle-aware Compose APIs.
 - Room (`data/local`, real migrations only, never destructive), Retrofit + Gson + OkHttp (`data/remote`).
 - WorkManager, AlarmManager and notifications in `alerts/` (reminders, platform alerts, trip companion, widget).
@@ -70,39 +70,37 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 - Hoist `MapProperties` and `MapUiSettings` to constants or `remember`, and `remember` polyline point lists:
   new instances on every recomposition make the map re-apply them.
 
-## UI/UX: Samsung One UI principles
+## UI/UX: Samsung Liquid One UI principles
 - **One-handed reach.** Interactive controls (buttons, toggles, search fields, navigation) belong in the bottom
-  third of the screen. The upper area is for viewing: large titles, status, maps. `OneUiViewingInteractionLayout`
-  in `ui/components/OneUiScaffold.kt` implements this split, and its `bottomDock` slot holds a screen's main
-  controls above the navigation bar (the Planner's search card, the Departures station bar). Sheets pin their
-  actions at the bottom (`JourneySheetActions`), and the full-screen map keeps Back with its bottom controls.
-- **Large rounded corners**, `24.dp` to `28.dp` on cards and sheets (`CardShape` 26, `SheetShape` 28, `PillShape`).
-  Reuse the shared shapes in `ui/components/Squircle.kt` instead of ad-hoc radii.
-- **High-contrast dark mode.** Colours come from `Nanar.colors`, never hardcoded in screens. Small text needs at
-  least 4.5:1 contrast in both themes.
-- Touch targets at least 48 dp. Press feedback through `Modifier.oneUiBouncyClickable` (`ui/components`).
-- Check UI with Compose previews first (`ui/NanartravelPreviews.kt`); the emulator is for behaviour only.
+  third of the screen. The upper area is for viewing: large titles, status, maps. `LiquidViewingLayout`
+  in `ui/kit/LargeTitle.kt` implements this split, and `LiquidDock` holds a screen's main controls above
+  `LiquidNavBar` (`ui/kit/LiquidNavBar.kt`, hosted by `ui/shell/AppShell.kt`). Sheets pin their footer in
+  `LiquidSheet`.
+- **Large continuous corners**, `24.dp` to `28.dp` on cards and sheets (`CardShape` 26, `SheetShape` 28, `Capsule`).
+  Reuse the shared shapes in `ui/design/Shapes.kt` instead of ad-hoc radii.
+- **Obsidian / Porcelain monochrome contrast.** Colours come from `NanarDesign.colors` (`ui/design/NanarTheme.kt`),
+  with ink primary actions and blue `signal` (`#5AA9FF` dark / `#0055C8` light), never hardcoded in screens. Small
+  text keeps at least 4.5:1 contrast in both themes.
+- Touch targets at least 48 dp. Press feedback through `Modifier.tactile` (`ui/motion/Tactile.kt`).
+- Check UI with Compose previews first (`*Previews.kt` and `ui/NanartravelPreviews.kt`); the emulator is for behaviour only.
 
 ## Glass and blur
-- **Phase R (`redesign` branch) rules** (rebuilding into `ui/liquid`, replacing `ui/glass` by R9):
-  - **One `LiquidState` per tab** (`LocalTabLiquid`). Content, dock, and nav bar/banner are siblings — never nest `liquefiable` inside another `liquefiable` (debug crashes via `TraversableNode`; release logs and skips capture).
-  - Use the 6 material presets (`Chrome`, `Dock`, `Panel`, `Control`, `Lens`, `Sheet`) instead of ad-hoc glass numbers. Keep at most 3 live `liquid` nodes sampling at once per screen.
-- Real backdrop blur is `Modifier.frostedGlass` / `glassSurface` (`ui/components/Backdrop.kt`). A glass surface samples a
-  recorded layer (`backdropSource`) and must be drawn **outside and after** that layer, or the layer contains itself.
-- Two layers exist: the app-wide one in `NanartravelApp` (navigation bar, alert banner, bottom edge fade) and one per
-  screen around its list (`listBackdrop` in `OneUiViewingInteractionLayout`, read through `LocalScreenBackdrop`) for
-  glass inside a screen: the Planner dock, the Departures station bar, the edge under the title.
-- Glass that carries text uses the heavier `dockGlass` tint. Always pass an opaque `fallbackTint`: it shows in battery
-  saver, with "Minder effecten" on (`LocalNanarPowerState`) and in previews.
-- Sheets live in the app's window (`LiquidSheet`). The app behind is blurred once, at a quarter size
-  (`SheetBehindBlur`), and that same layer is every sheet's backdrop (`SheetGlass`, lens only): never add a second
-  full-screen blur. Inside a sheet, content scrolls under the floating handle and `footer`; add `Modifier.sheetInsets()`
-  inside a sheet's scroll. Glass numbers live in `glass/GlassTokens.kt` (frost, refraction, rim, bend,
-  dispersion, edge, saturation per depth), scaled by the traveller's `GlassIntensity`; the optics are one AGSL shader,
-  `GlassShaders.liquid`. No glass library: the engine is ours.
-- Press feedback is `tactileScale` (`motion/`): squish, light under the finger, jelly. New controls get it through
-  `PressableSurface` or `oneUiBouncy`; don't build a separate press effect.
-- Nothing can blur the Google map (it draws outside Compose). Controls over the map stay solid.
+- **One `LiquidState` per tab** (`LocalTabLiquid`, `ui/liquid/LiquidState.kt`). Content (`Modifier.liquefiable`),
+  dock, banner, and `LiquidNavBar` (`Modifier.liquid`) are siblings — never nest `liquefiable` inside another
+  `liquefiable` (debug crashes via `TraversableNode`; release logs and skips capture).
+- Use the 6 material presets (`Chrome`, `Dock`, `Panel`, `Control`, `Lens`, `Sheet`) in `ui/liquid/LiquidScope.kt`
+  instead of ad-hoc glass numbers. Keep at most 3 live `liquid` nodes sampling at once per screen.
+- Glass that carries text uses `LiquidMaterial.Dock` or `Panel`. Always pass an opaque `fallbackTint`: it shows in
+  battery saver, with "Minder effecten" on (`LocalNanarPowerState`, `ui/design/PowerState.kt`) and in previews.
+- Sheets live in the app's window (`LiquidSheet` + `LiquidSheetScene`, `ui/kit/LiquidSheet.kt` / `SheetHost.kt`).
+  The app behind is blurred once at a quarter size, and that same layer feeds every sheet: never add a second
+  full-screen blur. Inside a sheet, use `Modifier.sheetInsets()` inside scrollable content so it clears the floating
+  handle and footer. Glass intensity (`GlassIntensity`) lives in `ui/liquid/LiquidIntensity.kt`; the optics run
+  through our AGSL `RuntimeShader` in `ui/liquid/LiquidShader.kt`. No third-party glass library.
+- Press feedback is `Modifier.tactile` (`ui/motion/`): squish, light under the finger, jelly, and droplet bulge via
+  `LiquidPressState`.
+- Nothing can blur the Google map (it draws outside Compose). Controls over the map pass `liquidState = null` and
+  stay solid (`JourneyMapPage`).
 - Never pick a display mode or refresh rate for the phone. One UI does that from the traveller's own setting.
 
 ## Starting at the current location

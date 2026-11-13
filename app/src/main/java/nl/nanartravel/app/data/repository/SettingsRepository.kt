@@ -46,7 +46,7 @@ class SettingsRepository(context: Context) {
     private val _lowPowerCommuteMode = MutableStateFlow(prefs.getBoolean(KEY_LOW_POWER_COMMUTE, false))
     val lowPowerCommuteMode: StateFlow<Boolean> = _lowPowerCommuteMode.asStateFlow()
 
-    /** How clear or frosted the app's glass is, by name of [nl.nanartravel.app.ui.glass.GlassIntensity]. */
+    /** How clear or frosted the app's glass is, by name of [nl.nanartravel.app.ui.liquid.GlassIntensity]. */
     private val _glassIntensity = MutableStateFlow(prefs.getString(KEY_GLASS_INTENSITY, null) ?: "BALANCED")
     val glassIntensity: StateFlow<String> = _glassIntensity.asStateFlow()
 

@@ -43,6 +43,8 @@ import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.util.minuteTickerFlow
 
+enum class PlaceSlot { HOME, WORK }
+
 @Immutable
 data class NextCommuteInfo(
     val route: SavedRoute,

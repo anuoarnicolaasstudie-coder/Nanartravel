@@ -1,0 +1,271 @@
+package nl.nanartravel.app.ui.planner
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.dp
+import java.time.Duration
+import java.time.LocalDateTime
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.ui.design.Capsule
+import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.i18n.AppStrings
+import nl.nanartravel.app.ui.i18n.countdown
+import nl.nanartravel.app.ui.i18n.duration
+import nl.nanartravel.app.ui.i18n.label
+import nl.nanartravel.app.ui.i18n.relativeMoment
+import nl.nanartravel.app.ui.kit.LiquidScreenMargin
+import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.util.hhmm
+
+internal fun stationIcon(station: Station): ImageVector = when {
+    station.isCurrentLocation -> Icons.Rounded.MyLocation
+    station.isAddress -> Icons.Rounded.Place
+    station.isBusStop -> Icons.Rounded.DirectionsBus
+    else -> Icons.Rounded.Train
+}
+
+internal fun plannerTimeLabel(state: PlannerUiState, s: AppStrings): String {
+    val moment = state.customDateTime
+    val time = if (moment == null) "${s.now} (${state.queryDateTime.hhmm()})" else s.relativeMoment(moment, state.today)
+    return "${s.label(state.timeMode)}: $time"
+}
+
+@Composable
+internal fun rememberSecondsUntil(target: LocalDateTime): Long {
+    val seconds by produceState(initialValue = secondsUntil(target), target) {
+        while (true) {
+            val left = secondsUntil(target)
+            value = left
+            val untilNextChange = if (left > 60) (left % 60).takeIf { it > 0 } ?: 60 else 1
+            delay(untilNextChange * 1_000L)
+        }
+    }
+    return seconds
+}
+
+private fun secondsUntil(target: LocalDateTime): Long =
+    Duration.between(LocalDateTime.now(), target).seconds.coerceAtLeast(0)
+
+internal fun heroCountdown(seconds: Long, s: AppStrings): String =
+    if (seconds >= 60) s.duration(seconds / 60) else s.countdown(seconds)
+
+internal fun commuteStatusText(info: NextCommuteInfo, s: AppStrings): String = when {
+    info.isOffline -> s.offlineStatus
+    info.delayMin > 0 && info.platformChanged -> s.delayAndPlatformChange(info.delayMin)
+    info.delayMin > 0 -> s.delayOnRoute(info.delayMin)
+    info.platformChanged -> s.platformChangeOnRoute
+    info.disruptionTitle != null -> s.nsNotice(info.disruptionTitle)
+    else -> s.noDelaysOnRoute
+}
+
+internal fun rollingSegments(text: String): List<String> {
+    val segments = ArrayList<String>()
+    val run = StringBuilder()
+    for (ch in text) {
+        if (ch.isDigit()) {
+            if (run.isNotEmpty()) segments += run.toString()
+            run.clear()
+            segments += ch.toString()
+        } else {
+            run.append(ch)
+        }
+    }
+    if (run.isNotEmpty()) segments += run.toString()
+    return segments
+}
+
+@Composable
+internal fun RollingDigitsText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight? = null,
+) {
+    val reduced = NanarDesign.reducedMotion
+    val segments = remember(text) { rollingSegments(text) }
+    val tabular = remember(style) { style.merge(TextStyle(fontFeatureSettings = "tnum")) }
+    Row(
+        modifier = modifier
+            .scaleDownToFitWidth()
+            .clearAndSetSemantics { contentDescription = text },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        segments.forEachIndexed { index, segment ->
+            key(index) {
+                AnimatedContent(
+                    targetState = segment,
+                    transitionSpec = {
+                        if (reduced) {
+                            fadeIn(NanarSprings.calm(true)) togetherWith fadeOut(NanarSprings.calm(true))
+                        } else {
+                            val dir = if (targetState > initialState) 1 else -1
+                            (slideInVertically(NanarSprings.fluidMorph()) { it / 2 * dir } +
+                                fadeIn(NanarSprings.calm())) togetherWith
+                                (slideOutVertically(NanarSprings.fluidMorph()) { -it / 2 * dir } +
+                                    fadeOut(NanarSprings.calm()))
+                        }
+                    },
+                    label = "rollingDigit",
+                ) { shown ->
+                    Text(shown, style = tabular, color = color, fontWeight = fontWeight, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.scaleDownToFitWidth(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+    val overflowing = constraints.hasBoundedWidth && placeable.width > constraints.maxWidth
+    val scale = if (overflowing) constraints.maxWidth / placeable.width.toFloat() else 1f
+    val width = (placeable.width * scale).roundToInt()
+    val height = (placeable.height * scale).roundToInt()
+    layout(width, height) {
+        placeable.placeWithLayer((width - placeable.width) / 2, (height - placeable.height) / 2) {
+            scaleX = scale
+            scaleY = scale
+        }
+    }
+}
+
+@Composable
+internal fun PlannerSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val c = NanarDesign.colors
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.textPrimary),
+        cursorBrush = SolidColor(c.signal),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(Capsule)
+                    .background(c.cardElevated, Capsule)
+                    .border(0.75.dp, c.hairline, Capsule)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+            }
+        },
+    )
+}
+
+internal fun Modifier.plannerFullBleed(margin: Dp = LiquidScreenMargin): Modifier = layout { measurable, constraints ->
+    val extra = (margin * 2).roundToPx()
+    val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + extra))
+    layout(constraints.constrainWidth(placeable.width - extra), placeable.height) {
+        placeable.place(-extra / 2, 0)
+    }
+}
+
+internal fun Modifier.plannerFadingScrollEdges(state: ScrollState, width: Dp = 28.dp): Modifier = composed {
+    val start by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, NanarSprings.calm(), label = "fadeStart")
+    val end by animateFloatAsState(if (state.canScrollForward) 1f else 0f, NanarSprings.calm(), label = "fadeEnd")
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val edge = width.toPx().coerceAtMost(size.width / 3f)
+            if (end > 0f && edge > 0f) {
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to Color.Black,
+                        1f to Color.Black.copy(alpha = 1f - end),
+                        startX = size.width - edge,
+                        endX = size.width,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+            if (start > 0f && edge > 0f) {
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = 1f - start),
+                        1f to Color.Black,
+                        startX = 0f,
+                        endX = edge,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
+}

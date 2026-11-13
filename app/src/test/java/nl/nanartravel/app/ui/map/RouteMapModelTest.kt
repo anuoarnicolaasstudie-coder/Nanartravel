@@ -10,7 +10,7 @@ import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.planning.withAccessLegs
-import nl.nanartravel.app.ui.components.rollingSegments
+import nl.nanartravel.app.ui.planner.rollingSegments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

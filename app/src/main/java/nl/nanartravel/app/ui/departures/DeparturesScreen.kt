@@ -1,80 +1,103 @@
 package nl.nanartravel.app.ui.departures
 
-import nl.nanartravel.app.ui.glass.GlassDepth
-import nl.nanartravel.app.ui.glass.liquidGlass
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Train
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.StationFacilities
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.ThemeMode
-import nl.nanartravel.app.ui.components.ChipShape
-import nl.nanartravel.app.ui.components.CrowdIndicator
-import nl.nanartravel.app.ui.components.DelayChip
-import nl.nanartravel.app.ui.glass.LocalScreenBackdrop
-import nl.nanartravel.app.ui.components.MINOR_DELAY_MINUTES
-import nl.nanartravel.app.ui.components.OneUiChip
-import nl.nanartravel.app.ui.components.OneUiEmptyCard
-import nl.nanartravel.app.ui.components.OneUiLoadingCard
-import nl.nanartravel.app.ui.components.OneUiOfflineCard
-import nl.nanartravel.app.ui.components.OneUiStaleDataNotice
-import nl.nanartravel.app.ui.components.OneUiHero
-import nl.nanartravel.app.ui.components.CollapsibleDisruptionBanner
-import nl.nanartravel.app.ui.components.OneUiViewingInteractionLayout
-import nl.nanartravel.app.ui.components.OperatorBadge
-import nl.nanartravel.app.ui.components.PlatformBadge
-import nl.nanartravel.app.ui.components.PillShape
-import nl.nanartravel.app.ui.components.ScreenMargin
-import nl.nanartravel.app.ui.components.StatusBadge
-import nl.nanartravel.app.ui.components.fullBleed
-import nl.nanartravel.app.ui.glass.glassSurface
-import nl.nanartravel.app.ui.components.groupedShape
-import nl.nanartravel.app.ui.components.oneUiBouncyClickable
-import nl.nanartravel.app.ui.glass.rememberBackdropState
+import nl.nanartravel.app.ui.design.ChipShape
+import nl.nanartravel.app.ui.design.InnerCardShape
+import nl.nanartravel.app.ui.design.LivingCanvasMood
+import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.groupedSquircle
+import nl.nanartravel.app.ui.design.resolveCanvasFields
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.serviceMessage
-import nl.nanartravel.app.ui.planner.StationPickerSheet
-import nl.nanartravel.app.ui.theme.Nanar
-import nl.nanartravel.app.ui.theme.OneUiMotion
-import nl.nanartravel.app.ui.theme.oneUiListEntrance
-import nl.nanartravel.app.ui.theme.oneUiRollTransition
+import nl.nanartravel.app.ui.kit.CrowdIndicator
+import nl.nanartravel.app.ui.kit.DataSourcePill
+import nl.nanartravel.app.ui.kit.DelayChip
+import nl.nanartravel.app.ui.kit.LiquidButton
+import nl.nanartravel.app.ui.kit.LiquidButtonSize
+import nl.nanartravel.app.ui.kit.LiquidButtonStyle
+import nl.nanartravel.app.ui.kit.LiquidCard
+import nl.nanartravel.app.ui.kit.LiquidChip
+import nl.nanartravel.app.ui.kit.LiquidDock
+import nl.nanartravel.app.ui.kit.LiquidEmptyState
+import nl.nanartravel.app.ui.kit.LiquidFilterChip
+import nl.nanartravel.app.ui.kit.LiquidScreenMargin
+import nl.nanartravel.app.ui.kit.LiquidSegmented
+import nl.nanartravel.app.ui.kit.LiquidSkeletonCard
+import nl.nanartravel.app.ui.kit.LiquidViewingLayout
+import nl.nanartravel.app.ui.kit.LocalTabLiquid
+import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
+import nl.nanartravel.app.ui.kit.OperatorBadge
+import nl.nanartravel.app.ui.kit.PlatformBadge
+import nl.nanartravel.app.ui.kit.StatusBadge
+import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.pourIn
 import nl.nanartravel.app.util.hhmm
 
+/** Liquid One UI live departures/arrivals board for the chosen station. */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun DeparturesScreen(
     state: DeparturesUiState,
@@ -88,141 +111,89 @@ fun DeparturesScreen(
     onNearMe: () -> Unit = {},
     onSelectBoardMode: (BoardMode) -> Unit = {},
     loadTrainDetails: TrainDetailsLoader? = null,
-    loadStationFacilities: (suspend (Station) -> nl.nanartravel.app.data.model.StationFacilities?)? = null,
+    loadStationFacilities: (suspend (Station) -> StationFacilities?)? = null,
 ) {
-    val c = Nanar.colors
+    val c = NanarDesign.colors
     val s = currentStrings
-    val stationFacilities by androidx.compose.runtime.produceState<nl.nanartravel.app.data.model.StationFacilities?>(
+    val tabLiquid = LocalTabLiquid.current
+    val stationFacilities by produceState<StationFacilities?>(
         initialValue = null,
         key1 = state.selectedStation.id,
         key2 = loadStationFacilities,
     ) {
         value = loadStationFacilities?.invoke(state.selectedStation)
     }
-    var showStationSearch by androidx.compose.runtime.saveable.rememberSaveable {
-        androidx.compose.runtime.mutableStateOf(false)
-    }
-    // Asked when the traveller taps "Near me", so the reason for the permission is clear.
-    val locationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
-    ) { onNearMe() }
-    val requestNearMe = {
-        locationPermission.launch(
-            arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
-        )
+    var showStationSearch by rememberSaveable { mutableStateOf(false) }
+    var dockBounds by remember { mutableStateOf<Rect?>(null) }
+
+    val inPreview = LocalInspectionMode.current
+    val requestNearMe: () -> Unit = if (inPreview) {
+        onNearMe
+    } else {
+        val launcher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions(),
+        ) { onNearMe() }
+        val launch: () -> Unit = {
+            launcher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            )
+        }
+        launch
     }
 
-    val headerMood = when {
-        state.cancelledCount > 0 -> nl.nanartravel.app.ui.glass.HeaderMood.SEVERE
+    val mood = when {
+        state.cancelledCount > 0 -> LivingCanvasMood.SEVERE
         state.dataSource == DataSourceStatus.OFFLINE ||
             state.platformChangeCount > 0 ||
             state.delayedCount > 0 ||
-            state.activeDisruptions.isNotEmpty() -> nl.nanartravel.app.ui.glass.HeaderMood.WARNING
-        else -> nl.nanartravel.app.ui.glass.HeaderMood.CALM
+            state.activeDisruptions.isNotEmpty() -> LivingCanvasMood.WARNING
+        else -> LivingCanvasMood.CALM
     }
+    val canvasFields = resolveCanvasFields(c, mood = mood)
 
-    OneUiViewingInteractionLayout(
+    LiquidViewingLayout(
         title = s.tabDepartures,
         compactTitle = "${s.tabDepartures} · ${state.selectedStation.shortName}",
-        themeMode = themeMode,
-        onCycleTheme = onCycleTheme,
         modifier = modifier,
         itemSpacing = 0.dp,
         viewingFraction = 0.28f,
-        minViewingHeight = 150.dp,
+        minViewingHeight = 156.dp,
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
-        headerMood = headerMood,
+        canvasFields = canvasFields,
+        tabLiquid = tabLiquid,
         viewingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OneUiHero(
-                    eyebrow = if (state.dataSource == DataSourceStatus.OFFLINE) {
-                        "${s.tabDepartures} · ${state.liveClockText}"
-                    } else {
-                        s.liveDeparturesEyebrow(state.liveClockText)
-                    },
-                    eyebrowIcon = Icons.Rounded.Schedule,
-                    eyebrowIconTint = c.accent,
-                    dataSource = state.dataSource,
-                    title = state.selectedStation.name,
-                    subtitle = stationFacilities?.takeIf { !it.isEmpty }?.let { fac ->
-                        buildList {
-                            fac.ovFietsBikes?.let { add(s.ovFietsStock(it)) }
-                            addAll(fac.facilityNames)
-                        }.joinToString(" · ")
-                    },
-                    // Says nothing while it has nothing to go on: an empty list is not "all on time".
-                    status = when {
-                        state.dataSource == DataSourceStatus.OFFLINE -> {
-                            { StatusBadge(text = s.offlineStatus, ok = false) }
-                        }
-                        state.dataSource == DataSourceStatus.LOADING -> null
-                        state.cancelledCount > 0 -> {
-                            { StatusBadge(text = s.cancelledDepartures(state.cancelledCount), ok = false, severe = true) }
-                        }
-                        state.platformChangeCount > 0 -> {
-                            { StatusBadge(text = s.platformChangesAtStation(state.platformChangeCount), ok = false) }
-                        }
-                        state.delayedCount > 0 -> {
-                            { StatusBadge(text = s.delayedDepartures(state.delayedCount), ok = false) }
-                        }
-                        state.departures.isEmpty() -> null
-                        else -> {
-                            { StatusBadge(text = s.allDeparturesOnTime, ok = true) }
-                        }
-                    },
-                )
-                if (state.activeDisruptions.isNotEmpty()) {
-                    CollapsibleDisruptionBanner(
-                        disruptions = state.activeDisruptions,
-                        allDisruptions = state.allDisruptions,
-                        modifier = Modifier.padding(horizontal = ScreenMargin),
-                    )
-                }
-            }
+            DeparturesHero2(state = state, facilities = stationFacilities)
         },
-        // Which board to show is the screen's main control, so it sits above the navigation bar, within thumb reach,
-        // and not under the title where it used to stick.
-        bottomDock = { _, _ ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    // Frosted glass over the departures scrolling under it, as the Planner's search dock.
-                    .liquidGlass(
-                        colors = c,
-                        backdrop = LocalScreenBackdrop.current ?: rememberBackdropState(),
-                        shape = PillShape,
-                        depth = GlassDepth.Dock,
-                    )
-                    .clip(PillShape),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                StationSelectorChipRow(
-                    stations = state.boardStations,
-                    selectedStationId = state.selectedStation.id,
-                    onSelectStation = onSelectStation,
-                    onOpenSearch = { showStationSearch = true },
-                    onNearMe = requestNearMe,
-                )
-            }
+        bottomDock = { collapsed, expand ->
+            DeparturesDock2(
+                collapsed = collapsed,
+                onExpand = expand,
+                stations = state.boardStations,
+                selectedStation = state.selectedStation,
+                tabLiquid = tabLiquid,
+                onBoundsChanged = { dockBounds = it },
+                onSelectStation = onSelectStation,
+                onOpenSearch = { showStationSearch = true },
+                onNearMe = requestNearMe,
+            )
         },
     ) {
         if (!state.selectedStation.isBusStop && state.selectedStation.isTransitStop) {
             item(key = "board_mode", contentType = "board_mode") {
-                nl.nanartravel.app.ui.components.OneUiSegmentedControl(
+                LiquidSegmented(
                     options = BoardMode.entries,
                     selected = state.boardMode,
                     label = { if (it == BoardMode.ARRIVALS) s.arrivalsBoardLabel else s.departuresBoardLabel },
                     onSelect = onSelectBoardMode,
                     modifier = Modifier.padding(bottom = 10.dp),
+                    liquidState = null,
                 )
             }
         }
-        // A board with one kind of transport has nothing to filter. A chosen filter stays, so it can be undone.
         if (state.availableModes.size > 1 || state.selectedModeFilter != null) {
             item(key = "mode_filters", contentType = "mode_filters") {
-                ModeFilterRow(
+                ModeFilterRow2(
                     selectedMode = state.selectedModeFilter,
                     availableModes = state.availableModes,
                     onSelectMode = onSelectModeFilter,
@@ -233,9 +204,15 @@ fun DeparturesScreen(
         if (state.departures.isEmpty()) {
             item(key = "empty", contentType = "empty") {
                 when (state.dataSource) {
-                    DataSourceStatus.LOADING -> OneUiLoadingCard(s.loadingDepartures)
-                    DataSourceStatus.OFFLINE -> OneUiOfflineCard(onRefresh)
-                    DataSourceStatus.LIVE_NS, DataSourceStatus.LIVE_OTHER -> OneUiEmptyCard(
+                    DataSourceStatus.LOADING -> LoadingDeparturesList2(s.loadingDepartures)
+                    DataSourceStatus.OFFLINE -> LiquidEmptyState(
+                        icon = Icons.Rounded.CloudOff,
+                        title = s.offlineTitle,
+                        message = s.offlineMessage,
+                        actionLabel = if (onRefresh != null) s.retry else null,
+                        onAction = onRefresh,
+                    )
+                    DataSourceStatus.LIVE_NS, DataSourceStatus.LIVE_OTHER -> LiquidEmptyState(
                         icon = Icons.Rounded.FilterAlt,
                         title = s.noDeparturesTitle,
                         message = s.noDeparturesMessage,
@@ -244,7 +221,7 @@ fun DeparturesScreen(
             }
         } else if (state.dataSource == DataSourceStatus.OFFLINE) {
             item(key = "stale_notice", contentType = "note") {
-                OneUiStaleDataNotice(onRefresh, Modifier.padding(bottom = 12.dp))
+                StaleDataBanner2(onRetry = onRefresh, modifier = Modifier.padding(bottom = 12.dp))
             }
         }
 
@@ -253,82 +230,186 @@ fun DeparturesScreen(
             key = { _, departure -> departure.tripId },
             contentType = { _, _ -> "departure" },
         ) { index, departure ->
-            DepartureRow(
+            DepartureRow2(
                 departure = departure,
                 index = index,
                 count = state.departures.size,
                 loadTrainDetails = loadTrainDetails,
                 modifier = Modifier
                     .animateItem()
-                    .oneUiListEntrance(index),
+                    .pourIn(index)
+                    .padding(bottom = if (index < state.departures.lastIndex) 2.dp else 0.dp),
             )
         }
     }
 
     if (showStationSearch) {
-        StationPickerSheet(
+        DeparturesStationSheet2(
             title = s.searchStationPlaceholder,
             stations = state.allStations.ifEmpty { state.boardStations },
             searchResults = state.stationSearchResults,
             isSearching = state.isSearchingStations,
+            selectedStationId = state.selectedStation.id,
             onSearchStations = onSearchStations,
-            onSelect = { station ->
-                onSelectStation(station)
-                showStationSearch = false
-            },
+            onSelectStation = onSelectStation,
+            onNearMe = requestNearMe,
             onDismiss = { showStationSearch = false },
+            origin = dockBounds,
         )
     }
 }
 
 @Composable
-private fun StationSelectorChipRow(
-    stations: List<Station>,
-    selectedStationId: String,
-    onSelectStation: (Station) -> Unit,
-    onOpenSearch: () -> Unit,
-    onNearMe: () -> Unit,
+private fun DeparturesHero2(
+    state: DeparturesUiState,
+    facilities: StationFacilities?,
 ) {
+    val c = NanarDesign.colors
     val s = currentStrings
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = ScreenMargin),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val eyebrow = if (state.dataSource == DataSourceStatus.OFFLINE) {
+        "${s.tabDepartures} · ${state.liveClockText}"
+    } else {
+        s.liveDeparturesEyebrow(state.liveClockText)
+    }
+    val subtitle = facilities?.takeIf { !it.isEmpty }?.let { fac ->
+        buildList {
+            fac.ovFietsBikes?.let { add(s.ovFietsStock(it)) }
+            addAll(fac.facilityNames)
+        }.joinToString(" · ")
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OneUiChip(
-            text = s.searchStationPlaceholder,
-            selected = false,
-            onClick = onOpenSearch,
-            leadingIcon = Icons.Rounded.Search,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = c.signal, modifier = Modifier.size(15.dp))
+            Text(text = eyebrow, style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+            DataSourcePill(status = state.dataSource)
+        }
+        Text(
+            text = state.selectedStation.name,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = c.textPrimary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
-        // Always fetches a fresh position, also when "near me" is the board shown, as the traveller may have moved.
-        OneUiChip(
-            text = s.nearMe,
-            selected = selectedStationId == Station.CURRENT_LOCATION_ID,
-            onClick = onNearMe,
-            leadingIcon = Icons.Rounded.MyLocation,
-        )
-        stations.filterNot { it.isCurrentLocation }.forEach { station ->
-            OneUiChip(
-                text = station.shortName,
-                selected = station.id == selectedStationId,
-                onClick = { onSelectStation(station) },
-                leadingIcon = if (station.isBusStop) Icons.Rounded.DirectionsBus else Icons.Rounded.Train,
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when {
+            state.dataSource == DataSourceStatus.OFFLINE -> StatusBadge(text = s.offlineStatus, ok = false)
+            state.dataSource == DataSourceStatus.LOADING -> Unit
+            state.cancelledCount > 0 -> StatusBadge(text = s.cancelledDepartures(state.cancelledCount), ok = false, severe = true)
+            state.platformChangeCount > 0 -> StatusBadge(text = s.platformChangesAtStation(state.platformChangeCount), ok = false)
+            state.delayedCount > 0 -> StatusBadge(text = s.delayedDepartures(state.delayedCount), ok = false)
+            state.departures.isEmpty() -> Unit
+            else -> StatusBadge(text = s.allDeparturesOnTime, ok = true)
+        }
+        if (state.activeDisruptions.isNotEmpty()) {
+            DepartureDisruptionBanner2(
+                disruptions = state.activeDisruptions,
+                allDisruptions = state.allDisruptions,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
 }
 
 @Composable
-private fun ModeFilterRow(
+private fun DeparturesDock2(
+    collapsed: Boolean,
+    onExpand: () -> Unit,
+    stations: List<Station>,
+    selectedStation: Station,
+    tabLiquid: nl.nanartravel.app.ui.liquid.LiquidState?,
+    onBoundsChanged: (Rect) -> Unit,
+    onSelectStation: (Station) -> Unit,
+    onOpenSearch: () -> Unit,
+    onNearMe: () -> Unit,
+) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    LiquidDock(
+        collapsed = collapsed,
+        onExpand = onExpand,
+        liquidState = tabLiquid,
+        onBoundsChanged = onBoundsChanged,
+        compactContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = if (selectedStation.isBusStop) Icons.Rounded.DirectionsBus else Icons.Rounded.Train,
+                    contentDescription = null,
+                    tint = c.signal,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = selectedStation.shortName,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(16.dp))
+            }
+        },
+        expandedContent = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LiquidChip(
+                    text = s.searchStationPlaceholder,
+                    onClick = onOpenSearch,
+                    leadingIcon = Icons.Rounded.Search,
+                    leadingIconTint = c.signal,
+                )
+                LiquidChip(
+                    text = s.nearMe,
+                    selected = selectedStation.id == Station.CURRENT_LOCATION_ID,
+                    onClick = onNearMe,
+                    leadingIcon = Icons.Rounded.MyLocation,
+                    leadingIconTint = c.signal,
+                )
+                stations.filterNot { it.isCurrentLocation }.forEach { station ->
+                    LiquidChip(
+                        text = station.shortName,
+                        selected = station.id == selectedStation.id,
+                        onClick = { onSelectStation(station) },
+                        leadingIcon = if (station.isBusStop) Icons.Rounded.DirectionsBus else Icons.Rounded.Train,
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ModeFilterRow2(
     selectedMode: TransitMode?,
     availableModes: Set<TransitMode>,
     onSelectMode: (TransitMode?) -> Unit,
 ) {
-    val c = Nanar.colors
     val s = currentStrings
     val filters = listOf(
         null to s.allModesFilter,
@@ -338,39 +419,92 @@ private fun ModeFilterRow(
         TransitMode.TRAM to "T · Tram",
         TransitMode.BUS to "Bus",
     ).filter { (mode, _) -> mode == null || mode in availableModes || mode == selectedMode }
+
     Row(
         modifier = Modifier
-            .fullBleed()
+            .fullBleedHorizontal(LiquidScreenMargin)
             .horizontalScroll(rememberScrollState())
-            .padding(start = ScreenMargin, end = ScreenMargin, bottom = 12.dp),
+            .padding(start = LiquidScreenMargin, end = LiquidScreenMargin, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         filters.forEach { (mode, label) ->
-            OneUiChip(
+            LiquidFilterChip(
                 text = label,
                 selected = mode == selectedMode,
                 onClick = { onSelectMode(mode) },
-                selectedColor = c.accentContainer,
-                selectedContentColor = c.accent,
+                liquidState = null,
             )
         }
     }
 }
 
-/** Grouped card: consecutive rows form one rounded list with inset dividers, like One UI's Clock. */
 @Composable
-private fun DepartureRow(
+private fun LoadingDeparturesList2(label: String) {
+    val c = NanarDesign.colors
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = c.textSecondary,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+        repeat(2) { LiquidSkeletonCard() }
+    }
+}
+
+@Composable
+private fun StaleDataBanner2(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(InnerCardShape)
+            .background(c.amberContainer)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = c.amber, modifier = Modifier.size(18.dp))
+        Text(
+            text = s.staleDataNotice,
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onAmberContainer,
+            modifier = Modifier.weight(1f),
+        )
+        if (onRetry != null) {
+            LiquidButton(
+                text = s.retry,
+                onClick = onRetry,
+                style = LiquidButtonStyle.Plain,
+                size = LiquidButtonSize.S,
+                contentColor = c.onAmberContainer,
+            )
+        }
+    }
+}
+
+private fun Modifier.fullBleedHorizontal(margin: Dp): Modifier = layout { measurable, constraints ->
+    val extra = (margin * 2).roundToPx()
+    val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + extra))
+    layout((placeable.width - extra).coerceAtLeast(constraints.minWidth), placeable.height) {
+        placeable.place(-extra / 2, 0)
+    }
+}
+
+@Composable
+private fun DepartureRow2(
     departure: Departure,
     index: Int,
     count: Int,
     loadTrainDetails: TrainDetailsLoader?,
     modifier: Modifier = Modifier,
 ) {
-    val c = Nanar.colors
+    val c = NanarDesign.colors
     val s = currentStrings
+    val reduced = NanarDesign.reducedMotion
     val late = departure.delayMin > 0 && !departure.cancelled
     val detail = when {
-        // NS often says it itself: "Cancelled due to emergency services deployment".
         departure.cancelled ->
             departure.note?.takeIf { it.contains(s.cancelledLabel, ignoreCase = true) }
                 ?: listOfNotNull(s.cancelledLabel, departure.note?.let(s::serviceMessage)).joinToString(" · ")
@@ -378,23 +512,19 @@ private fun DepartureRow(
         departure.via != null -> "via ${departure.via}"
         else -> departure.operator.displayName
     }
-    // One line keeps the board scannable. A tap shows the rest, which can be a message that matters.
     var expanded by remember(departure.tripId) { mutableStateOf(false) }
     val hasTrainDetails = departure.trainNumber != null && loadTrainDetails != null
     val canExpand = departure.note != null || departure.via != null || hasTrainDetails
-    val shape = groupedShape(index, count)
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (canExpand) {
-                    Modifier.oneUiBouncyClickable({ expanded = !expanded }, shape, OneUiMotion.CardPressedScale, onClickLabel = s.showMore)
-                } else {
-                    Modifier.clip(shape)
-                },
-            )
-            .background(c.card),
+    LiquidCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = groupedSquircle(index, count),
+        contentPadding = PaddingValues(0.dp),
+        onClick = if (canExpand) {
+            { expanded = !expanded }
+        } else {
+            null
+        },
     ) {
         Row(
             modifier = Modifier
@@ -403,14 +533,13 @@ private fun DepartureRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Time, stacked so a delay never has to squeeze next to the time.
             Column(
-                modifier = Modifier.widthIn(min = 56.dp),
+                modifier = Modifier.widthIn(min = 58.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 AnimatedContent(
                     targetState = departure.actualTime.hhmm(),
-                    transitionSpec = { oneUiRollTransition() },
+                    transitionSpec = { rollTimeTransition(reduced) },
                     label = "departureTime",
                 ) { time ->
                     Text(
@@ -438,7 +567,7 @@ private fun DepartureRow(
                 } else if (late) {
                     Text(
                         text = departure.plannedTime.hhmm(),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFeatureSettings = "tnum")),
                         color = c.textTertiary,
                         textDecoration = TextDecoration.LineThrough,
                         maxLines = 1,
@@ -454,7 +583,6 @@ private fun DepartureRow(
                 }
             }
 
-            // Destination on its own line, so the badge can't push it into an ellipsis.
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -487,12 +615,10 @@ private fun DepartureRow(
                 }
             }
 
-            // Platform (amber when changed) and crowd
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Sources without a stop number give a dash, which says nothing.
                 if (departure.platform != "—") {
                     PlatformBadge(
                         mode = departure.mode,
@@ -518,20 +644,20 @@ private fun DepartureRow(
                 }
             }
         }
-        if (hasTrainDetails && loadTrainDetails != null) {
-            DepartureDetails(
+        if (loadTrainDetails != null && departure.trainNumber != null) {
+            DepartureDetails2(
                 expanded = expanded,
                 departure = departure,
                 load = loadTrainDetails,
-                modifier = Modifier.padding(start = 84.dp, end = 16.dp, bottom = 12.dp),
-            )
-        }
-        if (index < count - 1) {
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = c.divider,
-                thickness = 1.dp,
+                modifier = Modifier.padding(start = 86.dp, end = 16.dp, bottom = 12.dp),
             )
         }
     }
+}
+
+private fun rollTimeTransition(reduced: Boolean): ContentTransform = if (reduced) {
+    fadeIn(snap()) togetherWith fadeOut(snap())
+} else {
+    (slideInVertically(NanarSprings.fluidMorph()) { it / 2 } + fadeIn(NanarSprings.calm())) togetherWith
+        (slideOutVertically(NanarSprings.fluidMorph()) { -it / 2 } + fadeOut(NanarSprings.calm()))
 }

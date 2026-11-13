@@ -41,10 +41,10 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import nl.nanartravel.app.BuildConfig
 import nl.nanartravel.app.data.model.GeoPoint
-import nl.nanartravel.app.ui.components.PillShape
+import nl.nanartravel.app.ui.design.Capsule
+import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.duration
-import nl.nanartravel.app.ui.theme.Nanar
 
 /** The journey colours: electric blue rail, amber bus, and cyan walking/cycling. */
 internal val RailLineColor = Color(0xFF3E8BFF)
@@ -127,7 +127,7 @@ private fun GoogleRouteMap(
     liveVehicles: List<LiveVehicleMarker>,
     viewMode: MapViewMode,
 ) {
-    val c = Nanar.colors
+    val c = NanarDesign.colors
     val cameraState = rememberCameraPositionState {
         position = CameraPosition.Builder()
             .target(segments.first().points.first().toLatLng())
@@ -269,7 +269,8 @@ internal fun lineColor(style: RouteSegmentStyle, walkColor: Color): Color = when
 
 @Composable
 private fun TravelTimeBubble(segment: RouteSegment) {
-    val c = Nanar.colors
+    val c = NanarDesign.colors
+    val bubbleBg = if (c.isDark) Color(0xFF141418) else Color(0xFFF6F6F9)
     Text(
         text = currentStrings.duration(segment.minutes),
         style = MaterialTheme.typography.labelMedium,
@@ -278,8 +279,8 @@ private fun TravelTimeBubble(segment: RouteSegment) {
         maxLines = 1,
         softWrap = false,
         modifier = Modifier
-            .background(c.sheetSolid, PillShape)
-            .border(1.5.dp, lineColor(segment.style, c.textSecondary), PillShape)
+            .background(bubbleBg, Capsule)
+            .border(1.5.dp, lineColor(segment.style, c.textSecondary), Capsule)
             .padding(horizontal = 9.dp, vertical = 3.dp),
     )
 }

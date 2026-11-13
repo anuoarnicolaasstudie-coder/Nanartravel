@@ -3,8 +3,8 @@ package nl.nanartravel.app.ui
 import androidx.compose.runtime.Composable
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.model.Station
-import nl.nanartravel.app.ui.components.AppTab
 import nl.nanartravel.app.ui.shell.AppShell
+import nl.nanartravel.app.ui.shell.AppTab
 import nl.nanartravel.app.data.repository.ThemeMode
 
 /** Thin entry point forwarding into [AppShell] under `ui/shell/`. */

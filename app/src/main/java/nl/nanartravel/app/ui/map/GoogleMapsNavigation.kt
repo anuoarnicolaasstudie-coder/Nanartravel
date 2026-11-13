@@ -12,8 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.TransitMode
-import nl.nanartravel.app.ui.components.OneUiButton
 import nl.nanartravel.app.ui.i18n.currentStrings
+import nl.nanartravel.app.ui.kit.LiquidButton
 
 private const val GOOGLE_MAPS_PACKAGE = "com.google.android.apps.maps"
 
@@ -51,7 +51,7 @@ fun openGoogleMapsNavigation(context: Context, target: GeoPoint, mode: TransitMo
 fun NavigateInMapsPill(target: GeoPoint, mode: TransitMode, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val s = currentStrings
-    OneUiButton(
+    LiquidButton(
         text = s.navigateInGoogleMaps,
         onClick = { openGoogleMapsNavigation(context, target, mode, s.noMapsApp) },
         icon = Icons.Rounded.Navigation,

@@ -7,7 +7,7 @@ import android.widget.RemoteViews
 import nl.nanartravel.app.R
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.onBrandColorFor
-import nl.nanartravel.app.ui.components.MINOR_DELAY_MINUTES
+import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.widget
 

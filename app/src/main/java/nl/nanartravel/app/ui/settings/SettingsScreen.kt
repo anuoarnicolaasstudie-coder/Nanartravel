@@ -1,25 +1,25 @@
 package nl.nanartravel.app.ui.settings
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Settings
-import nl.nanartravel.app.BuildConfig
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,32 +28,38 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.BuildConfig
+import nl.nanartravel.app.R
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.WalkingSpeed
 import nl.nanartravel.app.data.repository.ThemeMode
-import nl.nanartravel.app.ui.components.IconDisc
-import nl.nanartravel.app.ui.components.OneUiButton
-import nl.nanartravel.app.ui.components.OneUiButtonStyle
-import nl.nanartravel.app.ui.components.OneUiHero
-import nl.nanartravel.app.ui.components.OneUiSectionHeader
-import nl.nanartravel.app.ui.components.OneUiSegmentedControl
-import nl.nanartravel.app.ui.components.OneUiSwitch
-import nl.nanartravel.app.ui.components.OneUiViewingInteractionLayout
-import nl.nanartravel.app.ui.components.SquircleCard
+import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.groupedSquircle
 import nl.nanartravel.app.ui.i18n.AppLanguage
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
+import nl.nanartravel.app.ui.kit.LiquidButton
+import nl.nanartravel.app.ui.kit.LiquidButtonStyle
+import nl.nanartravel.app.ui.kit.LiquidCard
+import nl.nanartravel.app.ui.kit.LiquidSegmented
+import nl.nanartravel.app.ui.kit.LiquidViewingLayout
+import nl.nanartravel.app.ui.kit.LocalTabLiquid
+import nl.nanartravel.app.ui.kit.RowGroup
+import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.planner.PlaceSlot
-import nl.nanartravel.app.ui.theme.Nanar
+import nl.nanartravel.app.ui.planner.StationPickerSheet
+import nl.nanartravel.app.util.FieldTraces
 
-/**
- * Dedicated One UI 9 Settings screen ("Instellingen") with instant NL/EN localization switch,
- * AMOLED Dark / Light / System theme selector, notification master switches, and default walking speed.
- */
+/** Liquid One UI Settings screen ("Instellingen"). */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SettingsScreen(
     language: AppLanguage,
@@ -83,50 +89,59 @@ fun SettingsScreen(
     onUseCurrentLocationForPlace: (PlaceSlot) -> Unit = {},
     lowPowerCommuteMode: Boolean = false,
     onSetLowPowerCommuteMode: (Boolean) -> Unit = {},
-    glassIntensity: nl.nanartravel.app.ui.glass.GlassIntensity = nl.nanartravel.app.ui.glass.GlassIntensity.BALANCED,
-    onSetGlassIntensity: (nl.nanartravel.app.ui.glass.GlassIntensity) -> Unit = {},
+    glassIntensity: GlassIntensity = GlassIntensity.BALANCED,
+    onSetGlassIntensity: (GlassIntensity) -> Unit = {},
     startAtCurrentLocation: Boolean = true,
     onSetStartAtCurrentLocation: (Boolean) -> Unit = {},
 ) {
-    val c = Nanar.colors
+    val c = NanarDesign.colors
     val s = currentStrings
+    val ls = currentLiquidStrings
+    val context = LocalContext.current
+    val tabLiquid = LocalTabLiquid.current
     var editingPlaceSlot by rememberSaveable { mutableStateOf<PlaceSlot?>(null) }
+    var placeSheetOrigin by remember { mutableStateOf<Rect?>(null) }
     var pendingGpsSlot by remember { mutableStateOf<PlaceSlot?>(null) }
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions(),
-    ) { _ ->
-        pendingGpsSlot?.let(onUseCurrentLocationForPlace)
-        pendingGpsSlot = null
+
+    val inPreview = LocalInspectionMode.current
+    val requestLocationForPlace: (PlaceSlot) -> Unit = if (inPreview) {
+        onUseCurrentLocationForPlace
+    } else {
+        val launcher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestMultiplePermissions(),
+        ) { _ ->
+            pendingGpsSlot?.let(onUseCurrentLocationForPlace)
+            pendingGpsSlot = null
+        }
+        val launch: (PlaceSlot) -> Unit = { slot ->
+            pendingGpsSlot = slot
+            launcher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            )
+        }
+        launch
     }
 
-    val backgroundLimited = rememberBackgroundLimited()
-    val crashReport = rememberCrashReport()
+    val backgroundLimited = rememberBackgroundLimited2()
+    val crashReport = rememberCrashReport2()
+    val traces = rememberTraces2()
 
-    OneUiViewingInteractionLayout(
+    LiquidViewingLayout(
         title = s.settingsTitle,
         compactTitle = s.settingsTitle,
-        themeMode = themeMode,
-        onCycleTheme = onCycleTheme,
         modifier = modifier,
+        itemSpacing = 6.dp,
         viewingFraction = 0.16f,
         minViewingHeight = 96.dp,
+        tabLiquid = tabLiquid,
         viewingContent = {
-            OneUiHero(
-                eyebrow = s.versionLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                eyebrowIcon = Icons.Rounded.Settings,
-                eyebrowIconTint = c.accent,
-                // The app's name: the bar above already says "Settings".
-                title = androidx.compose.ui.res.stringResource(nl.nanartravel.app.R.string.app_name),
-            )
+            SettingsHero2(versionText = s.versionLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
         },
     ) {
-        item(key = "lang_header", contentType = "header") {
-            OneUiSectionHeader(title = s.languageSectionTitle)
-        }
+        item(key = "lang_header", contentType = "header") { SettingsSectionHeader2(s.languageSectionTitle) }
         item(key = "lang_card", contentType = "card") {
-            // The section header already names it, so the card holds only the choice.
-            SquircleCard {
-                OneUiSegmentedControl(
+            LiquidCard {
+                LiquidSegmented(
                     options = AppLanguage.entries,
                     selected = language,
                     label = { it.label },
@@ -135,12 +150,10 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "theme_header", contentType = "header") {
-            OneUiSectionHeader(title = s.themeSectionTitle)
-        }
+        item(key = "theme_header", contentType = "header") { SettingsSectionHeader2(s.themeSectionTitle) }
         item(key = "theme_card", contentType = "card") {
-            SquircleCard {
-                OneUiSegmentedControl(
+            LiquidCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)) {
+                LiquidSegmented(
                     options = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM),
                     selected = themeMode,
                     label = { s.label(it) },
@@ -149,206 +162,218 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "notif_header", contentType = "header") {
-            OneUiSectionHeader(title = s.notificationsSectionTitle)
-        }
+        item(key = "notif_header", contentType = "header") { SettingsSectionHeader2(s.notificationsSectionTitle) }
         item(key = "notif_card", contentType = "card") {
-            SquircleCard {
-                SettingsToggleRow(
+            RowGroup {
+                SettingsToggleRow2(
                     title = s.platformAlertsTitle,
                     subtitle = if (platformAlertsEnabled) s.platformAlertsEnabledSub else s.platformAlertsDisabledSub,
                     checked = platformAlertsEnabled,
                     onCheckedChange = onSetPlatformAlerts,
+                    index = 0,
+                    count = 3,
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
-                SettingsToggleRow(
+                SettingsToggleRow2(
                     title = s.reminderTitle,
                     subtitle = s.reminderSavesTripHint,
                     checked = departureRemindersEnabled,
                     onCheckedChange = onSetDepartureReminders,
+                    index = 1,
+                    count = 3,
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
-                SettingsToggleRow(
+                SettingsToggleRow2(
                     title = s.disruptionWarningsTitle,
                     subtitle = s.disruptionWarningsSubtitle,
                     checked = disruptionWarningsEnabled,
                     onCheckedChange = onSetDisruptionWarnings,
+                    index = 2,
+                    count = 3,
                 )
             }
         }
 
-        // The phone may pause the app, which makes the alerts above unreliable.
         if (backgroundLimited) {
-            item(key = "background_limit", contentType = "card") {
-                BackgroundLimitCard()
-            }
+            item(key = "background_limit", contentType = "card") { BackgroundLimitCard2() }
         }
 
-        item(key = "places_header", contentType = "header") {
-            OneUiSectionHeader(title = s.placesSectionTitle)
-        }
+        item(key = "places_header", contentType = "header") { SettingsSectionHeader2(s.placesSectionTitle) }
         item(key = "places_card", contentType = "card") {
-            PlacesCard(
+            PlacesGroup2(
                 home = homePlace,
                 work = workPlace,
                 onClearHome = onClearHome,
                 onClearWork = onClearWork,
-                onEditHome = { editingPlaceSlot = PlaceSlot.HOME },
-                onEditWork = { editingPlaceSlot = PlaceSlot.WORK },
+                onEditHome = { bounds -> placeSheetOrigin = bounds; editingPlaceSlot = PlaceSlot.HOME },
+                onEditWork = { bounds -> placeSheetOrigin = bounds; editingPlaceSlot = PlaceSlot.WORK },
             )
         }
 
-        item(key = "commute_header", contentType = "header") {
-            OneUiSectionHeader(title = s.commuteDefaultsSectionTitle)
-        }
+        item(key = "commute_header", contentType = "header") { SettingsSectionHeader2(s.commuteDefaultsSectionTitle) }
         item(key = "commute_card", contentType = "card") {
-            SquircleCard {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    IconDisc(icon = Icons.AutoMirrored.Rounded.DirectionsWalk, tint = c.accent, container = c.accentContainer)
-                    Text(
-                        text = s.defaultWalkingSpeedLabel,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = c.textPrimary,
-                        modifier = Modifier.weight(1f),
+            RowGroup {
+                LiquidCard(shape = groupedSquircle(0, 4)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SettingsIconDisc2(
+                            icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
+                            tint = c.signal,
+                            container = c.signalContainer,
+                        )
+                        Text(
+                            text = s.defaultWalkingSpeedLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.textPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    LiquidSegmented(
+                        options = WalkingSpeed.entries,
+                        selected = defaultWalkingSpeed,
+                        label = { s.label(it) },
+                        onSelect = onSetWalkingSpeed,
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                OneUiSegmentedControl(
-                    options = WalkingSpeed.entries,
-                    selected = defaultWalkingSpeed,
-                    label = { s.label(it) },
-                    onSelect = onSetWalkingSpeed,
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
-                SettingsToggleRow(
+                SettingsToggleRow2(
                     title = s.startAtLocationTitle,
                     subtitle = s.startAtLocationSubtitle,
                     checked = startAtCurrentLocation,
                     onCheckedChange = onSetStartAtCurrentLocation,
+                    index = 1,
+                    count = 4,
                     icon = Icons.Rounded.MyLocation,
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
-                SettingsToggleRow(
+                SettingsToggleRow2(
                     title = s.effects.lowPowerTitle,
                     subtitle = s.effects.lowPowerSubtitle,
                     checked = lowPowerCommuteMode,
                     onCheckedChange = onSetLowPowerCommuteMode,
+                    index = 2,
+                    count = 4,
                     icon = Icons.Rounded.BatterySaver,
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.divider, thickness = 1.dp)
-                Text(text = s.effects.glassTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                Text(
-                    text = s.effects.glassSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary,
-                    modifier = Modifier.padding(bottom = 10.dp),
-                )
-                nl.nanartravel.app.ui.components.OneUiSegmentedControl(
-                    options = nl.nanartravel.app.ui.glass.GlassIntensity.entries,
-                    selected = glassIntensity,
-                    label = {
-                        when (it) {
-                            nl.nanartravel.app.ui.glass.GlassIntensity.CLEAR -> s.effects.glassClear
-                            nl.nanartravel.app.ui.glass.GlassIntensity.BALANCED -> s.effects.glassBalanced
-                            nl.nanartravel.app.ui.glass.GlassIntensity.FROSTED -> s.effects.glassFrosted
-                        }
-                    },
-                    onSelect = onSetGlassIntensity,
-                )
+                LiquidCard(shape = groupedSquircle(3, 4)) {
+                    Text(text = s.effects.glassTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                    Text(
+                        text = s.effects.glassSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                    LiquidSegmented(
+                        options = GlassIntensity.entries,
+                        selected = glassIntensity,
+                        label = {
+                            when (it) {
+                                GlassIntensity.CLEAR -> s.effects.glassClear
+                                GlassIntensity.BALANCED -> s.effects.glassBalanced
+                                GlassIntensity.FROSTED -> s.effects.glassFrosted
+                            }
+                        },
+                        onSelect = onSetGlassIntensity,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    GlassIntensityPreviewTile2(intensity = glassIntensity, lowPower = lowPowerCommuteMode)
+                }
             }
         }
 
-        item(key = "about_header", contentType = "header") {
-            OneUiSectionHeader(title = s.aboutSectionTitle)
-        }
+        item(key = "about_header", contentType = "header") { SettingsSectionHeader2(s.aboutSectionTitle) }
         item(key = "about_card", contentType = "card") {
             val uriHandler = LocalUriHandler.current
-            SquircleCard {
+            LiquidCard {
                 Text(s.dataSourcesBody, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 Spacer(Modifier.height(12.dp))
-                OneUiButton(
+                LiquidButton(
                     text = s.transitousSourcesLink,
                     onClick = { uriHandler.openUri("https://transitous.org/sources/") },
-                    style = OneUiButtonStyle.Tonal,
+                    style = LiquidButtonStyle.Glass,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
-                OneUiButton(
+                LiquidButton(
                     text = s.openStreetMapLink,
                     onClick = { uriHandler.openUri("https://www.openstreetmap.org/copyright") },
-                    style = OneUiButtonStyle.Tonal,
+                    style = LiquidButtonStyle.Glass,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
         crashReport.value?.let { report ->
             item(key = "crash_report", contentType = "card") {
-                CrashReportCard(text = report, onCleared = { crashReport.value = null })
+                CrashReportCard2(text = report, onCleared = { crashReport.value = null })
+            }
+        }
+        if (traces.value.isNotEmpty()) {
+            item(key = "field_traces", contentType = "card") {
+                TracesCard2(
+                    count = traces.value.size,
+                    onShare = { FieldTraces.share(context, ls.tracesShare) },
+                    onClear = {
+                        FieldTraces.clear(context)
+                        traces.value = emptyList()
+                    },
+                )
             }
         }
     }
 
     editingPlaceSlot?.let { slot ->
-        PlacePickerBottomSheet(
-            slot = slot,
-            currentPlace = if (slot == PlaceSlot.HOME) homePlace else workPlace,
+        val isHome = slot == PlaceSlot.HOME
+        val currentPlace = if (isHome) homePlace else workPlace
+        StationPickerSheet(
+            title = if (isHome) s.setHome else s.setWork,
             stations = stations,
             searchResults = searchResults,
             isSearching = isSearchingStations,
             onSearchStations = onSearchStations,
             currentLocationStation = currentLocationStation,
             onUseCurrentLocation = {
-                pendingGpsSlot = slot
-                locationPermissionLauncher.launch(
-                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                )
+                requestLocationForPlace(slot)
                 editingPlaceSlot = null
             },
-            onSelectPlace = { station ->
+            autoFocusSearch = true,
+            searchPlaceholder = if (isHome) s.searchHomePlaceholder else s.searchWorkPlaceholder,
+            onClearSavedPlace = if (currentPlace != null) {
+                {
+                    if (isHome) onClearHome() else onClearWork()
+                    editingPlaceSlot = null
+                }
+            } else {
+                null
+            },
+            onSelect = { station ->
                 onSetPlace(slot, station)
                 editingPlaceSlot = null
             },
-            onClearPlace = {
-                if (slot == PlaceSlot.HOME) onClearHome() else onClearWork()
-                editingPlaceSlot = null
-            },
             onDismiss = { editingPlaceSlot = null },
+            origin = placeSheetOrigin,
         )
     }
 }
 
 @Composable
-private fun SettingsToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.NotificationsActive,
-) {
-    val c = Nanar.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+private fun SettingsHero2(versionText: String) {
+    val c = NanarDesign.colors
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        IconDisc(
-            icon = icon,
-            tint = if (checked) c.amber else c.textSecondary,
-            container = if (checked) c.amberContainer else c.cardElevated,
-            size = 36.dp,
-            iconSize = 18.dp,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Rounded.Settings, contentDescription = null, tint = c.signal, modifier = Modifier.size(15.dp))
+            Text(text = versionText, style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
         }
-        OneUiSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.semantics { contentDescription = title },
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = c.textPrimary,
         )
     }
 }

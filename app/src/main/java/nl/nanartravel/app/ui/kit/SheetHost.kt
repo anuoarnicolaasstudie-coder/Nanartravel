@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.ceil
 import kotlin.math.max
-import nl.nanartravel.app.ui.components.LocalNanarPowerState
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.motion.LocalAmbientClock

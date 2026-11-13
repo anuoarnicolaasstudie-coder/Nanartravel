@@ -19,7 +19,7 @@ Full UI layer rebuild on `minSdk 37` (Android 17+), starting at `1.0.0-alpha01` 
 - [x] R6. `ui/journey/` (timeline, lite-mode map card, footer capsule, live map page with glass-without-backdrop controls, `JourneyPreviews`). Version 1.0.0-alpha05 (22).
 - [x] R7. `ui/departures2/` (station header, board rows, expanding details, mode chips, Departures/Arrivals segment, station dock, `DeparturesPreviews`). Version 1.0.0-alpha05 (22).
 - [x] R8. `ui/saved2/`, `ui/settings2/`, and `widget/` + `alerts/` Obsidian/Porcelain colour tokens. Version 1.0.0-alpha06 (23).
-- [ ] R9. Remove old `ui/components/*`, `ui/glass/*`, `ui/theme/*`, old screens; rename `*2` packages back; update `NanartravelPreviews.kt`, `HANDOFF.md`, `CLAUDE.md`.
+- [x] R9. Remove old `ui/components/*`, `ui/glass/*`, `ui/theme/*`, old screens; rename `*2` packages back; update `NanartravelPreviews.kt`, `HANDOFF.md`, `CLAUDE.md`. Version 1.0.0-alpha07 (24).
 - [x] R9b. `util/FieldTraces.kt` (`ProfilingManager` triggers), `ui/settings2/TracesCard.kt`, `FileProvider` manifest path, `FieldTraceIndexTest`. Version 1.0.0-alpha06 (23).
 - [ ] R10. Measure & polish (`gfxinfo` on emulator & phone with user OK, idle frames, contrast check, Perfetto cold-start trace).
 

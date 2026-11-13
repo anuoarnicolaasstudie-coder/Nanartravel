@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import java.time.LocalTime
 import kotlin.math.roundToInt
-import nl.nanartravel.app.ui.components.LocalNanarPowerState
 import nl.nanartravel.app.ui.motion.LocalAmbientClock
 import nl.nanartravel.app.ui.motion.NanarSprings
 

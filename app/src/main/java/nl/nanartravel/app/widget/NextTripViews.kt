@@ -9,7 +9,7 @@ import nl.nanartravel.app.MainActivity
 import nl.nanartravel.app.R
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.repository.SavedRoute
-import nl.nanartravel.app.ui.components.MINOR_DELAY_MINUTES
+import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.duration
 import nl.nanartravel.app.ui.i18n.lineName

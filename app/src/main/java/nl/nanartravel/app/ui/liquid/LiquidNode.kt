@@ -36,10 +36,8 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import nl.nanartravel.app.ui.components.LocalNanarPowerState
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.LocalReducedMotion
-import nl.nanartravel.app.ui.glass.GlassIntensity
-import nl.nanartravel.app.ui.glass.LocalGlassIntensity
 import nl.nanartravel.app.ui.motion.AmbientClock
 import nl.nanartravel.app.ui.motion.LocalAmbientClock
 

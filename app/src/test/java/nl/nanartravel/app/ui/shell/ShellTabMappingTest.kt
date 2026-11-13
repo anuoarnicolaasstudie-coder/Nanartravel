@@ -1,6 +1,5 @@
 package nl.nanartravel.app.ui.shell
 
-import nl.nanartravel.app.ui.components.AppTab
 import nl.nanartravel.app.ui.kit.LiquidTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
