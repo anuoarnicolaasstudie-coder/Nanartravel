@@ -1,0 +1,83 @@
+package nl.nanartravel.app.ui.liquid
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.ui.glass.GlassIntensity
+
+/**
+ * The six liquid glass material presets. All numbers match the Liquid One UI specification
+ * and stay within the Android Liquid Glass guide ranges.
+ */
+enum class LiquidMaterial(
+    val frost: Dp,
+    val refraction: Float,
+    val curve: Float,
+    val edge: Float,
+    val saturation: Float,
+    val dispersion: Float,
+) {
+    Chrome(frost = 10.dp, refraction = 0.10f, curve = 0.25f, edge = 0.10f, saturation = 1.30f, dispersion = 0.04f),
+    Dock(frost = 14.dp, refraction = 0.06f, curve = 0.18f, edge = 0.08f, saturation = 1.25f, dispersion = 0.03f),
+    Panel(frost = 12.dp, refraction = 0.08f, curve = 0.22f, edge = 0.10f, saturation = 1.30f, dispersion = 0.04f),
+    Control(frost = 6.dp, refraction = 0.14f, curve = 0.30f, edge = 0.14f, saturation = 1.35f, dispersion = 0.05f),
+    Lens(frost = 1.dp, refraction = 0.18f, curve = 0.35f, edge = 0.15f, saturation = 1.40f, dispersion = 0.05f),
+    Sheet(frost = 28.dp, refraction = 0.03f, curve = 0.12f, edge = 0.08f, saturation = 1.20f, dispersion = 0.02f),
+}
+
+/** Mutable draw-phase configuration scope for [Modifier.liquid]. */
+class LiquidScope {
+    var frost: Dp = LiquidMaterial.Dock.frost
+    var refraction: Float = LiquidMaterial.Dock.refraction
+    var curve: Float = LiquidMaterial.Dock.curve
+    var edge: Float = LiquidMaterial.Dock.edge
+    var saturation: Float = LiquidMaterial.Dock.saturation
+    var dispersion: Float = LiquidMaterial.Dock.dispersion
+    var shape: Shape = DefaultShape
+    var tint: Color = Color.Transparent
+    var fallbackTint: Color = Color.Unspecified
+    var alpha: Float = 1f
+    var press: LiquidPressState? = null
+    var debugRim: Boolean = false
+
+    fun material(m: LiquidMaterial) {
+        frost = m.frost
+        refraction = m.refraction
+        curve = m.curve
+        edge = m.edge
+        saturation = m.saturation
+        dispersion = m.dispersion
+    }
+
+    internal fun reset() {
+        material(LiquidMaterial.Dock)
+        shape = DefaultShape
+        tint = Color.Transparent
+        fallbackTint = Color.Unspecified
+        alpha = 1f
+        press = null
+        debugRim = false
+    }
+
+    private companion object {
+        val DefaultShape = RoundedCornerShape(28.dp)
+    }
+}
+
+internal fun scaleFrost(frost: Dp, intensity: GlassIntensity): Dp =
+    (frost.value * intensity.frostScale).coerceIn(0f, 40f).dp
+
+internal fun scaleRefraction(refraction: Float, intensity: GlassIntensity): Float =
+    (refraction * intensity.bendScale).coerceIn(0f, 0.25f)
+
+internal fun scaleTint(tint: Color, intensity: GlassIntensity): Color =
+    if (intensity == GlassIntensity.BALANCED) {
+        tint
+    } else {
+        tint.copy(alpha = (tint.alpha * intensity.tintScale).coerceIn(0f, 0.97f))
+    }
+
+/** Downsamples backdrop recording: 0.5x up to 16 dp frost, 0.25x for heavier frost (sheets). */
+internal fun downsampleForFrost(frost: Dp): Float = if (frost <= 16.dp) 0.5f else 0.25f

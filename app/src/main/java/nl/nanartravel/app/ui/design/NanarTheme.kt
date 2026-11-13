@@ -1,0 +1,250 @@
+package nl.nanartravel.app.ui.design
+
+import android.animation.ValueAnimator
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import nl.nanartravel.app.data.repository.ThemeMode
+
+/**
+ * Tokens for [LivingCanvas] colour fields: content-driven glows capped so small text keeps >= 4.5:1 contrast.
+ */
+@Immutable
+data class CanvasFieldTokens(
+    val maxAlpha: Float,
+    val sheen: Color,
+    val primary: Color,
+    val secondary: Color,
+    val tertiary: Color,
+)
+
+/**
+ * Obsidian (dark) and Porcelain (light) palette for Nanartravel 1.0 Liquid One UI.
+ * Neutral monochrome glass with ink primary actions and one glacier-blue [signal] colour.
+ */
+@Immutable
+data class NanarDesignColors(
+    val isDark: Boolean,
+    val canvas: Color,
+    val card: Color,
+    val cardElevated: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textTertiary: Color,
+    val ink: Color,
+    val onInk: Color,
+    val signal: Color,
+    val onSignal: Color,
+    val signalContainer: Color,
+    val onSignalContainer: Color,
+    val onTime: Color,
+    val onTimeContainer: Color,
+    val onOnTimeContainer: Color,
+    val amber: Color,
+    val amberContainer: Color,
+    val onAmberContainer: Color,
+    val delayRed: Color,
+    val delayRedContainer: Color,
+    val onDelayRedContainer: Color,
+    val chromeTint: Color,
+    val dockTint: Color,
+    val panelTint: Color,
+    val controlTint: Color,
+    val sheetTintShort: Color,
+    val sheetTintFull: Color,
+    val rimLight: Color,
+    val hairline: Color,
+    val scrim: Color,
+    val canvasFields: CanvasFieldTokens,
+) {
+    /** Sheet glass tint interpolated from short ([heightFraction] = 0) to full height ([heightFraction] = 1). */
+    fun sheetTint(heightFraction: Float): Color =
+        lerp(sheetTintShort, sheetTintFull, heightFraction.coerceIn(0f, 1f))
+}
+
+val ObsidianColors = NanarDesignColors(
+    isDark = true,
+    canvas = Color(0xFF050507),
+    card = Color.White.copy(alpha = 0.07f),
+    cardElevated = Color.White.copy(alpha = 0.11f),
+    textPrimary = Color(0xFFFFFFFF),
+    textSecondary = Color(0xFFB4B4BC),
+    textTertiary = Color(0xFF9A9AA2),
+    ink = Color(0xFFFFFFFF),
+    onInk = Color(0xFF000000),
+    signal = Color(0xFF5AA9FF),
+    onSignal = Color(0xFF000000),
+    signalContainer = Color(0xFF5AA9FF).copy(alpha = 0.18f),
+    onSignalContainer = Color(0xFF80BDFF),
+    onTime = Color(0xFF34D399),
+    onTimeContainer = Color(0xFF34D399).copy(alpha = 0.18f),
+    onOnTimeContainer = Color(0xFF34D399),
+    amber = Color(0xFFFFB547),
+    amberContainer = Color(0xFFFFB547).copy(alpha = 0.18f),
+    onAmberContainer = Color(0xFFFFB547),
+    delayRed = Color(0xFFFF6B61),
+    delayRedContainer = Color(0xFFFF6B61).copy(alpha = 0.18f),
+    onDelayRedContainer = Color(0xFFFF8F87),
+    chromeTint = Color(0xFF1C1C21).copy(alpha = 0.42f),
+    dockTint = Color(0xFF1C1C21).copy(alpha = 0.60f),
+    panelTint = Color(0xFF1C1C21).copy(alpha = 0.50f),
+    controlTint = Color(0xFF1C1C21).copy(alpha = 0.34f),
+    sheetTintShort = Color(0xFF111114).copy(alpha = 0.55f),
+    sheetTintFull = Color(0xFF111114).copy(alpha = 0.82f),
+    rimLight = Color.White.copy(alpha = 0.38f),
+    hairline = Color.White.copy(alpha = 0.08f),
+    scrim = Color.Black.copy(alpha = 0.35f),
+    canvasFields = CanvasFieldTokens(
+        maxAlpha = 0.28f,
+        sheen = Color.White.copy(alpha = 0.06f),
+        primary = Color(0xFF5AA9FF),
+        secondary = Color(0xFF8B6CFF),
+        tertiary = Color(0xFFFFB547),
+    ),
+)
+
+val PorcelainColors = NanarDesignColors(
+    isDark = false,
+    canvas = Color(0xFFF2F3F5),
+    card = Color.White.copy(alpha = 0.78f),
+    cardElevated = Color.Black.copy(alpha = 0.05f),
+    textPrimary = Color(0xFF0A0A0C),
+    textSecondary = Color(0xFF45454D),
+    textTertiary = Color(0xFF5A5A63),
+    ink = Color(0xFF0A0A0C),
+    onInk = Color(0xFFFFFFFF),
+    signal = Color(0xFF0055C8),
+    onSignal = Color(0xFFFFFFFF),
+    signalContainer = Color(0xFF0055C8).copy(alpha = 0.18f),
+    onSignalContainer = Color(0xFF003E96),
+    onTime = Color(0xFF066A36),
+    onTimeContainer = Color(0xFF066A36).copy(alpha = 0.18f),
+    onOnTimeContainer = Color(0xFF044D27),
+    amber = Color(0xFF845000),
+    amberContainer = Color(0xFF845000).copy(alpha = 0.18f),
+    onAmberContainer = Color(0xFF5E3800),
+    delayRed = Color(0xFFB21E29),
+    delayRedContainer = Color(0xFFB21E29).copy(alpha = 0.18f),
+    onDelayRedContainer = Color(0xFF82121B),
+    chromeTint = Color.White.copy(alpha = 0.52f),
+    dockTint = Color.White.copy(alpha = 0.68f),
+    panelTint = Color.White.copy(alpha = 0.60f),
+    controlTint = Color.White.copy(alpha = 0.44f),
+    sheetTintShort = Color.White.copy(alpha = 0.64f),
+    sheetTintFull = Color.White.copy(alpha = 0.88f),
+    rimLight = Color.White.copy(alpha = 0.95f),
+    hairline = Color.Black.copy(alpha = 0.07f),
+    scrim = Color.Black.copy(alpha = 0.18f),
+    canvasFields = CanvasFieldTokens(
+        maxAlpha = 0.22f,
+        sheen = Color(0xFFE6EEFF).copy(alpha = 0.10f),
+        primary = Color(0xFF0055C8),
+        secondary = Color(0xFF7C5CFF),
+        tertiary = Color(0xFFFFB020),
+    ),
+)
+
+val NanarTypography = Typography(
+    displayMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 50.sp, letterSpacing = (-0.8).sp),
+    displaySmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
+    headlineSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.2).sp),
+    titleLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp),
+    titleMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp),
+    titleSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
+    bodyLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 19.sp),
+    bodySmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
+    labelLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp),
+    labelMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp),
+)
+
+val LocalNanarDesignColors = staticCompositionLocalOf { ObsidianColors }
+val LocalReducedMotion = staticCompositionLocalOf { false }
+
+/** Shortcut: `NanarDesign.colors.signal`, `NanarDesign.reducedMotion`. */
+object NanarDesign {
+    val colors: NanarDesignColors
+        @Composable @ReadOnlyComposable get() = LocalNanarDesignColors.current
+
+    val reducedMotion: Boolean
+        @Composable @ReadOnlyComposable get() = LocalReducedMotion.current
+
+    val typography: Typography
+        get() = NanarTypography
+}
+
+/** Tracks Android's animator duration scale; returns true when animators are disabled or scaled to 0. */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    if (LocalInspectionMode.current) return false
+    var reduced by remember {
+        mutableStateOf(!ValueAnimator.areAnimatorsEnabled() || ValueAnimator.getDurationScale() == 0f)
+    }
+    DisposableEffect(Unit) {
+        val listener = ValueAnimator.DurationScaleChangeListener { scale ->
+            reduced = scale == 0f || !ValueAnimator.areAnimatorsEnabled()
+        }
+        ValueAnimator.registerDurationScaleChangeListener(listener)
+        onDispose { ValueAnimator.unregisterDurationScaleChangeListener(listener) }
+    }
+    return reduced
+}
+
+@Composable
+fun NanarDesignTheme(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    reducedMotion: Boolean = rememberReducedMotion(),
+    content: @Composable () -> Unit,
+) {
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val c = if (dark) ObsidianColors else PorcelainColors
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = c.signal, onPrimary = c.onSignal, primaryContainer = c.signalContainer,
+            onPrimaryContainer = c.onSignalContainer, secondary = c.amber, background = c.canvas,
+            onBackground = c.textPrimary, surface = c.card, onSurface = c.textPrimary,
+            surfaceVariant = c.cardElevated, onSurfaceVariant = c.textSecondary,
+            surfaceContainerLow = c.card, surfaceContainer = c.card, surfaceContainerHigh = c.cardElevated,
+            outline = c.hairline, outlineVariant = c.hairline, error = c.delayRed,
+        )
+    } else {
+        lightColorScheme(
+            primary = c.signal, onPrimary = c.onSignal, primaryContainer = c.signalContainer,
+            onPrimaryContainer = c.onSignalContainer, secondary = c.amber, background = c.canvas,
+            onBackground = c.textPrimary, surface = c.card, onSurface = c.textPrimary,
+            surfaceVariant = c.cardElevated, onSurfaceVariant = c.textSecondary,
+            surfaceContainerLow = c.card, surfaceContainer = c.card, surfaceContainerHigh = c.cardElevated,
+            outline = c.hairline, outlineVariant = c.hairline, error = c.delayRed,
+        )
+    }
+    CompositionLocalProvider(
+        LocalNanarDesignColors provides c,
+        LocalReducedMotion provides reducedMotion,
+    ) {
+        MaterialTheme(colorScheme = scheme, typography = NanarTypography, content = content)
+    }
+}

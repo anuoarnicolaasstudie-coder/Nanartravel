@@ -1,0 +1,73 @@
+package nl.nanartravel.app.ui.liquid
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.ui.glass.GlassIntensity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LiquidMaterialTest {
+
+    @Test
+    fun allPresetsStayWithinGuideRanges() {
+        LiquidMaterial.entries.forEach { m ->
+            assertTrue("${m.name} frost out of range", m.frost in 0.dp..32.dp)
+            assertTrue("${m.name} refraction out of range", m.refraction in 0f..0.25f)
+            assertTrue("${m.name} curve out of range", m.curve in 0f..0.5f)
+            assertTrue("${m.name} edge out of range", m.edge in 0f..0.3f)
+            assertTrue("${m.name} saturation out of range", m.saturation in 1f..1.6f)
+            assertTrue("${m.name} dispersion out of range", m.dispersion in 0f..0.1f)
+        }
+    }
+
+    @Test
+    fun presetsMatchSpecificationTable() {
+        assertEquals(10.dp, LiquidMaterial.Chrome.frost)
+        assertEquals(0.10f, LiquidMaterial.Chrome.refraction, 0.0001f)
+        assertEquals(14.dp, LiquidMaterial.Dock.frost)
+        assertEquals(0.06f, LiquidMaterial.Dock.refraction, 0.0001f)
+        assertEquals(12.dp, LiquidMaterial.Panel.frost)
+        assertEquals(6.dp, LiquidMaterial.Control.frost)
+        assertEquals(1.dp, LiquidMaterial.Lens.frost)
+        assertEquals(0.18f, LiquidMaterial.Lens.refraction, 0.0001f)
+        assertEquals(28.dp, LiquidMaterial.Sheet.frost)
+        assertEquals(0.03f, LiquidMaterial.Sheet.refraction, 0.0001f)
+    }
+
+    @Test
+    fun intensityScalingClampsSafely() {
+        assertEquals(0.dp, scaleFrost((-4).dp, GlassIntensity.CLEAR))
+        assertEquals(40.dp, scaleFrost(50.dp, GlassIntensity.FROSTED))
+        assertEquals(0f, scaleRefraction(-0.1f, GlassIntensity.CLEAR), 0.0001f)
+        assertEquals(0.25f, scaleRefraction(0.30f, GlassIntensity.CLEAR), 0.0001f)
+
+        val highAlphaTint = Color(0xFF1C1C21).copy(alpha = 0.90f)
+        val frostedAlpha = scaleTint(highAlphaTint, GlassIntensity.FROSTED).alpha
+        assertTrue("frosted alpha clamped <= 0.97f", frostedAlpha <= 0.97f)
+        assertEquals(0.97f, frostedAlpha, 0.005f)
+        assertEquals(0.90f, scaleTint(highAlphaTint, GlassIntensity.BALANCED).alpha, 0.005f)
+    }
+
+    @Test
+    fun downsampleRuleSplitsAtSixteenDp() {
+        assertEquals(0.5f, downsampleForFrost(1.dp), 0.0001f)
+        assertEquals(0.5f, downsampleForFrost(10.dp), 0.0001f)
+        assertEquals(0.5f, downsampleForFrost(14.dp), 0.0001f)
+        assertEquals(0.5f, downsampleForFrost(16.dp), 0.0001f)
+        assertEquals(0.25f, downsampleForFrost(16.1.dp), 0.0001f)
+        assertEquals(0.25f, downsampleForFrost(28.dp), 0.0001f)
+    }
+
+    @Test
+    fun scopeMaterialHelperCopiesPreset() {
+        val scope = LiquidScope()
+        scope.material(LiquidMaterial.Lens)
+        assertEquals(LiquidMaterial.Lens.frost, scope.frost)
+        assertEquals(LiquidMaterial.Lens.refraction, scope.refraction, 0.0001f)
+        assertEquals(LiquidMaterial.Lens.curve, scope.curve, 0.0001f)
+        assertEquals(LiquidMaterial.Lens.edge, scope.edge, 0.0001f)
+        assertEquals(LiquidMaterial.Lens.saturation, scope.saturation, 0.0001f)
+        assertEquals(LiquidMaterial.Lens.dispersion, scope.dispersion, 0.0001f)
+    }
+}

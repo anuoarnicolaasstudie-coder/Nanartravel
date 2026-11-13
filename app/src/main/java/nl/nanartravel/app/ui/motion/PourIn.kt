@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import nl.nanartravel.app.ui.design.LocalReducedMotion
 
 private const val POUR_STEP_MS = 38L
 private const val POUR_ROWS = 7
@@ -27,7 +28,7 @@ private const val POUR_ROWS = 7
  */
 @Composable
 fun Modifier.pourIn(index: Int): Modifier {
-    if (LocalInspectionMode.current || index >= POUR_ROWS) return this
+    if (LocalInspectionMode.current || LocalReducedMotion.current || index >= POUR_ROWS) return this
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         if (index > 0) delay(index * POUR_STEP_MS)
@@ -51,6 +52,7 @@ fun Modifier.pourIn(index: Int): Modifier {
  */
 @Composable
 fun Modifier.changeRipple(key: Any?, color: Color, corner: Float = 0.5f): Modifier {
+    if (LocalReducedMotion.current) return this
     val ring = remember { Animatable(1f) }
     val first = remember { booleanArrayOf(true) }
     LaunchedEffect(key) {

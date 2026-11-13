@@ -20,6 +20,7 @@ class SheetMotion(
     private val scope: CoroutineScope,
     /** The sheet grows out of a control on the screen (and folds back into it) instead of rising from below. */
     private val morphs: Boolean = false,
+    private val reducedMotion: Boolean = false,
     private val onThreshold: () -> Unit,
 ) {
     val offset = Animatable(0f)
@@ -65,11 +66,11 @@ class SheetMotion(
         scope.launch {
             if (morphs) {
                 opened = true
-                morph.animateTo(1f, NanarSprings.fluidMorph())
+                if (reducedMotion) morph.snapTo(1f) else morph.animateTo(1f, NanarSprings.fluidMorph())
             } else {
-                offset.snapTo(hiddenAt)
+                offset.snapTo(if (reducedMotion) 0f else hiddenAt)
                 opened = true
-                offset.animateTo(0f, NanarSprings.settle())
+                if (!reducedMotion) offset.animateTo(0f, NanarSprings.settle())
             }
         }
     }
@@ -98,7 +99,9 @@ class SheetMotion(
         if (closesOnRelease(at, height, velocity)) {
             close(velocity, onClosed)
         } else {
-            scope.launch { offset.animateTo(0f, NanarSprings.settle(), velocity) }
+            scope.launch {
+                if (reducedMotion) offset.snapTo(0f) else offset.animateTo(0f, NanarSprings.settle(), velocity)
+            }
         }
     }
 
@@ -113,9 +116,10 @@ class SheetMotion(
         dragTarget = null
         scope.launch {
             if (foldBack) {
-                morph.animateTo(0f, NanarSprings.fluidMorph())
+                if (reducedMotion) morph.snapTo(0f) else morph.animateTo(0f, NanarSprings.fluidMorph())
             } else {
-                offset.animateTo(height, NanarSprings.settle(), velocity.coerceAtLeast(0f))
+                if (reducedMotion) offset.snapTo(height)
+                else offset.animateTo(height, NanarSprings.settle(), velocity.coerceAtLeast(0f))
             }
         }.invokeOnCompletion {
                 closed = true

@@ -21,6 +21,7 @@ import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.sin
 import kotlinx.coroutines.flow.collectLatest
+import nl.nanartravel.app.ui.design.LocalReducedMotion
 
 /**
  * One clock for everything that moves by itself: glows drifting, glass light wandering, live dots breathing. However
@@ -102,8 +103,9 @@ val LocalAmbientClock = staticCompositionLocalOf { AmbientClock.Still }
 fun rememberAmbientClock(lowPower: Boolean): AmbientClock {
     val clock = remember { AmbientClock() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(clock, lowPower, lifecycle) {
-        if (lowPower) {
+    val paused = lowPower || LocalReducedMotion.current
+    LaunchedEffect(clock, paused, lifecycle) {
+        if (paused) {
             clock.running = false
             return@LaunchedEffect
         }

@@ -9,16 +9,86 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.min
+import nl.nanartravel.app.ui.liquid.LiquidPressState
 
-/** Where the finger is on a pressed control, and how lit and how stretched the control is. */
+/** Pure output of [TactileMath.computeJelly]. */
+data class JellyTransform(
+    val translationX: Float,
+    val translationY: Float,
+    val scaleX: Float,
+    val scaleY: Float,
+)
+
+/** Pure output of [TactileMath.computeTilt]. */
+data class TiltTransform(
+    val rotationX: Float,
+    val rotationY: Float,
+)
+
+/** Pure math for tactile lean, jelly follow, and blooming press light. */
+object TactileMath {
+    val ZeroJelly = JellyTransform(0f, 0f, 1f, 1f)
+    val ZeroTilt = TiltTransform(0f, 0f)
+
+    fun computeJelly(
+        dx: Float,
+        dy: Float,
+        width: Float,
+        height: Float,
+        reachPx: Float,
+        amount: Float,
+        lean: Float,
+    ): JellyTransform {
+        if (lean <= 0f || amount <= 0f || width <= 0f || height <= 0f || dx.isNaN() || dy.isNaN()) {
+            return ZeroJelly
+        }
+        val reach = reachPx * amount
+        val tx = (dx * 0.12f * amount).coerceIn(-reach, reach) * lean
+        val ty = (dy * 0.12f * amount).coerceIn(-reach, reach) * lean
+        val nx = (abs(dx) / (width / 2f)).coerceAtMost(1f) * amount * lean
+        val ny = (abs(dy) / (height / 2f)).coerceAtMost(1f) * amount * lean
+        return JellyTransform(
+            translationX = tx,
+            translationY = ty,
+            scaleX = 1f + 0.035f * nx - 0.015f * ny,
+            scaleY = 1f + 0.035f * ny - 0.015f * nx,
+        )
+    }
+
+    fun computeTilt(
+        downX: Float,
+        downY: Float,
+        width: Float,
+        height: Float,
+        degrees: Float,
+        lean: Float,
+    ): TiltTransform {
+        val t = degrees * lean
+        if (t == 0f || downX.isNaN() || downY.isNaN() || width <= 0f || height <= 0f) {
+            return ZeroTilt
+        }
+        val nx = ((downX / width - 0.5f) * 2f).coerceIn(-1f, 1f)
+        val ny = ((downY / height - 0.5f) * 2f).coerceIn(-1f, 1f)
+        return TiltTransform(rotationX = ny * t, rotationY = -nx * t)
+    }
+
+    fun computeLightRadius(maxDimension: Float, ringProgress: Float): Float =
+        (maxDimension * (0.45f + 0.6f * ringProgress.coerceIn(0f, 1f))).coerceAtLeast(1f)
+}
+
+/** Where the finger is on a pressed control, and how lit and stretched the control is. */
 @Stable
 internal class PressState {
     val scale = Animatable(1f)
@@ -34,78 +104,98 @@ internal class PressState {
     val x = mutableFloatStateOf(Float.NaN)
     val y = mutableFloatStateOf(Float.NaN)
 
+    val isSpringing: Boolean
+        get() = scale.isRunning || lean.isRunning || light.isRunning || ring.isRunning
+
     companion object {
         const val HELD_LIGHT = 1.6f
     }
 }
 
-/**
- * Follows the finger on the control without taking its touches: the click, the scroll and the drags around it go on
- * as before. Only positions are read, at the earliest pass.
- */
-internal fun Modifier.followFinger(state: PressState): Modifier = pointerInput(state) {
+/** Follows the finger without consuming touches so clicks, scrolls, and drags continue untouched. */
+internal fun Modifier.followFinger(
+    state: PressState,
+    liquidPress: LiquidPressState? = null,
+): Modifier = pointerInput(state, liquidPress) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         state.downX.floatValue = down.position.x
         state.downY.floatValue = down.position.y
         state.x.floatValue = down.position.x
         state.y.floatValue = down.position.y
+        liquidPress?.setPosition(down.position.x, down.position.y)
         while (true) {
             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
             if (!change.pressed) break
             state.x.floatValue = change.position.x
             state.y.floatValue = change.position.y
+            liquidPress?.setPosition(change.position.x, change.position.y)
         }
     }
 }
 
-/**
- * Liquid controls give like jelly: while held, the control slides a little toward the finger and stretches along the
- * way it is pulled, then springs back with everything else. [amount] is 1 for buttons, less for large cards.
- */
 internal fun GraphicsLayerScope.jelly(state: PressState, amount: Float) {
-    val held = state.lean.value
-    if (held <= 0f || state.downX.floatValue.isNaN() || size.width <= 0f) return
-    val reach = 5.dp.toPx() * amount
-    val dx = state.x.floatValue - state.downX.floatValue
-    val dy = state.y.floatValue - state.downY.floatValue
-    translationX = (dx * 0.12f).coerceIn(-reach, reach) * held
-    translationY = (dy * 0.12f).coerceIn(-reach, reach) * held
-    val nx = (abs(dx) / (size.width / 2f)).coerceAtMost(1f) * amount * held
-    val ny = (abs(dy) / (size.height / 2f)).coerceAtMost(1f) * amount * held
-    scaleX *= 1f + 0.035f * nx - 0.015f * ny
-    scaleY *= 1f + 0.035f * ny - 0.015f * nx
+    if (state.downX.floatValue.isNaN()) return
+    val t = TactileMath.computeJelly(
+        dx = state.x.floatValue - state.downX.floatValue,
+        dy = state.y.floatValue - state.downY.floatValue,
+        width = size.width,
+        height = size.height,
+        reachPx = 5.dp.toPx(),
+        amount = amount,
+        lean = state.lean.value,
+    )
+    translationX = t.translationX
+    translationY = t.translationY
+    scaleX *= t.scaleX
+    scaleY *= t.scaleY
 }
 
-/**
- * The light that blooms where the finger lands (the glass "lit from within"), builds while held, and spreads into a
- * fading ring when let go. Drawn over the control, in a rounded shape that fits buttons, pills and cards.
- */
+/** Draws the blooming light while held and an expanding fading ring on release. */
 internal fun Modifier.pressLight(state: PressState, color: Color): Modifier = drawWithContent {
     drawContent()
     val light = state.light.value
-    if (light <= 0.004f || state.x.floatValue.isNaN()) return@drawWithContent
+    val ring = state.ring.value
+    if (state.x.floatValue.isNaN() || (light <= 0.004f && (ring <= 0.004f || ring >= 0.996f))) return@drawWithContent
     val centre = Offset(state.x.floatValue, state.y.floatValue)
-    val radius = size.maxDimension * (0.45f + 0.6f * state.ring.value)
+    val radius = TactileMath.computeLightRadius(size.maxDimension, ring)
     val corner = min(size.minDimension / 2f, 28.dp.toPx())
-    drawRoundRect(
-        brush = Brush.radialGradient(
-            0f to color.copy(alpha = (color.alpha * light).coerceAtMost(1f)),
-            1f to Color.Transparent,
-            center = centre,
-            radius = radius.coerceAtLeast(1f),
-        ),
-        cornerRadius = CornerRadius(corner),
-    )
+    if (light > 0.004f) {
+        drawRoundRect(
+            brush = Brush.radialGradient(
+                0f to color.copy(alpha = (color.alpha * light).coerceAtMost(1f)),
+                1f to Color.Transparent,
+                center = centre,
+                radius = radius,
+            ),
+            cornerRadius = CornerRadius(corner),
+        )
+    }
+    if (ring in 0.004f..0.996f) {
+        val clip = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, corner, corner)) }
+        clipPath(clip) {
+            drawCircle(
+                color = color.copy(alpha = (color.alpha * 1.4f * (1f - ring)).coerceAtMost(1f)),
+                radius = size.maxDimension * (0.18f + 0.65f * ring),
+                center = centre,
+                style = Stroke(width = 2.dp.toPx() * (1f - ring * 0.6f)),
+            )
+        }
+    }
 }
 
-/** Cards lean toward the finger: the touched edge goes down, as if pressed into the surface. */
+/** Cards lean toward the finger: the touched edge dips as if pressed into the surface. */
 internal fun GraphicsLayerScope.tilt(state: PressState, degrees: Float) {
-    val t = degrees * state.lean.value
-    if (t == 0f || state.downX.floatValue.isNaN() || size.width <= 0f) return
-    val dx = (state.downX.floatValue / size.width - 0.5f) * 2f
-    val dy = (state.downY.floatValue / size.height - 0.5f) * 2f
-    rotationY = -dx.coerceIn(-1f, 1f) * t
-    rotationX = dy.coerceIn(-1f, 1f) * t
+    val t = TactileMath.computeTilt(
+        downX = state.downX.floatValue,
+        downY = state.downY.floatValue,
+        width = size.width,
+        height = size.height,
+        degrees = degrees,
+        lean = state.lean.value,
+    )
+    if (t == TactileMath.ZeroTilt) return
+    rotationY = t.rotationY
+    rotationX = t.rotationX
     cameraDistance = 12f * density
 }

@@ -1,0 +1,103 @@
+package nl.nanartravel.app.ui.design
+
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+
+/** Standard corner radii for Liquid One UI containers. */
+object NanarRadii {
+    val Small: Dp = 12.dp
+    val Medium: Dp = 20.dp
+    val Card: Dp = 26.dp
+    val Sheet: Dp = 28.dp
+}
+
+/** True capsule shape whose ends are semicircles. */
+val Capsule: Shape = CircleShape
+
+/**
+ * G2 continuous-corner ("squircle") rectangle matching One UI's smooth corners.
+ * Each corner uses 3 cubic Bézier segments (ease-in from straight edge with zero curvature,
+ * constant-curvature corner arc, ease-out back to straight edge) so curvature never jumps.
+ */
+class Squircle(
+    val topRadius: Dp = NanarRadii.Card,
+    val bottomRadius: Dp = topRadius,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val w = size.width
+        val h = size.height
+        val maxRadius = (minOf(w, h) / 2f) / SPAN
+        val t = with(density) { topRadius.toPx() }.coerceIn(0f, maxRadius)
+        val b = with(density) { bottomRadius.toPx() }.coerceIn(0f, maxRadius)
+        val lt = t * SPAN
+        val lb = b * SPAN
+        val path = Path().apply {
+            moveTo(lt, 0f)
+            lineTo(w - lt, 0f)
+            if (t > 0f) {
+                cubicTo(w - t * EASE_C1, 0f, w - t * EASE_C2, 0f, w - t * JOIN_U, t * JOIN_V)
+                cubicTo(w - t * ARC_C1, t * ARC_C2, w - t * ARC_C2, t * ARC_C1, w - t * JOIN_V, t * JOIN_U)
+                cubicTo(w, t * EASE_C2, w, t * EASE_C1, w, lt)
+            }
+            lineTo(w, h - lb)
+            if (b > 0f) {
+                cubicTo(w, h - b * EASE_C1, w, h - b * EASE_C2, w - b * JOIN_V, h - b * JOIN_U)
+                cubicTo(w - b * ARC_C2, h - b * ARC_C1, w - b * ARC_C1, h - b * ARC_C2, w - b * JOIN_U, h - b * JOIN_V)
+                cubicTo(w - b * EASE_C2, h, w - b * EASE_C1, h, w - lb, h)
+            }
+            lineTo(lb, h)
+            if (b > 0f) {
+                cubicTo(b * EASE_C1, h, b * EASE_C2, h, b * JOIN_U, h - b * JOIN_V)
+                cubicTo(b * ARC_C1, h - b * ARC_C2, b * ARC_C2, h - b * ARC_C1, b * JOIN_V, h - b * JOIN_U)
+                cubicTo(0f, h - b * EASE_C2, 0f, h - b * EASE_C1, 0f, h - lb)
+            }
+            lineTo(0f, lt)
+            if (t > 0f) {
+                cubicTo(0f, t * EASE_C1, 0f, t * EASE_C2, t * JOIN_V, t * JOIN_U)
+                cubicTo(t * ARC_C2, t * ARC_C1, t * ARC_C1, t * ARC_C2, t * JOIN_U, t * JOIN_V)
+                cubicTo(t * EASE_C2, 0f, t * EASE_C1, 0f, lt, 0f)
+            }
+            close()
+        }
+        return Outline.Generic(path)
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is Squircle && other.topRadius == topRadius && other.bottomRadius == bottomRadius
+
+    override fun hashCode(): Int = 31 * topRadius.hashCode() + bottomRadius.hashCode()
+
+    private companion object {
+        const val SPAN = 1.448812f
+        const val EASE_C1 = 1.098812f
+        const val EASE_C2 = 0.845588f
+        const val JOIN_U = 0.628773f
+        const val JOIN_V = 0.078914f
+        const val ARC_C1 = 0.373228f
+        const val ARC_C2 = 0.171925f
+    }
+}
+
+val ChipShape = Squircle(NanarRadii.Small)
+val InnerCardShape = Squircle(NanarRadii.Medium)
+val CardShape = Squircle(NanarRadii.Card)
+val SheetShape = Squircle(NanarRadii.Sheet)
+
+private val GroupedFirst = Squircle(NanarRadii.Card, 0.dp)
+private val GroupedMiddle = Squircle(0.dp, 0.dp)
+private val GroupedLast = Squircle(0.dp, NanarRadii.Card)
+
+/** Shape of row [index] of [count] in a One UI grouped card. */
+fun groupedSquircle(index: Int, count: Int): Squircle = when {
+    count <= 1 -> CardShape
+    index == 0 -> GroupedFirst
+    index == count - 1 -> GroupedLast
+    else -> GroupedMiddle
+}

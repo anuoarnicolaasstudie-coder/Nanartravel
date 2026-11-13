@@ -1,6 +1,8 @@
 package nl.nanartravel.app.ui.motion
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 
 /**
@@ -23,4 +25,19 @@ object NanarSprings {
 
     /** Colour and alpha: no overshoot, which would show as a flash. */
     fun <T> calm(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 220f)
+
+    fun <T> snappyMicro(reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else snappyMicro()
+
+    fun <T> bouncy(reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else bouncy()
+
+    fun <T> fluidMorph(reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else fluidMorph()
+
+    fun <T> settle(reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else settle()
+
+    fun <T> calm(reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else calm()
 }
