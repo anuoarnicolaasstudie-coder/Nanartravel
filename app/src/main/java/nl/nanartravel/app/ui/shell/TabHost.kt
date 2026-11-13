@@ -16,7 +16,7 @@ import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.ui.components.AppTab
-import nl.nanartravel.app.ui.departures.DeparturesScreen
+import nl.nanartravel.app.ui.departures2.DeparturesScreen2
 import nl.nanartravel.app.ui.departures.DeparturesViewModel
 import nl.nanartravel.app.ui.glass.GlassIntensity
 import nl.nanartravel.app.ui.i18n.currentStrings
@@ -24,7 +24,7 @@ import nl.nanartravel.app.ui.kit.LiquidTab
 import nl.nanartravel.app.ui.kit.LocalTabLiquid
 import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.liquid.liquefiable
-import nl.nanartravel.app.ui.planner.PlannerScreen
+import nl.nanartravel.app.ui.planner2.PlannerScreen2
 import nl.nanartravel.app.ui.planner.PlannerViewModel
 import nl.nanartravel.app.ui.saved.SavedScreen
 import nl.nanartravel.app.ui.saved.SavedViewModel
@@ -93,8 +93,13 @@ internal fun ShellTabHost(
             val tabLiquid = tabLiquidStates[tab]
             CompositionLocalProvider(LocalTabLiquid provides tabLiquid) {
                 tabStates.SaveableStateProvider(tab) {
-                    // R4 transitional capture for legacy screens; R5-R8 screens own their liquefiable slot.
-                    val captureMod = tabLiquid?.let { Modifier.fillMaxSize().liquefiable(it) } ?: Modifier.fillMaxSize()
+                    // R4 transitional capture only for legacy screens; R5-R7 LiquidViewingLayout owns its liquefiable slot.
+                    val needsLegacyCapture = tab == LiquidTab.SAVED || tab == LiquidTab.SETTINGS
+                    val captureMod = if (needsLegacyCapture && tabLiquid != null) {
+                        Modifier.fillMaxSize().liquefiable(tabLiquid)
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
                     Box(modifier = captureMod) {
                         when (tab) {
                             LiquidTab.PLANNER ->
@@ -126,7 +131,7 @@ private fun PlannerTabSlot(
 ) {
     val s = currentStrings
     val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
-    PlannerScreen(
+    PlannerScreen2(
         state = plannerState,
         themeMode = themeMode,
         onCycleTheme = onCycleTheme,
@@ -164,7 +169,7 @@ private fun DeparturesTabSlot(
 ) {
     val s = currentStrings
     val departuresState by departuresVm.uiState.collectAsStateWithLifecycle()
-    DeparturesScreen(
+    DeparturesScreen2(
         state = departuresState,
         themeMode = themeMode,
         onCycleTheme = onCycleTheme,

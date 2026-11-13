@@ -15,9 +15,9 @@ Full UI layer rebuild on `minSdk 37` (Android 17+), starting at `1.0.0-alpha01` 
 - [x] R2. `ui/design/` + `ui/motion/` (`NanarTheme` Obsidian/Porcelain, `Shapes` Squircle, `LivingCanvas`, `Tactile`, `PressLight`, `Haptics` + `EnvelopeHaptics`, `FrameRate`, `PaletteContrastTest`, `EnvelopeHapticsTest`, `TactileMathTest`).
 - [x] R3. `ui/kit/` component kit + `ui/i18n/LiquidStrings.kt` + `NavScrubTest` + `KitGallery.kt` 6 light/dark `@Preview`s in `docs/redesign/after/` (`LiquidButton`, chips, `LiquidSwitch`, `LiquidSegmented`, `LiquidCard`, `LargeTitle`, `LiquidDock`, `LiquidNavBar`, `LiquidSheet`/`SheetHost`/`LiquidPage`, `LiquidBanner`/`Snackbar`, `PullToRefresh`, `WheelPicker`, `Skeleton`, `EmptyState`, `Badges`). Version 1.0.0-alpha03 (20).
 - [x] R4. `ui/shell/` (`AppShell`, `TabHost`, `ShellBack`, `ShellPermissions`), per-tab `LiquidState`, old screens hosted inside new shell, `ShellTabMappingTest`. Version 1.0.0-alpha04 (21).
-- [ ] R5. `ui/planner2/` (viewing area, hero, results, dock, sheets growing from dock).
-- [ ] R6. `ui/journey/` (timeline, lite-mode map card, footer capsule, live map page with glass-without-backdrop controls).
-- [ ] R7. `ui/departures2/` (station header, board rows, expanding details, mode chips, Departures/Arrivals segment, station dock).
+- [x] R5. `ui/planner2/` (viewing area, hero, results, dock, sheets growing from dock, `PlannerHelpersTest`, `PlannerPreviews`). Version 1.0.0-alpha05 (22).
+- [x] R6. `ui/journey/` (timeline, lite-mode map card, footer capsule, live map page with glass-without-backdrop controls, `JourneyPreviews`). Version 1.0.0-alpha05 (22).
+- [x] R7. `ui/departures2/` (station header, board rows, expanding details, mode chips, Departures/Arrivals segment, station dock, `DeparturesPreviews`). Version 1.0.0-alpha05 (22).
 - [ ] R8. `ui/saved2/`, `ui/settings2/`, and `widget/` + `alerts/` Obsidian/Porcelain colour tokens.
 - [ ] R9. Remove old `ui/components/*`, `ui/glass/*`, `ui/theme/*`, old screens; rename `*2` packages back; update `NanartravelPreviews.kt`, `HANDOFF.md`, `CLAUDE.md`.
 - [ ] R9b. `util/FieldTraces.kt` (`ProfilingManager` triggers), `ui/settings2/TracesCard.kt`, `FileProvider` manifest path, `FieldTraceIndexTest`.
