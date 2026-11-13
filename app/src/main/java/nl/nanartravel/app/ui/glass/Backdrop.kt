@@ -133,13 +133,9 @@ fun Modifier.frostedGlass(
     mask: Brush? = null,
     strokeBrush: Brush? = null,
     alpha: () -> Float = DefaultAlpha,
-    /** Bend the backdrop at the rim, as thick glass does ([GlassShaders]). Only with real blur. */
-    lens: Boolean = false,
-    lensRim: Dp = GlassDepth.Dock.rim,
-    lensBend: Dp = GlassDepth.Dock.bend,
-): Modifier = this then FrostedGlassElement(
-    backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, lens, lensRim, lensBend,
-)
+    /** The liquid optics of this depth ([GlassShaders]): lens, colour split, lit rim, saturation. Null: frost only. */
+    optics: GlassDepth? = null,
+): Modifier = this then FrostedGlassElement(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, optics)
 
 private val DefaultAlpha: () -> Float = { 1f }
 
@@ -152,12 +148,9 @@ private data class FrostedGlassElement(
     val mask: Brush?,
     val strokeBrush: Brush?,
     val alpha: () -> Float,
-    val lens: Boolean,
-    val lensRim: Dp,
-    val lensBend: Dp,
+    val optics: GlassDepth?,
 ) : ModifierNodeElement<FrostedGlassNode>() {
-    override fun create() =
-        FrostedGlassNode(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, lens, lensRim, lensBend)
+    override fun create() = FrostedGlassNode(backdrop, shape, tint, fallbackTint, blurRadius, mask, strokeBrush, alpha, optics)
 
     override fun update(node: FrostedGlassNode) {
         node.backdrop = backdrop
@@ -168,9 +161,7 @@ private data class FrostedGlassElement(
         node.mask = mask
         node.strokeBrush = strokeBrush
         node.alpha = alpha
-        node.lens = lens
-        node.lensRim = lensRim
-        node.lensBend = lensBend
+        node.optics = optics
         node.invalidateOutline()
         node.invalidateDraw()
     }
@@ -189,9 +180,7 @@ private class FrostedGlassNode(
     var mask: Brush?,
     var strokeBrush: Brush?,
     var alpha: () -> Float,
-    var lens: Boolean,
-    var lensRim: Dp,
-    var lensBend: Dp,
+    var optics: GlassDepth?,
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
 
     /** What the blur layer's effect was made for, so it is only made again when that changes. */
@@ -264,25 +253,25 @@ private class FrostedGlassNode(
     }
 
     /**
-     * The blur, and with [lens] on Android 13+ the rim lens after it. The lens works in the layer's own pixels: the
-     * glass sits at minus [left], [top] there, scaled by [BLUR_INPUT_SCALE].
+     * The blur, and with [optics] the liquid optics after it ([GlassShaders.liquid]). They work in the layer's own
+     * pixels: the glass sits at minus [left], [top] there, scaled by [BLUR_INPUT_SCALE].
      */
     private fun ContentDrawScope.applyEffect(layer: GraphicsLayer, blurPx: Float, left: Float, top: Float) {
         val s = BLUR_INPUT_SCALE
-        val withLens = lens
+        val depth = optics?.takeIf { it.lens }
         val radius = when (val o = outline) {
             is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x
             is Outline.Rectangle -> 0f
             else -> size.minDimension * 0.3f
         }.coerceAtMost(size.minDimension / 2f)
-        val bendScale = currentValueOf(LocalGlassIntensity).bendScale
-        val rim = lensRim.toPx() * s
-        val bend = lensBend.toPx() * s * bendScale
-        val key = floatArrayOf(blurPx, if (withLens) 1f else 0f, -left * s, -top * s, size.width * s, size.height * s, rim, bend)
+        val strength = currentValueOf(LocalGlassIntensity).bendScale
+        val key = floatArrayOf(
+            blurPx, depth?.ordinal?.toFloat() ?: -1f, -left * s, -top * s, size.width * s, size.height * s, strength, radius,
+        )
         if (key.contentEquals(effectKey) && appliedBlurPx == blurPx) return
         key.copyInto(effectKey)
         appliedBlurPx = blurPx
-        if (!withLens) {
+        if (depth == null) {
             layer.renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
             return
         }
@@ -290,8 +279,7 @@ private class FrostedGlassNode(
         val y0 = -top * s
         val rect = floatArrayOf(x0, y0, x0 + size.width * s, y0 + size.height * s)
         val blur = android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP)
-        layer.renderEffect = GlassShaders.lensAfter(blur, rect, radius * s, rim, bend)
-            .asComposeRenderEffect()
+        layer.renderEffect = GlassShaders.liquid(depth, rect, radius * s, density, s, strength, blur).asComposeRenderEffect()
     }
 
     private fun ContentDrawScope.resolveOutline(): Outline {
@@ -321,7 +309,8 @@ private class FrostedGlassNode(
         )
         val origin = Offset(size.width / 2f - centerInSource.x, size.height / 2f - centerInSource.y)
 
-        val blurPx = blurRadius.toPx()
+        // The traveller's glass intensity: clear glass has less frost, frosted more.
+        val blurPx = blurRadius.toPx() * currentValueOf(LocalGlassIntensity).frostScale
         val left = floor(max(-blurPx, origin.x))
         val top = floor(max(-blurPx, origin.y))
         val right = ceil(min(size.width + blurPx, origin.x + sourceCoordinates.size.width))
@@ -329,10 +318,8 @@ private class FrostedGlassNode(
         if (right <= left || bottom <= top) return null
 
         val layer = blurLayer
-            ?: currentValueOf(LocalGraphicsContext).createGraphicsLayer().also {
-                it.colorFilter = VibrancyFilter
-                blurLayer = it
-            }
+            ?: currentValueOf(LocalGraphicsContext).createGraphicsLayer().also { blurLayer = it }
+        layer.colorFilter = saturationFilter(optics?.saturation ?: DEFAULT_SATURATION)
         val scaledBlurPx = (blurPx * BLUR_INPUT_SCALE).coerceAtLeast(1f)
         applyEffect(layer, scaledBlurPx, left, top)
         val scaledW = max(1, ceil((right - left) * BLUR_INPUT_SCALE).toInt())
@@ -350,12 +337,17 @@ private class FrostedGlassNode(
     }
 }
 
-/** Frosted glass reads as colourful rather than grey because the backdrop is saturated a little. */
-private val VibrancyFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) })
+/** Frosted glass reads as colourful rather than grey because the backdrop keeps a little extra colour. */
+private const val DEFAULT_SATURATION = 1.35f
+private val saturationFilters = HashMap<Float, ColorFilter>()
+
+private fun saturationFilter(saturation: Float): ColorFilter = saturationFilters.getOrPut(saturation) {
+    ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) })
+}
 
 /**
  * The complete floating glass look shared by the bar, its action button, the dock and the alert banner: soft shadow,
- * blurred backdrop, and an edge that catches the light ([specularBorder]). [lens] adds the rim lens.
+ * blurred backdrop, and an edge that catches the light ([specularBorder]). A [depth] adds its liquid optics.
  */
 fun Modifier.glassSurface(
     colors: NanarColors,
@@ -364,10 +356,8 @@ fun Modifier.glassSurface(
     tint: Color = colors.glassTint,
     fallbackTint: Color = colors.glassFallback,
     alpha: () -> Float = DefaultAlpha,
-    lens: Boolean = false,
-    blurRadius: Dp = GlassDepth.Dock.blur,
-    lensRim: Dp = GlassDepth.Dock.rim,
-    lensBend: Dp = GlassDepth.Dock.bend,
+    depth: GlassDepth? = null,
+    blurRadius: Dp = depth?.blur ?: GlassDepth.Dock.blur,
 ): Modifier = this
     .dropShadow(shape) {
         val a = alpha().coerceIn(0f, 1f)
@@ -383,9 +373,7 @@ fun Modifier.glassSurface(
         fallbackTint = fallbackTint,
         alpha = alpha,
         blurRadius = blurRadius,
-        lens = lens,
-        lensRim = lensRim,
-        lensBend = lensBend,
+        optics = depth,
     )
     // The edge catches the one light all glass shares, and follows it as it wanders and as the screen scrolls.
     .specularBorder(colors, shape)

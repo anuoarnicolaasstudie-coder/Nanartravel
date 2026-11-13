@@ -20,5 +20,5 @@ fun Modifier.liquidGlass(
     alpha: () -> Float = { 1f },
 ): Modifier = glassSurface(
     colors, backdrop, shape, tint, fallbackTint, alpha,
-    lens = depth.lens, blurRadius = depth.blur, lensRim = depth.rim, lensBend = depth.bend,
+    depth = depth,
 )

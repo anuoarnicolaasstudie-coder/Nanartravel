@@ -94,7 +94,9 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 - Sheets live in the app's window (`LiquidSheet`). The app behind is blurred once, at a quarter size
   (`SheetBehindBlur`), and that same layer is every sheet's backdrop (`SheetGlass`, lens only): never add a second
   full-screen blur. Inside a sheet, content scrolls under the floating handle and `footer`; add `Modifier.sheetInsets()`
-  inside a sheet's scroll. Glass numbers live in `glass/GlassTokens.kt`, scaled by the traveller's `GlassIntensity`.
+  inside a sheet's scroll. Glass numbers live in `glass/GlassTokens.kt` (frost, refraction, rim, bend,
+  dispersion, edge, saturation per depth), scaled by the traveller's `GlassIntensity`; the optics are one AGSL shader,
+  `GlassShaders.liquid`. No glass library: the engine is ours.
 - Press feedback is `tactileScale` (`motion/`): squish, light under the finger, jelly. New controls get it through
   `PressableSurface` or `oneUiBouncy`; don't build a separate press effect.
 - Nothing can blur the Google map (it draws outside Compose). Controls over the map stay solid.

@@ -336,6 +336,14 @@ Version 0.11.0 (16). The user's four decisions taken as the plan recommended: sh
   the footer). Every press (`tactileScale`, `PressLight.kt`): a light blooms under the finger, builds while held and
   spreads into a ring on release; buttons follow the finger like jelly (cards a third as much), then spring back.
   Off with low power, except the squish.
+- [x] G6b (0.11.1, 2026-11-13, from the user's "Android Liquid Glass Development Guide"). The guide's library
+  (`io.github.fletchmckee.liquid` 1.1.1) needs Kotlin stdlib 2.3.0 and JetBrains Compose 1.10 and would be a second
+  glass engine, against Phase 7's no-new-dependencies rule; its model is ours (`liquefiable` = `backdropSource`,
+  `liquid` = `frostedGlass`). Its optics are now in our shader instead: `GlassShaders.liquid` has a magnifying face
+  (`refraction`), the curved rim (`rim`, `bend`), colour split (`dispersion`) and a rim lit from the top left
+  (`edge`); each `GlassDepth` carries all of them plus `saturation`, within the guide's ranges. Frost is lighter so
+  the glass shows what it bends (Chrome 28 to 16 dp, Dock 24, Panel 20, Control 12), and Clear / Frosted also scale
+  the frost (0.6x / 1.4x). Checked on the emulator in dark mode: shader compiles, no crash, bars and sheets render.
 - [ ] G7. Glass over the map: not done (recommended only if missed).
 - [~] G8. Contrast reasoned for the brightest glow behind a dark sheet (textSecondary about 5:1). Emulator pass
   (release 0.11.0, light and dark): the journey sheet scrolls under the handle and footer with no hard line, the

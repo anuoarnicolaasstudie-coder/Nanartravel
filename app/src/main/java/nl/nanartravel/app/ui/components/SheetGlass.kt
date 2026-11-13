@@ -61,12 +61,13 @@ internal fun Modifier.sheetGlassFill(host: LiquidSheetHost, solid: Boolean, colo
                 }
                 if (pane.lensFor != size) {
                     pane.lensFor = size
-                    val d = GlassDepth.Sheet
-                    glass.renderEffect = GlassShaders.lens(
+                    glass.renderEffect = GlassShaders.liquid(
+                        depth = GlassDepth.Sheet,
                         rect = floatArrayOf(0f, 0f, w.toFloat(), h.toFloat()),
                         radius = 28.dp.toPx() * q,
-                        rim = d.rim.toPx() * q,
-                        bend = d.bend.toPx() * q * intensity.bendScale,
+                        density = density,
+                        scale = q,
+                        strength = intensity.bendScale,
                     ).asComposeRenderEffect()
                 }
                 scale(1f / q, 1f / q, Offset.Zero) { drawLayer(glass) }
