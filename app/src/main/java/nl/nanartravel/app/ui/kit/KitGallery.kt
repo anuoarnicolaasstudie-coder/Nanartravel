@@ -386,3 +386,68 @@ fun KitGallerySheetLightPreview() {
 fun KitGallerySheetDarkPreview() {
     GalleryFrame(ThemeMode.DARK) { SheetShowcase() }
 }
+
+@Composable
+private fun DockMorphShowcase() {
+    val backdrop = rememberLiquidState()
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().liquefiable(backdrop))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            listOf(0f, 0.5f, 1f).forEach { progress ->
+                SectionLabel("LiquidDock morph = $progress")
+                LiquidDock(
+                    collapsed = progress >= 0.5f,
+                    onExpand = {},
+                    liquidState = backdrop,
+                    morphProgressOverride = progress,
+                    compactContent = {
+                        Text(
+                            "Utrecht -> Eindhoven",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NanarDesign.colors.textPrimary,
+                        )
+                    },
+                    expandedContent = {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text(
+                                    "Utrecht -> Eindhoven",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = NanarDesign.colors.textPrimary,
+                                )
+                                Text(
+                                    "Vertrek 08:25 • 2 opties",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NanarDesign.colors.textSecondary,
+                                )
+                            }
+                            LiquidButton("Plan", onClick = {}, size = LiquidButtonSize.S)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Kit Dock Morph — Light", showBackground = true, widthDp = 412, heightDp = 480)
+@Composable
+fun KitGalleryDockMorphLightPreview() {
+    GalleryFrame(ThemeMode.LIGHT) { DockMorphShowcase() }
+}
+
+@Preview(name = "Kit Dock Morph — Dark", showBackground = true, widthDp = 412, heightDp = 480)
+@Composable
+fun KitGalleryDockMorphDarkPreview() {
+    GalleryFrame(ThemeMode.DARK) { DockMorphShowcase() }
+}
