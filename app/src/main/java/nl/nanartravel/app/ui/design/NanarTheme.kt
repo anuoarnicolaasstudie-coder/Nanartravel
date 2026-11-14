@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
@@ -24,6 +25,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.ui.liquid.GlassIntensity
+import nl.nanartravel.app.ui.liquid.LiquidMaterial
+import nl.nanartravel.app.ui.liquid.atIntensity
 
 /**
  * Tokens for [LivingCanvas] colour fields: content-driven glows capped so small text keeps >= 4.5:1 contrast.
@@ -104,7 +108,7 @@ val ObsidianColors = NanarDesignColors(
     delayRed = Color(0xFFFF6B61),
     delayRedContainer = Color(0xFFFF6B61).copy(alpha = 0.18f),
     onDelayRedContainer = Color(0xFFFF8F87),
-    chromeTint = Color(0xFF1C1C21).copy(alpha = 0.42f),
+    chromeTint = Color(0xFF1C1C21).copy(alpha = 0.62f),
     dockTint = Color(0xFF1C1C21).copy(alpha = 0.60f),
     panelTint = Color(0xFF1C1C21).copy(alpha = 0.50f),
     controlTint = Color(0xFF1C1C21).copy(alpha = 0.34f),
@@ -145,7 +149,7 @@ val PorcelainColors = NanarDesignColors(
     delayRed = Color(0xFFB21E29),
     delayRedContainer = Color(0xFFB21E29).copy(alpha = 0.18f),
     onDelayRedContainer = Color(0xFF82121B),
-    chromeTint = Color.White.copy(alpha = 0.52f),
+    chromeTint = Color.White.copy(alpha = 0.72f),
     dockTint = Color.White.copy(alpha = 0.68f),
     panelTint = Color.White.copy(alpha = 0.60f),
     controlTint = Color.White.copy(alpha = 0.44f),
@@ -247,4 +251,36 @@ fun NanarDesignTheme(
     ) {
         MaterialTheme(colorScheme = scheme, typography = NanarTypography, content = content)
     }
+}
+
+/**
+ * Pure Kotlin mirror of [LiquidShader]'s Chrome pipeline: Rec. 709 saturation ([LiquidMaterial.Chrome.saturation]),
+ * luma clamping (`0f..0.30f` dark / `0.65f..1f` light), and [NanarDesignColors.chromeTint] alpha composite.
+ */
+fun compositeChromeColor(
+    backdrop: Color,
+    colors: NanarDesignColors,
+    intensity: GlassIntensity = GlassIntensity.BALANCED,
+): Color {
+    val bg = if (backdrop.alpha < 1f) backdrop.compositeOver(colors.canvas) else backdrop
+    val sat = LiquidMaterial.Chrome.saturation
+    val y = 0.2126f * bg.red + 0.7152f * bg.green + 0.0722f * bg.blue
+    val rSat = (y + (bg.red - y) * sat).coerceIn(0f, 1f)
+    val gSat = (y + (bg.green - y) * sat).coerceIn(0f, 1f)
+    val bSat = (y + (bg.blue - y) * sat).coerceIn(0f, 1f)
+    val ySat = 0.2126f * rSat + 0.7152f * gSat + 0.0722f * bSat
+    val (minLuma, maxLuma) = if (colors.isDark) 0f to 0.30f else 0.65f to 1f
+    val yClamped = ySat.coerceIn(minLuma, maxLuma)
+    val clamped = when {
+        yClamped < ySat -> {
+            val s = yClamped / maxOf(ySat, 0.0001f)
+            Color(rSat * s, gSat * s, bSat * s, 1f)
+        }
+        yClamped > ySat -> {
+            val t = (yClamped - ySat) / maxOf(1f - ySat, 0.0001f)
+            lerp(Color(rSat, gSat, bSat, 1f), Color.White, t)
+        }
+        else -> Color(rSat, gSat, bSat, 1f)
+    }
+    return colors.chromeTint.atIntensity(intensity).compositeOver(clamped)
 }

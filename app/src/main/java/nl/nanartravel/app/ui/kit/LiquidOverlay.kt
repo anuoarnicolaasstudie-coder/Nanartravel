@@ -57,6 +57,8 @@ fun LiquidBanner(
     onDismiss: () -> Unit,
     liquidState: LiquidState?,
     modifier: Modifier = Modifier,
+    blendState: LiquidState? = null,
+    blend: Float = 1f,
 ) {
     val colors = NanarDesign.colors
     val s = currentStrings
@@ -84,6 +86,8 @@ fun LiquidBanner(
                     shape = CardShape
                     tint = glassTint
                     fallbackTint = solidTint
+                    this.blendState = blendState
+                    this.blend = blend
                 }
                 .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -169,6 +173,8 @@ fun LiquidSnackbar(
     liquidState: LiquidState?,
     modifier: Modifier = Modifier,
     onAction: (() -> Unit)? = null,
+    blendState: LiquidState? = null,
+    blend: Float = 1f,
 ) {
     val data = state.current
     val lastData = remember { mutableStateOf(data) }
@@ -203,6 +209,8 @@ fun LiquidSnackbar(
                     shape = Capsule
                     tint = glassTint
                     fallbackTint = glassTint.copy(alpha = 0.95f)
+                    this.blendState = blendState
+                    this.blend = blend
                 }
                 .padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

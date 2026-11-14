@@ -26,6 +26,9 @@ object NanarSprings {
     /** Colour and alpha: no overshoot, which would show as a flash. */
     fun <T> calm(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 220f)
 
+    /** Nav bar bubble glide: smooth travel with minimal overshoot. */
+    fun <T> glide(): SpringSpec<T> = spring(dampingRatio = 0.78f, stiffness = 420f)
+
     fun <T> snappyMicro(reducedMotion: Boolean): FiniteAnimationSpec<T> =
         if (reducedMotion) snap() else snappyMicro()
 
@@ -40,4 +43,7 @@ object NanarSprings {
 
     fun <T> calm(reducedMotion: Boolean): FiniteAnimationSpec<T> =
         if (reducedMotion) snap() else calm()
+
+    fun <T> glide(reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else glide()
 }

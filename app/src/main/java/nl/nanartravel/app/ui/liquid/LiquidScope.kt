@@ -1,10 +1,19 @@
 package nl.nanartravel.app.ui.liquid
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/** Draw-phase lens bubble specification rendered inside a host [Modifier.liquid] shader (e.g. nav bar pill). */
+data class LiquidLensSpec(
+    val rect: () -> Rect,
+    val lift: Float,
+    val amount: Float = 1f,
+)
 
 /**
  * The six liquid glass material presets. All numbers match the Liquid One UI specification
@@ -18,7 +27,7 @@ enum class LiquidMaterial(
     val saturation: Float,
     val dispersion: Float,
 ) {
-    Chrome(frost = 10.dp, refraction = 0.10f, curve = 0.25f, edge = 0.10f, saturation = 1.30f, dispersion = 0.04f),
+    Chrome(frost = 18.dp, refraction = 0.10f, curve = 0.25f, edge = 0.10f, saturation = 1.10f, dispersion = 0.04f),
     Dock(frost = 14.dp, refraction = 0.06f, curve = 0.18f, edge = 0.08f, saturation = 1.25f, dispersion = 0.03f),
     Panel(frost = 12.dp, refraction = 0.08f, curve = 0.22f, edge = 0.10f, saturation = 1.30f, dispersion = 0.04f),
     Control(frost = 6.dp, refraction = 0.14f, curve = 0.30f, edge = 0.14f, saturation = 1.35f, dispersion = 0.05f),
@@ -35,11 +44,32 @@ class LiquidScope {
     var saturation: Float = LiquidMaterial.Dock.saturation
     var dispersion: Float = LiquidMaterial.Dock.dispersion
     var shape: Shape = DefaultShape
-    var tint: Color = Color.Transparent
     var fallbackTint: Color = Color.Unspecified
     var alpha: Float = 1f
     var press: LiquidPressState? = null
     var debugRim: Boolean = false
+    var lens: LiquidLensSpec? = null
+    var blendState: LiquidState? = null
+    var blend: Float = 1f
+
+    private var _lumaRange: ClosedFloatingPointRange<Float> = 0f..1f
+    private var isChrome: Boolean = false
+    private var hasExplicitLumaRange: Boolean = false
+
+    var tint: Color = Color.Transparent
+        set(value) {
+            field = value
+            if (isChrome && !hasExplicitLumaRange) {
+                _lumaRange = chromeLumaRange(value)
+            }
+        }
+
+    var lumaRange: ClosedFloatingPointRange<Float>
+        get() = _lumaRange
+        set(value) {
+            _lumaRange = value
+            hasExplicitLumaRange = true
+        }
 
     fun material(m: LiquidMaterial) {
         frost = m.frost
@@ -48,9 +78,19 @@ class LiquidScope {
         edge = m.edge
         saturation = m.saturation
         dispersion = m.dispersion
+        isChrome = m == LiquidMaterial.Chrome
+        if (!hasExplicitLumaRange) {
+            _lumaRange = if (isChrome) chromeLumaRange(tint) else 0f..1f
+        }
+    }
+
+    fun applyMaterial(material: LiquidMaterial, tint: Color) {
+        material(material)
+        this.tint = tint
     }
 
     internal fun reset() {
+        hasExplicitLumaRange = false
         material(LiquidMaterial.Dock)
         shape = DefaultShape
         tint = Color.Transparent
@@ -58,7 +98,14 @@ class LiquidScope {
         alpha = 1f
         press = null
         debugRim = false
+        lens = null
+        blendState = null
+        blend = 1f
+        _lumaRange = 0f..1f
     }
+
+    private fun chromeLumaRange(tint: Color): ClosedFloatingPointRange<Float> =
+        if (tint.luminance() > 0.5f) 0.65f..1.0f else 0.0f..0.30f
 
     private companion object {
         val DefaultShape = RoundedCornerShape(28.dp)

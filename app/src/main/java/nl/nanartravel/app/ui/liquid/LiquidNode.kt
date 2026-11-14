@@ -1,16 +1,20 @@
 package nl.nanartravel.app.ui.liquid
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -32,6 +36,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.LayoutCoordinates
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -73,7 +78,8 @@ private class LiquidNode(
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
 
     private val scope = LiquidScope()
-    private val effectKey = FloatArray(19) { Float.NaN }
+    private val effectKey = FloatArray(31) { Float.NaN }
+    private val blendPaint = Paint()
     private var backdropLayer: GraphicsLayer? = null
     private var layerLeft = 0f
     private var layerTop = 0f
@@ -141,6 +147,9 @@ private class LiquidNode(
         val lightAngle = if (still) 45f else light.angleDegrees(clock)
         val lightDir = if (still) DefaultLightDir else light.direction(clock)
 
+        val lensSpec = scope.lens
+        val hasShaderLens = (lensSpec?.amount ?: 0f) > 0.001f
+        var drewFallbackLens = false
         if (!lowPower && state != null) {
             val layer = prepareBackdropLayer(state!!, intensity, lightDir, allowBulge = !reducedMotion)
             if (layer != null) {
@@ -149,22 +158,50 @@ private class LiquidNode(
                         scale(1f / layerScale, 1f / layerScale, Offset.Zero) { drawLayer(layer) }
                     }
                 }
-                drawOutline(outline, scaleTint(scope.tint, intensity), alpha = a)
+                if (!hasShaderLens) {
+                    drawOutline(outline, scaleTint(scope.tint, intensity), alpha = a)
+                }
             } else {
                 drawOutline(outline, resolveFallbackTint(scope), alpha = a)
+                drewFallbackLens = true
             }
         } else if (!lowPower) {
             releaseBackdropLayer()
             drawOutline(outline, scaleTint(scope.tint, intensity), alpha = a)
+            drewFallbackLens = true
         } else {
             releaseBackdropLayer()
             drawOutline(outline, resolveFallbackTint(scope), alpha = a)
+            drewFallbackLens = true
+        }
+        if (drewFallbackLens && lensSpec != null) {
+            clipPath(outlinePath) { drawFallbackLens(lensSpec, a) }
         }
 
         with(resolveInnerShadow(scope.shape)) { draw(size, alpha = a) }
         val fallbackDebug = scope.debugRim && (lowPower || state == null)
         rimDrawer.draw(this, outlinePath, lightAngle, scope.edge, a, fallbackDebug)
         drawContent()
+    }
+
+    private fun DrawScope.drawFallbackLens(lens: LiquidLensSpec, alpha: Float) {
+        val amt = lens.amount.coerceIn(0f, 1f)
+        if (amt <= 0.001f) return
+        val rect = lens.rect()
+        if (rect.width <= 0f || rect.height <= 0f) return
+        val radius = min(rect.width, rect.height) * 0.5f
+        val bubbleColor = if (lens.lift > 0.3f) {
+            Color.White.copy(alpha = 0.92f)
+        } else {
+            Color(0xFF2E2E35).copy(alpha = 0.90f)
+        }
+        drawRoundRect(
+            color = bubbleColor,
+            topLeft = rect.topLeft,
+            size = rect.size,
+            cornerRadius = CornerRadius(radius, radius),
+            alpha = alpha * amt,
+        )
     }
 
     private fun ContentDrawScope.resolveOutline(shape: Shape): Outline {
@@ -195,25 +232,52 @@ private class LiquidNode(
         return created
     }
 
+    private fun ContentDrawScope.originInSelf(sourceCoords: LayoutCoordinates, selfCoords: LayoutCoordinates): Offset {
+        val centerInSource = sourceCoords.localPositionOf(selfCoords, Offset(size.width * 0.5f, size.height * 0.5f))
+        return Offset(size.width * 0.5f - centerInSource.x, size.height * 0.5f - centerInSource.y)
+    }
+
     private fun ContentDrawScope.prepareBackdropLayer(
         liquidState: LiquidState,
         intensity: GlassIntensity,
         lightDir: Offset,
         allowBulge: Boolean,
     ): GraphicsLayer? {
-        val source = liquidState.layer ?: return null
-        val sourceCoords = liquidState.sourceCoordinates?.takeIf { it.isAttached } ?: return null
         val selfCoords = requireLayoutCoordinates().takeIf { it.isAttached } ?: return null
-        val centerInSource = sourceCoords.localPositionOf(selfCoords, Offset(size.width * 0.5f, size.height * 0.5f))
-        val origin = Offset(size.width * 0.5f - centerInSource.x, size.height * 0.5f - centerInSource.y)
+        val primaryLayer = liquidState.layer
+        val primaryCoords = liquidState.sourceCoordinates?.takeIf { it.isAttached }
+        val primaryOrigin = if (primaryLayer != null && primaryCoords != null) originInSelf(primaryCoords, selfCoords) else null
+
+        val secondaryState = scope.blendState?.takeIf { it !== liquidState && scope.blend < 0.999f }
+        val secondaryLayer = secondaryState?.layer
+        val secondaryCoords = secondaryState?.sourceCoordinates?.takeIf { it.isAttached }
+        val secondaryOrigin = if (secondaryLayer != null && secondaryCoords != null) originInSelf(secondaryCoords, selfCoords) else null
+
+        if (primaryOrigin == null && secondaryOrigin == null) return null
 
         val scaledFrost = scaleFrost(scope.frost, intensity)
         val scale = downsampleForFrost(scaledFrost)
         val blurPx = scaledFrost.toPx()
-        val left = floor(max(-blurPx, origin.x))
-        val top = floor(max(-blurPx, origin.y))
-        val right = ceil(min(size.width + blurPx, origin.x + sourceCoords.size.width))
-        val bottom = ceil(min(size.height + blurPx, origin.y + sourceCoords.size.height))
+        var srcLeft = Float.POSITIVE_INFINITY
+        var srcTop = Float.POSITIVE_INFINITY
+        var srcRight = Float.NEGATIVE_INFINITY
+        var srcBottom = Float.NEGATIVE_INFINITY
+        if (primaryOrigin != null && primaryCoords != null) {
+            srcLeft = min(srcLeft, primaryOrigin.x)
+            srcTop = min(srcTop, primaryOrigin.y)
+            srcRight = max(srcRight, primaryOrigin.x + primaryCoords.size.width)
+            srcBottom = max(srcBottom, primaryOrigin.y + primaryCoords.size.height)
+        }
+        if (secondaryOrigin != null && secondaryCoords != null) {
+            srcLeft = min(srcLeft, secondaryOrigin.x)
+            srcTop = min(srcTop, secondaryOrigin.y)
+            srcRight = max(srcRight, secondaryOrigin.x + secondaryCoords.size.width)
+            srcBottom = max(srcBottom, secondaryOrigin.y + secondaryCoords.size.height)
+        }
+        val left = floor(max(-blurPx, srcLeft))
+        val top = floor(max(-blurPx, srcTop))
+        val right = ceil(min(size.width + blurPx, srcRight))
+        val bottom = ceil(min(size.height + blurPx, srcBottom))
         if (right <= left || bottom <= top) return null
 
         val layer = backdropLayer ?: currentValueOf(LocalGraphicsContext).createGraphicsLayer().also { backdropLayer = it }
@@ -227,7 +291,22 @@ private class LiquidNode(
         layer.topLeft = IntOffset.Zero
         layer.record(size = IntSize(scaledW, scaledH)) {
             scale(scale, scale, Offset.Zero) {
-                translate(origin.x - left, origin.y - top) { drawLayer(source) }
+                if (secondaryLayer != null && secondaryOrigin != null) {
+                    translate(secondaryOrigin.x - left, secondaryOrigin.y - top) { drawLayer(secondaryLayer) }
+                }
+                if (primaryLayer != null && primaryOrigin != null) {
+                    val b = scope.blend.coerceIn(0f, 1f)
+                    if (secondaryLayer != null && secondaryOrigin != null && b < 0.999f) {
+                        if (b > 0.001f) {
+                            blendPaint.alpha = b
+                            drawContext.canvas.saveLayer(Rect(0f, 0f, right - left, bottom - top), blendPaint)
+                            translate(primaryOrigin.x - left, primaryOrigin.y - top) { drawLayer(primaryLayer) }
+                            drawContext.canvas.restore()
+                        }
+                    } else {
+                        translate(primaryOrigin.x - left, primaryOrigin.y - top) { drawLayer(primaryLayer) }
+                    }
+                }
             }
         }
         return layer
@@ -254,10 +333,25 @@ private class LiquidNode(
         val py = if (pressAmt > 0.001f) y0 + pressState!!.y.floatValue * s else 0f
         val debug = if (scope.debugRim) 1f else 0f
 
+        val lens = scope.lens
+        val rawLensRect = lens?.rect()
+        val validLens = lens != null && rawLensRect != null &&
+            rawLensRect.width > 0f && rawLensRect.height > 0f && lens.amount > 0.001f
+        val lensAmt = if (validLens) lens!!.amount.coerceIn(0f, 1f) else 0f
+        val lensLift = if (validLens) lens!!.lift else 0f
+        val lx0 = if (validLens) x0 + rawLensRect!!.left * s else 0f
+        val ly0 = if (validLens) y0 + rawLensRect!!.top * s else 0f
+        val lx1 = if (validLens) x0 + rawLensRect!!.right * s else 0f
+        val ly1 = if (validLens) y0 + rawLensRect!!.bottom * s else 0f
+        val lumaRange = scope.lumaRange
+        val barTint = if (lensAmt > 0.001f) scaleTint(scope.tint, intensity) else Color.Transparent
+
         val key = floatArrayOf(
             scaledBlurPx, refraction, scope.curve, scope.dispersion, scope.saturation, scope.edge,
             x0, y0, x1, y1, cachedRadii[0] * s, cachedRadii[1] * s, cachedRadii[2] * s, cachedRadii[3] * s,
             lightDir.x, lightDir.y, px, py, pressAmt + debug * 100f,
+            lx0, ly0, lx1, ly1, lensAmt, lensLift, lumaRange.start, lumaRange.endInclusive,
+            barTint.red, barTint.green, barTint.blue, barTint.alpha,
         )
         if (key.contentEquals(effectKey)) return
         key.copyInto(effectKey)
@@ -283,6 +377,11 @@ private class LiquidNode(
             pressRadiusPx = 24.dp.toPx() * s,
             debugRim = scope.debugRim,
             blur = blur,
+            lensRect = floatArrayOf(lx0, ly0, lx1, ly1),
+            lensAmt = lensAmt,
+            lensLift = lensLift,
+            lumaRange = lumaRange,
+            barTint = barTint,
         ).asComposeRenderEffect()
     }
 

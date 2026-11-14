@@ -1,5 +1,6 @@
 package nl.nanartravel.app.ui.shell
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import nl.nanartravel.app.ui.StartAtCurrentLocationEffect
 import nl.nanartravel.app.ui.departures.DeparturesViewModel
 import nl.nanartravel.app.ui.design.LivingCanvas
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
+import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.design.rememberNanarPowerState
 import nl.nanartravel.app.ui.i18n.stringsFor
@@ -202,6 +204,26 @@ private fun AppShellContent(
         key(tab) { rememberLiquidState() }
     }
     val activeTabLiquid = tabLiquidStates[currentTab]
+    var previousTab by remember { mutableStateOf(currentTab) }
+    var activeTargetTab by remember { mutableStateOf(currentTab) }
+    val tabBlend = remember { Animatable(1f) }
+    val reducedMotion = NanarDesign.reducedMotion
+    LaunchedEffect(currentTab, reducedMotion) {
+        if (currentTab != previousTab) {
+            if (activeTargetTab != previousTab && tabBlend.value > 0.5f) {
+                previousTab = activeTargetTab
+            }
+            tabBlend.snapTo(0f)
+            activeTargetTab = currentTab
+            tabBlend.animateTo(1f, NanarSprings.calm(reducedMotion))
+            previousTab = currentTab
+        } else {
+            activeTargetTab = currentTab
+            tabBlend.snapTo(1f)
+        }
+    }
+    val blendValue = if (activeTargetTab != currentTab) 0f else tabBlend.value
+    val blendState = tabLiquidStates[previousTab]?.takeIf { previousTab != currentTab && blendValue < 0.999f }
     val shellBack = rememberShellBack(currentTab) { currentTab = LiquidTab.PLANNER }
     val density = LocalDensity.current
     val dockLift by animateDpAsState(
@@ -250,10 +272,14 @@ private fun AppShellContent(
                         alert = activeAlert,
                         onDismiss = container.alertWatcher::dismiss,
                         liquidState = activeTabLiquid,
+                        blendState = blendState,
+                        blend = blendValue,
                     )
                     LiquidSnackbar(
                         state = snackbarState,
                         liquidState = activeTabLiquid,
+                        blendState = blendState,
+                        blend = blendValue,
                     )
                 }
 
@@ -265,6 +291,8 @@ private fun AppShellContent(
                     showAddRoute = currentTab == LiquidTab.SAVED,
                     onAddRoute = { showAddRouteSheet = true },
                     onAddBoundsChanged = { addButtonOrigin = it },
+                    blendState = blendState,
+                    blend = blendValue,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
         }

@@ -22,8 +22,9 @@ class LiquidMaterialTest {
 
     @Test
     fun presetsMatchSpecificationTable() {
-        assertEquals(10.dp, LiquidMaterial.Chrome.frost)
+        assertEquals(18.dp, LiquidMaterial.Chrome.frost)
         assertEquals(0.10f, LiquidMaterial.Chrome.refraction, 0.0001f)
+        assertEquals(1.10f, LiquidMaterial.Chrome.saturation, 0.0001f)
         assertEquals(14.dp, LiquidMaterial.Dock.frost)
         assertEquals(0.06f, LiquidMaterial.Dock.refraction, 0.0001f)
         assertEquals(12.dp, LiquidMaterial.Panel.frost)
