@@ -30,6 +30,7 @@ class StationSearchTest {
             time: String?,
             arriveBy: Boolean?,
             minTransferTime: Int?,
+            additionalTransferTime: Int?,
             pedestrianProfile: String?,
         ) = TransitousPlanResponse()
 

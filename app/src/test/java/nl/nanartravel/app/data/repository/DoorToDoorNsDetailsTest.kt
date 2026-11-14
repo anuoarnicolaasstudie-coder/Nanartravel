@@ -26,6 +26,8 @@ class DoorToDoorNsDetailsTest {
 
         override suspend fun getDepartures(stationCode: String, maxJourneys: Int) = NsDeparturesResponse()
 
+        override suspend fun getArrivals(stationCode: String, maxJourneys: Int) = NsArrivalsResponse()
+
         override suspend fun getTrips(
             fromCode: String?,
             toCode: String?,
@@ -54,7 +56,21 @@ class DoorToDoorNsDetailsTest {
             )
         }
 
+        override suspend fun getTripsWithOptions(
+            fromCode: String?,
+            toCode: String?,
+            dateTime: String?,
+            searchForArrival: Boolean?,
+            addChangeTime: Int?,
+            searchForAccessibleTrip: Boolean?,
+            viaStation: String?,
+            travelClass: String?,
+            discount: String?,
+        ) = getTrips(fromCode, toCode, dateTime, searchForArrival, addChangeTime, searchForAccessibleTrip)
+
         override suspend fun getDisruptions(isActive: Boolean) = emptyList<NsDisruptionDto>()
+
+        override suspend fun getStationDisruptions(stationCode: String) = emptyList<NsDisruptionDto>()
     }
 
     private object OneTrainPlanner : TransitousApiService {
@@ -67,6 +83,7 @@ class DoorToDoorNsDetailsTest {
             time: String?,
             arriveBy: Boolean?,
             minTransferTime: Int?,
+            additionalTransferTime: Int?,
             pedestrianProfile: String?,
         ) = TransitousPlanResponse(
             itineraries = listOf(
@@ -135,10 +152,11 @@ class DoorToDoorNsDetailsTest {
             time: String?,
             arriveBy: Boolean?,
             minTransferTime: Int?,
+            additionalTransferTime: Int?,
             pedestrianProfile: String?,
         ): TransitousPlanResponse {
             origins += fromPlace
-            return OneTrainPlanner.plan(fromPlace, toPlace, time, arriveBy, minTransferTime, pedestrianProfile)
+            return OneTrainPlanner.plan(fromPlace, toPlace, time, arriveBy, minTransferTime, additionalTransferTime, pedestrianProfile)
         }
     }
 

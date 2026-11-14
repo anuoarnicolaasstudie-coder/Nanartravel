@@ -25,7 +25,7 @@ interface NsApiService {
     suspend fun getArrivals(
         @Query("station") stationCode: String,
         @Query("maxJourneys") maxJourneys: Int = 35,
-    ): NsArrivalsResponse = NsArrivalsResponse()
+    ): NsArrivalsResponse
 
     @GET("api/v3/trips")
     suspend fun getTrips(
@@ -48,7 +48,7 @@ interface NsApiService {
         @Query("viaStation") viaStation: String? = null,
         @Query("travelClass") travelClass: String? = null,
         @Query("discount") discount: String? = null,
-    ): NsTripsResponse = getTrips(fromCode, toCode, dateTime, searchForArrival, addChangeTime, searchForAccessibleTrip)
+    ): NsTripsResponse
 
     @GET("api/v2/stations")
     suspend fun getStations(): NsStationsResponse
@@ -61,7 +61,7 @@ interface NsApiService {
     @GET("api/v3/disruptions/station/{code}")
     suspend fun getStationDisruptions(
         @retrofit2.http.Path("code") stationCode: String,
-    ): List<NsDisruptionDto> = emptyList()
+    ): List<NsDisruptionDto>
 
     companion object {
         const val BASE_URL = "https://gateway.apiportal.ns.nl/reisinformatie-api/"

@@ -4,7 +4,12 @@ import java.io.IOException
 import java.time.LocalDateTime
 import kotlinx.coroutines.runBlocking
 import nl.nanartravel.app.data.model.CrowdLevel
+import nl.nanartravel.app.data.model.GeoPoint
+import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.remote.NsApiService
+import nl.nanartravel.app.data.remote.NsArrivalsResponse
 import nl.nanartravel.app.data.remote.NsDepartureDto
 import nl.nanartravel.app.data.remote.NsDeparturesPayload
 import nl.nanartravel.app.data.remote.NsDeparturesResponse
@@ -15,20 +20,59 @@ import nl.nanartravel.app.data.remote.NsProductDto
 import nl.nanartravel.app.data.remote.NsPublicationSectionDto
 import nl.nanartravel.app.data.remote.NsSectionStationDto
 import nl.nanartravel.app.data.remote.NsSectionStationsDto
+import nl.nanartravel.app.data.remote.NsStationsResponse
 import nl.nanartravel.app.data.remote.NsTripDto
 import nl.nanartravel.app.data.remote.NsTripsResponse
-import nl.nanartravel.app.data.remote.NsApiService
+import nl.nanartravel.app.data.remote.TransitousApiService
+import nl.nanartravel.app.data.remote.TransitousGeocodeMatchDto
+import nl.nanartravel.app.data.remote.TransitousPlanResponse
+import nl.nanartravel.app.data.remote.TransitousStoptimesResponse
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
 
 class LiveTransitRepositoryTest {
 
     private val sampleTime = LocalDateTime.of(2026, 11, 4, 19, 30)
 
+    private open class StubNsApi : NsApiService {
+        override suspend fun getDepartures(stationCode: String, maxJourneys: Int) = NsDeparturesResponse()
+        override suspend fun getArrivals(stationCode: String, maxJourneys: Int) = NsArrivalsResponse()
+        override suspend fun getTrips(
+            fromCode: String?,
+            toCode: String?,
+            dateTime: String?,
+            searchForArrival: Boolean?,
+            addChangeTime: Int?,
+            searchForAccessibleTrip: Boolean?,
+        ) = NsTripsResponse()
+        override suspend fun getTripsWithOptions(
+            fromCode: String?,
+            toCode: String?,
+            dateTime: String?,
+            searchForArrival: Boolean?,
+            addChangeTime: Int?,
+            searchForAccessibleTrip: Boolean?,
+            viaStation: String?,
+            travelClass: String?,
+            discount: String?,
+        ) = getTrips(fromCode, toCode, dateTime, searchForArrival, addChangeTime, searchForAccessibleTrip)
+        override suspend fun getStations() = NsStationsResponse()
+        override suspend fun getDisruptions(isActive: Boolean) = emptyList<NsDisruptionDto>()
+        override suspend fun getStationDisruptions(stationCode: String) = emptyList<NsDisruptionDto>()
+    }
+
     @Test
     fun mapsLiveTripsAndFlagsTrackChangeAndCrowdForecast() {
-        val fakeApi = object : NsApiService {
+        val fakeApi = object : StubNsApi() {
             override suspend fun getDepartures(stationCode: String, maxJourneys: Int) =
                 NsDeparturesResponse(
                     NsDeparturesPayload(
@@ -92,7 +136,7 @@ class LiveTransitRepositoryTest {
                 )
             }
 
-            override suspend fun getStations() = nl.nanartravel.app.data.remote.NsStationsResponse()
+            override suspend fun getStations() = NsStationsResponse()
 
             override suspend fun getDisruptions(isActive: Boolean): List<NsDisruptionDto> = listOf(
                 NsDisruptionDto(
@@ -137,6 +181,7 @@ class LiveTransitRepositoryTest {
     fun aNetworkErrorGivesNoJourneysAndSaysOffline() {
         val failingApi = object : NsApiService {
             override suspend fun getDepartures(stationCode: String, maxJourneys: Int) = throw IOException("offline")
+            override suspend fun getArrivals(stationCode: String, maxJourneys: Int) = throw IOException("offline")
             override suspend fun getTrips(
                 fromCode: String?,
                 toCode: String?,
@@ -145,7 +190,19 @@ class LiveTransitRepositoryTest {
                 addChangeTime: Int?,
                 searchForAccessibleTrip: Boolean?,
             ) = throw IOException("offline")
+            override suspend fun getTripsWithOptions(
+                fromCode: String?,
+                toCode: String?,
+                dateTime: String?,
+                searchForArrival: Boolean?,
+                addChangeTime: Int?,
+                searchForAccessibleTrip: Boolean?,
+                viaStation: String?,
+                travelClass: String?,
+                discount: String?,
+            ) = throw IOException("offline")
             override suspend fun getDisruptions(isActive: Boolean) = throw IOException("offline")
+            override suspend fun getStationDisruptions(stationCode: String) = throw IOException("offline")
             override suspend fun getStations() = throw IOException("offline")
         }
 
@@ -155,5 +212,117 @@ class LiveTransitRepositoryTest {
 
         assertTrue(runBlocking { repo.fetchJourneys("ut", "usp", sampleTime, TimeMode.DEPART) }.isEmpty())
         assertEquals(DataSourceStatus.OFFLINE, repo.dataSourceForRoute("ut", "usp"))
+    }
+
+    @Test
+    fun transitousSearchSendsTransferMarginAndNeverSendsMinTransferTime() {
+        data class PlanTransferParams(val additionalTransferTime: Int?, val minTransferTime: Int?)
+        val captured = mutableListOf<PlanTransferParams>()
+        val recordingTransitous = object : TransitousApiService {
+            override suspend fun plan(
+                fromPlace: String,
+                toPlace: String,
+                time: String?,
+                arriveBy: Boolean?,
+                minTransferTime: Int?,
+                additionalTransferTime: Int?,
+                pedestrianProfile: String?,
+            ): TransitousPlanResponse {
+                captured += PlanTransferParams(additionalTransferTime, minTransferTime)
+                return TransitousPlanResponse(itineraries = emptyList())
+            }
+
+            override suspend fun geocode(text: String, language: String, place: String?, placeBias: Double?) =
+                emptyList<TransitousGeocodeMatchDto>()
+
+            override suspend fun stoptimes(stopId: String, time: String?, count: Int) = TransitousStoptimesResponse()
+            override suspend fun nearbyStoptimes(center: String, radius: Int, count: Int) = TransitousStoptimesResponse()
+        }
+        val repo = LiveTransitRepository(
+            nsApi = StubNsApi(),
+            transitousApi = recordingTransitous,
+            apiKeyProvider = { "" },
+        )
+        repo.registerDynamicStation(
+            Station("bus_a", "Halte A", "Halte A", isBusStop = true, location = GeoPoint(52.08, 5.11), stopCode = "nl-a"),
+        )
+        repo.registerDynamicStation(
+            Station("bus_b", "Halte B", "Halte B", isBusStop = true, location = GeoPoint(52.09, 5.12), stopCode = "nl-b"),
+        )
+
+        runBlocking {
+            repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions())
+            repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(extraTransferMinutes = 5))
+            repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(accessibleJourney = true))
+        }
+
+        assertEquals(
+            listOf(
+                PlanTransferParams(additionalTransferTime = 2, minTransferTime = null),
+                PlanTransferParams(additionalTransferTime = 7, minTransferTime = null),
+                PlanTransferParams(additionalTransferTime = 7, minTransferTime = null),
+            ),
+            captured,
+        )
+    }
+
+    @Test
+    fun nsApiServiceExecutesHttpRequestsForArrivalsTripsWithOptionsAndStationDisruptions() {
+        val requests = mutableListOf<HttpUrl>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                requests += request.url
+                val json = if (request.url.encodedPath.contains("/disruptions/")) "[]" else "{}"
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(json.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val api = Retrofit.Builder()
+            .baseUrl("https://example.test/")
+            .addConverterFactory(GsonConverterFactory.create())
+            .client(client)
+            .build()
+            .create(NsApiService::class.java)
+
+        runBlocking {
+            api.getArrivals(stationCode = "UT", maxJourneys = 20)
+            api.getTripsWithOptions(
+                fromCode = "UT",
+                toCode = "EHV",
+                dateTime = "2026-11-14T06:20:00",
+                searchForArrival = false,
+                addChangeTime = 5,
+                searchForAccessibleTrip = true,
+                viaStation = "AH",
+                travelClass = "FIRST_CLASS",
+                discount = "DISCOUNT_40_PERCENT",
+            )
+            val disruptions = api.getStationDisruptions(stationCode = "UT")
+            assertTrue(disruptions.isEmpty())
+        }
+
+        assertEquals(3, requests.size)
+        assertEquals("/api/v2/arrivals", requests[0].encodedPath)
+        assertEquals("UT", requests[0].queryParameter("station"))
+        assertEquals("20", requests[0].queryParameter("maxJourneys"))
+
+        assertEquals("/api/v3/trips", requests[1].encodedPath)
+        assertEquals("UT", requests[1].queryParameter("fromStation"))
+        assertEquals("EHV", requests[1].queryParameter("toStation"))
+        assertEquals("2026-11-14T06:20:00", requests[1].queryParameter("dateTime"))
+        assertEquals("false", requests[1].queryParameter("searchForArrival"))
+        assertEquals("5", requests[1].queryParameter("addChangeTime"))
+        assertEquals("true", requests[1].queryParameter("searchForAccessibleTrip"))
+        assertEquals("AH", requests[1].queryParameter("viaStation"))
+        assertEquals("FIRST_CLASS", requests[1].queryParameter("travelClass"))
+        assertEquals("DISCOUNT_40_PERCENT", requests[1].queryParameter("discount"))
+
+        assertEquals("/api/v3/disruptions/station/UT", requests[2].encodedPath)
     }
 }

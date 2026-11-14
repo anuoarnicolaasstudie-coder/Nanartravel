@@ -21,6 +21,7 @@ interface TransitousApiService {
         @Query("time") time: String? = null,
         @Query("arriveBy") arriveBy: Boolean? = null,
         @Query("minTransferTime") minTransferTime: Int? = null,
+        @Query("additionalTransferTime") additionalTransferTime: Int? = null,
         @Query("pedestrianProfile") pedestrianProfile: String? = null,
     ): TransitousPlanResponse
 

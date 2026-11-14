@@ -5,6 +5,7 @@ import java.io.IOException
 import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.remote.NsApiService
+import nl.nanartravel.app.data.remote.NsArrivalsResponse
 import nl.nanartravel.app.data.remote.NsDepartureDto
 import nl.nanartravel.app.data.remote.NsDeparturesPayload
 import nl.nanartravel.app.data.remote.NsDeparturesResponse
@@ -69,7 +70,26 @@ class LiveTransitOfflineTest {
             )
         }
 
+        override suspend fun getArrivals(stationCode: String, maxJourneys: Int): NsArrivalsResponse {
+            if (!online) throw IOException("offline")
+            return NsArrivalsResponse()
+        }
+
+        override suspend fun getTripsWithOptions(
+            fromCode: String?,
+            toCode: String?,
+            dateTime: String?,
+            searchForArrival: Boolean?,
+            addChangeTime: Int?,
+            searchForAccessibleTrip: Boolean?,
+            viaStation: String?,
+            travelClass: String?,
+            discount: String?,
+        ): NsTripsResponse = getTrips(fromCode, toCode, dateTime, searchForArrival, addChangeTime, searchForAccessibleTrip)
+
         override suspend fun getDisruptions(isActive: Boolean): List<NsDisruptionDto> = emptyList()
+
+        override suspend fun getStationDisruptions(stationCode: String): List<NsDisruptionDto> = emptyList()
 
         override suspend fun getStations() = nl.nanartravel.app.data.remote.NsStationsResponse()
     }

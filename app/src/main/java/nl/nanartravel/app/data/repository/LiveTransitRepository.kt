@@ -552,7 +552,7 @@ class LiveTransitRepository(
                     toPlace = TransitousMappers.formatPlaceParam(toStation),
                     time = NsApiMappers.formatQueryDateTime(time),
                     arriveBy = mode == TimeMode.ARRIVE,
-                    minTransferTime = key.transferBufferMinutes.takeIf { it > 0 },
+                    additionalTransferTime = TRANSITOUS_TRANSFER_MARGIN_MINUTES + key.transferBufferMinutes,
                     pedestrianProfile = if (key.accessible) "WHEELCHAIR" else null,
                 )
                 response.itineraries.orEmpty()
@@ -758,6 +758,9 @@ class LiveTransitRepository(
         private const val PLANNED_AHEAD_MINUTES = 15L
         private const val EVICT_AFTER_MS = 10 * 60_000L
         private const val TRANSITOUS_REFRESH_MINUTES = 3
+
+        /** Minimum margin reserved on top of every transfer's walk in Transitous. */
+        private const val TRANSITOUS_TRANSFER_MARGIN_MINUTES = 2
         private const val NEARBY_RADIUS_METERS = 400
         private const val NEARBY_COUNT = 40
         private const val DISRUPTION_TTL_MS = 120_000L

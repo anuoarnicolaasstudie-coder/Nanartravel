@@ -11,6 +11,7 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.remote.NsApiMappers
 import nl.nanartravel.app.data.remote.NsApiService
+import nl.nanartravel.app.data.remote.NsArrivalsResponse
 import nl.nanartravel.app.data.remote.NsDepartureDto
 import nl.nanartravel.app.data.remote.NsDeparturesPayload
 import nl.nanartravel.app.data.remote.NsDeparturesResponse
@@ -72,7 +73,7 @@ class NsStationLinkTest {
         assertNull(index.codeFor(train("Dordrecht").copy(isAddress = true)))
     }
 
-    private class FakeNs(private val failStations: Boolean = false) : NsApiService {
+    private open class FakeNs(private val failStations: Boolean = false) : NsApiService {
         val boards = mutableListOf<String>()
 
         override suspend fun getStations(): NsStationsResponse {
@@ -97,7 +98,9 @@ class NsStationLinkTest {
             )
         }
 
-        override suspend fun getTrips(
+        override suspend fun getArrivals(stationCode: String, maxJourneys: Int) = NsArrivalsResponse()
+
+        open override suspend fun getTrips(
             fromCode: String?,
             toCode: String?,
             dateTime: String?,
@@ -106,7 +109,21 @@ class NsStationLinkTest {
             searchForAccessibleTrip: Boolean?,
         ) = NsTripsResponse()
 
+        override suspend fun getTripsWithOptions(
+            fromCode: String?,
+            toCode: String?,
+            dateTime: String?,
+            searchForArrival: Boolean?,
+            addChangeTime: Int?,
+            searchForAccessibleTrip: Boolean?,
+            viaStation: String?,
+            travelClass: String?,
+            discount: String?,
+        ) = getTrips(fromCode, toCode, dateTime, searchForArrival, addChangeTime, searchForAccessibleTrip)
+
         override suspend fun getDisruptions(isActive: Boolean) = emptyList<NsDisruptionDto>()
+
+        override suspend fun getStationDisruptions(stationCode: String) = emptyList<NsDisruptionDto>()
     }
 
     private class OneStopGeocoder : TransitousApiService {
@@ -128,6 +145,7 @@ class NsStationLinkTest {
             time: String?,
             arriveBy: Boolean?,
             minTransferTime: Int?,
+            additionalTransferTime: Int?,
             pedestrianProfile: String?,
         ) = TransitousPlanResponse()
 
@@ -160,7 +178,7 @@ class NsStationLinkTest {
     @Test
     fun aRouteFromAGpsPositionWithoutTrainsNeverAsksNs() {
         var asked = false
-        val ns = object : NsApiService by FakeNs() {
+        val ns = object : FakeNs() {
             override suspend fun getTrips(
                 fromCode: String?,
                 toCode: String?,
