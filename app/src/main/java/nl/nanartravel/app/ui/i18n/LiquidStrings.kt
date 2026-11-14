@@ -20,6 +20,13 @@ data class LiquidStrings(
     val tracesSubtitle: String,
     val tracesShare: String,
     val tracesClear: String,
+    val stationTransferSummary: (Long) -> String,
+    val shortStopsCount: (Int, Boolean) -> String,
+    val transferPlatformDesc: (String, String, Boolean) -> String,
+    val stopRowDesc: (String, String, String?, Int, String?) -> String,
+    val stationTransferRowDesc: (String, String, String, String, String?, String?) -> String,
+    val walkRowDesc: (String, String?, Boolean) -> String,
+    val rideRowDesc: (String, String, String, String?, String?) -> String,
 )
 
 private val DutchLiquidStrings = LiquidStrings(
@@ -36,6 +43,54 @@ private val DutchLiquidStrings = LiquidStrings(
     tracesSubtitle = "Opgeslagen op dit apparaat tot je ze deelt",
     tracesShare = "Delen",
     tracesClear = "Wissen",
+    stationTransferSummary = { "$it min overstaptijd" },
+    shortStopsCount = { n, rail ->
+        when {
+            rail && n == 1 -> "1 station"
+            rail -> "$n stations"
+            n == 1 -> "1 halte"
+            else -> "$n haltes"
+        }
+    },
+    transferPlatformDesc = { from, to, changed ->
+        if (changed) "Overstap van $from naar $to, spoor gewijzigd" else "Overstap van $from naar $to"
+    },
+    stopRowDesc = { station, actual, planned, delay, platform ->
+        buildString {
+            append(station).append(", ")
+            if (delay > 0 && planned != null) {
+                append("$actual, gepland $planned, +$delay min vertraging")
+            } else {
+                append(actual)
+            }
+            if (!platform.isNullOrBlank()) append(", ").append(platform)
+            append('.')
+        }
+    },
+    stationTransferRowDesc = { station, arrival, departure, summary, status, platform ->
+        buildString {
+            append("Overstap op $station, aankomst $arrival, vertrek $departure, $summary")
+            if (!status.isNullOrBlank()) append(", ").append(status)
+            if (!platform.isNullOrBlank()) append(", ").append(platform)
+            append('.')
+        }
+    },
+    walkRowDesc = { summary, status, opensMap ->
+        buildString {
+            append(summary)
+            if (!status.isNullOrBlank()) append(", ").append(status)
+            if (opensMap) append(", tik om route op de kaart te tonen")
+            append('.')
+        }
+    },
+    rideRowDesc = { title, direction, duration, stops, crowd ->
+        buildString {
+            append("$title richting $direction, $duration")
+            if (!stops.isNullOrBlank()) append(", ").append(stops)
+            if (!crowd.isNullOrBlank()) append(", ").append(crowd)
+            append('.')
+        }
+    },
 )
 
 private val EnglishLiquidStrings = LiquidStrings(
@@ -52,6 +107,47 @@ private val EnglishLiquidStrings = LiquidStrings(
     tracesSubtitle = "Stored on this device until you share them",
     tracesShare = "Share",
     tracesClear = "Clear",
+    stationTransferSummary = { "$it min transfer" },
+    shortStopsCount = { n, _ -> if (n == 1) "1 stop" else "$n stops" },
+    transferPlatformDesc = { from, to, changed ->
+        if (changed) "Transfer from $from to $to, platform changed" else "Transfer from $from to $to"
+    },
+    stopRowDesc = { station, actual, planned, delay, platform ->
+        buildString {
+            append(station).append(", ")
+            if (delay > 0 && planned != null) {
+                append("$actual, planned $planned, +$delay min delay")
+            } else {
+                append(actual)
+            }
+            if (!platform.isNullOrBlank()) append(", ").append(platform)
+            append('.')
+        }
+    },
+    stationTransferRowDesc = { station, arrival, departure, summary, status, platform ->
+        buildString {
+            append("Transfer at $station, arrives $arrival, departs $departure, $summary")
+            if (!status.isNullOrBlank()) append(", ").append(status)
+            if (!platform.isNullOrBlank()) append(", ").append(platform)
+            append('.')
+        }
+    },
+    walkRowDesc = { summary, status, opensMap ->
+        buildString {
+            append(summary)
+            if (!status.isNullOrBlank()) append(", ").append(status)
+            if (opensMap) append(", tap to show route on the map")
+            append('.')
+        }
+    },
+    rideRowDesc = { title, direction, duration, stops, crowd ->
+        buildString {
+            append("$title to $direction, $duration")
+            if (!stops.isNullOrBlank()) append(", ").append(stops)
+            if (!crowd.isNullOrBlank()) append(", ").append(crowd)
+            append('.')
+        }
+    },
 )
 
 val AppStrings.liquid: LiquidStrings
