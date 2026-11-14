@@ -93,6 +93,7 @@ import nl.nanartravel.app.ui.kit.OperatorBadge
 import nl.nanartravel.app.ui.kit.PlatformBadge
 import nl.nanartravel.app.ui.kit.StatusBadge
 import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.planner.fadingScrollEdges
 import nl.nanartravel.app.ui.motion.pourIn
 import nl.nanartravel.app.util.hhmm
 
@@ -371,16 +372,20 @@ private fun DeparturesDock2(
             }
         },
         expandedContent = {
+            val dockScroll = rememberScrollState()
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .fullBleedHorizontal(14.dp)
+                    .fadingScrollEdges(dockScroll, width = 18.dp)
+                    .horizontalScroll(dockScroll)
+                    .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LiquidChip(
                     text = s.searchStationPlaceholder,
                     onClick = onOpenSearch,
+                    modifier = Modifier.widthIn(max = 208.dp),
                     leadingIcon = Icons.Rounded.Search,
                     leadingIconTint = c.signal,
                 )
@@ -420,10 +425,12 @@ private fun ModeFilterRow2(
         TransitMode.BUS to "Bus",
     ).filter { (mode, _) -> mode == null || mode in availableModes || mode == selectedMode }
 
+    val filterScroll = rememberScrollState()
     Row(
         modifier = Modifier
             .fullBleedHorizontal(LiquidScreenMargin)
-            .horizontalScroll(rememberScrollState())
+            .fadingScrollEdges(filterScroll, width = 20.dp)
+            .horizontalScroll(filterScroll)
             .padding(start = LiquidScreenMargin, end = LiquidScreenMargin, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

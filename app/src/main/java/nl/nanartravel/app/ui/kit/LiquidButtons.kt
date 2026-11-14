@@ -243,6 +243,7 @@ fun LiquidChip(
                 color = fg,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

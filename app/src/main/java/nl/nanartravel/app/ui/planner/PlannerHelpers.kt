@@ -237,6 +237,9 @@ internal fun Modifier.plannerFullBleed(margin: Dp = LiquidScreenMargin): Modifie
     }
 }
 
+internal fun Modifier.fadingScrollEdges(state: ScrollState, width: Dp = 24.dp): Modifier =
+    plannerFadingScrollEdges(state, width)
+
 internal fun Modifier.plannerFadingScrollEdges(state: ScrollState, width: Dp = 28.dp): Modifier = composed {
     val start by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, NanarSprings.calm(), label = "fadeStart")
     val end by animateFloatAsState(if (state.canScrollForward) 1f else 0f, NanarSprings.calm(), label = "fadeEnd")
