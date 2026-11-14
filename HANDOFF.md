@@ -22,6 +22,12 @@ Full UI layer rebuild on `minSdk 37` (Android 17+), starting at `1.0.0-alpha01` 
 - [x] R9. Remove old `ui/components/*`, `ui/glass/*`, `ui/theme/*`, old screens; rename `*2` packages back; update `NanartravelPreviews.kt`, `HANDOFF.md`, `CLAUDE.md`. Version 1.0.0-alpha07 (24).
 - [x] R9b. `util/FieldTraces.kt` (`ProfilingManager` triggers), `ui/settings2/TracesCard.kt`, `FileProvider` manifest path, `FieldTraceIndexTest`. Version 1.0.0-alpha06 (23).
 - [~] R10. Measure & polish. Emulator (`emulator-5554`, SwiftShader) verified: Light/Dark tabs, `JourneyDetailSheet`, `JourneyMapPage`, `LargeTitle` top scrim, `DropletRefreshIndicator`, debug `LiquidLabActivity` AGSL shader, `Settings`/`Widget` `@Preview`s, 0 `logcat` errors, 42 test classes (244 tests, 0 failures); `gfxinfo` 2s idle (`Reduce effects` = 0, Planner = 31, Sheet = 23 frames) & scroll (Planner 49 frames / 11 jank, 50th GPU 17ms; Departures 52 frames / 10 jank, 50th GPU 18ms). Still awaiting user OK: real phone (S25 Ultra) `gfxinfo`, tactile feel, sunlight contrast check, Perfetto cold-start trace. Version 1.0.0-alpha08 (25).
+- [ ] R11. Transfer margin for Transitous searches (plus `NsApiService` default-method verification/fix). See `docs/PLAN_R11_GLASS_ITINERARY_TRANSFERS.md`.
+- [ ] R12. Nav bar bubble: drawn in the bar's shader, real velocity stretch, clamped.
+- [ ] R13. Bar continuity on tab switch, Chrome legibility, tab fade-through.
+- [ ] R14. Dock morph on one progress value.
+- [ ] R15. Compact itinerary timeline in the journey sheet.
+- [ ] R16. Verify on emulator and phone, update docs, release.
 
 ## Phase 6, field test (approved by the user on 2026-11-10: "Yes, all of it")
 The user wants to hand a real APK to themself and their brother. The review behind this phase, with the method per
