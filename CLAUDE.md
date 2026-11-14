@@ -75,7 +75,7 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
   third of the screen. The upper area is for viewing: large titles, status, maps. `LiquidViewingLayout`
   in `ui/kit/LargeTitle.kt` implements this split, and `LiquidDock` holds a screen's main controls above
   `LiquidNavBar` (`ui/kit/LiquidNavBar.kt`, hosted by `ui/shell/AppShell.kt`). Sheets pin their footer in
-  `LiquidSheet`.
+  `LiquidSheet`; `JourneyDetailSheet` renders the trip as one compact `JourneyTimeline` card (`ui/journey/`).
 - **Large continuous corners**, `24.dp` to `28.dp` on cards and sheets (`CardShape` 26, `SheetShape` 28, `Capsule`).
   Reuse the shared shapes in `ui/design/Shapes.kt` instead of ad-hoc radii.
 - **Obsidian / Porcelain monochrome contrast.** Colours come from `NanarDesign.colors` (`ui/design/NanarTheme.kt`),
@@ -87,7 +87,8 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 ## Glass and blur
 - **One `LiquidState` per tab** (`LocalTabLiquid`, `ui/liquid/LiquidState.kt`). Content (`Modifier.liquefiable`),
   dock, banner, and `LiquidNavBar` (`Modifier.liquid`) are siblings — never nest `liquefiable` inside another
-  `liquefiable` (debug crashes via `TraversableNode`; release logs and skips capture).
+  `liquefiable` (debug crashes via `TraversableNode`; release logs and skips capture). `LiquidNavBar` is a single
+  `Chrome` `liquid` node whose active-tab bubble is rendered directly inside `LiquidShader`.
 - Use the 6 material presets (`Chrome`, `Dock`, `Panel`, `Control`, `Lens`, `Sheet`) in `ui/liquid/LiquidScope.kt`
   instead of ad-hoc glass numbers. Keep at most 3 live `liquid` nodes sampling at once per screen.
 - Glass that carries text uses `LiquidMaterial.Dock` or `Panel`. Always pass an opaque `fallbackTint`: it shows in

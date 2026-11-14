@@ -6,7 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import nl.nanartravel.app.data.repository.ThemeMode
@@ -23,13 +26,15 @@ class LiquidLabActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         setContent {
+            var themeMode by remember { mutableStateOf(ThemeMode.DARK) }
+            val isDark = themeMode == ThemeMode.DARK
             val view = LocalView.current
             SideEffect {
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = false
-                controller.isAppearanceLightNavigationBars = false
+                controller.isAppearanceLightStatusBars = !isDark
+                controller.isAppearanceLightNavigationBars = !isDark
             }
-            NanarDesignTheme(themeMode = ThemeMode.DARK) {
+            NanarDesignTheme(themeMode = themeMode) {
                 val power = rememberNanarPowerState(manualLowPower = false)
                 val clock = rememberAmbientClock(lowPower = false)
                 val light = remember { LiquidLight() }
@@ -39,7 +44,10 @@ class LiquidLabActivity : ComponentActivity() {
                     LocalLiquidLight provides light,
                     LocalGlassIntensity provides GlassIntensity.BALANCED,
                 ) {
-                    LiquidLabScreen()
+                    LiquidLabScreen(
+                        themeMode = themeMode,
+                        onThemeModeChange = { themeMode = it },
+                    )
                 }
             }
         }
