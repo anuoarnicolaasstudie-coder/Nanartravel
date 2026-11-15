@@ -98,6 +98,7 @@ data class PlannerUiState(
     val isLocating: Boolean = false,
     val homePlace: Station? = null,
     val workPlace: Station? = null,
+    val extraPlaces: List<Station> = emptyList(),
     val recentPlaces: List<Station> = emptyList(),
 )
 
@@ -175,6 +176,7 @@ class PlannerViewModel(
     init {
         places?.home?.value?.let(transit::registerDynamicStation)
         places?.work?.value?.let(transit::registerDynamicStation)
+        places?.extraPlaces?.value?.forEach(transit::registerDynamicStation)
         settings?.let { source ->
             viewModelScope.launch {
                 source.language.drop(1).collect { relabelCurrentLocation() }
@@ -231,14 +233,21 @@ class PlannerViewModel(
     @Volatile
     private var cachedAllDisruptions: List<Disruption> = emptyList()
 
+    private data class PlaceBundle(
+        val home: Station?,
+        val work: Station?,
+        val recent: List<Station>,
+        val extra: List<Station>,
+    )
+
     val uiState: StateFlow<PlannerUiState> = combine(
         queryParams.combine(showDisruptionsFlow) { params, show -> params to show },
         savedRepo.routes,
         clockFlow,
         transit.dataRefreshEvents,
-        places?.let { p -> combine(p.home, p.work, p.recent) { h, w, r -> Triple(h, w, r) } }
-            ?: flowOf(Triple(null, null, emptyList())),
-    ) { (params, showDisruptions), savedRoutes, now, refreshSeq, (home, work, recent) ->
+        places?.let { p -> combine(p.home, p.work, p.recent, p.extraPlaces, ::PlaceBundle) }
+            ?: flowOf(PlaceBundle(null, null, emptyList(), emptyList())),
+    ) { (params, showDisruptions), savedRoutes, now, refreshSeq, (home, work, recent, extraPlaces) ->
         val effectiveTime = (params.customDateTime ?: now).withSecond(0).withNano(0)
         val planKey = listOf(
             params.from.id,
@@ -350,6 +359,7 @@ class PlannerViewModel(
             isLocating = isLocating,
             homePlace = home,
             workPlace = work,
+            extraPlaces = extraPlaces,
             recentPlaces = recent.filterNot { it.id == params.from.id || it.id == params.to.id },
         )
     }
@@ -398,6 +408,30 @@ class PlannerViewModel(
             PlaceSlot.HOME -> places?.saveHomePlace(saved.toSavedPlace())
             PlaceSlot.WORK -> places?.saveWorkPlace(saved.toSavedPlace())
         }
+    }
+
+    fun addExtraPlace(station: Station) {
+        val saved = if (station.isCurrentLocation) {
+            station.asSavedPlaceStation("extra_${System.currentTimeMillis()}")
+        } else {
+            station
+        }
+        transit.registerDynamicStation(saved)
+        places?.addExtraPlace(saved)
+    }
+
+    fun updateExtraPlace(index: Int, station: Station) {
+        val saved = if (station.isCurrentLocation) {
+            station.asSavedPlaceStation("extra_${System.currentTimeMillis()}")
+        } else {
+            station
+        }
+        transit.registerDynamicStation(saved)
+        places?.updateExtraPlace(index, saved)
+    }
+
+    fun removeExtraPlace(stationId: String) {
+        places?.removeExtraPlace(stationId)
     }
 
     fun selectFromStation(station: Station) {
@@ -535,6 +569,19 @@ class PlannerViewModel(
                 return@launch
             }
             setPlace(slot, resolved)
+        }
+    }
+
+    /** Resolves GPS and adds or updates a saved extra place. */
+    fun useCurrentLocationForExtraPlace(editIndex: Int? = null, onUnavailable: () -> Unit = {}) {
+        val labelPrefix = locationLabel
+        viewModelScope.launch {
+            val resolved = locationTracker?.refreshLocation(labelPrefix)
+            if (resolved == null) {
+                onUnavailable()
+                return@launch
+            }
+            if (editIndex != null) updateExtraPlace(editIndex, resolved) else addExtraPlace(resolved)
         }
     }
 

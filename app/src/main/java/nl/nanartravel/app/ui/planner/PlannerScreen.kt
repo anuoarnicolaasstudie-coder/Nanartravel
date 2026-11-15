@@ -85,6 +85,7 @@ fun PlannerScreen(
     onUseCurrentLocation: (Boolean) -> Unit = {},
     onSearchStations: (String) -> Unit = {},
     onSetPlace: (PlaceSlot, Station) -> Unit = { _, _ -> },
+    onAddExtraPlace: (Station) -> Unit = {},
     tabLiquid: LiquidState? = LocalTabLiquid.current,
 ) {
     val c = NanarDesign.colors
@@ -186,6 +187,7 @@ fun PlannerScreen(
                 isSaved = state.isCurrentRouteSaved,
                 homePlace = state.homePlace,
                 workPlace = state.workPlace,
+                extraPlaces = state.extraPlaces,
                 onPickFrom = remember { { pickerTarget = StationPickerTarget.FROM } },
                 onPickTo = remember { { pickerTarget = StationPickerTarget.TO } },
                 onUseCurrentLocation = remember(requestCurrentLocation) { { requestCurrentLocation(true) } },
@@ -200,6 +202,15 @@ fun PlannerScreen(
                         } else {
                             pickerTarget = if (slot == PlaceSlot.WORK) StationPickerTarget.TO else StationPickerTarget.FROM
                         }
+                    }
+                },
+                onQuickSelectExtraPlace = remember {
+                    { place ->
+                        val sNow = currentState
+                        val setAsTo = sNow.fromStation.id == place.id ||
+                            sNow.fromStation.isCurrentLocation ||
+                            sNow.fromStation.id == sNow.homePlace?.id
+                        if (setAsTo) currentOnSelectTo(place) else currentOnSelectFrom(place)
                     }
                 },
                 onSwap = onSwapStations,
@@ -329,8 +340,10 @@ fun PlannerScreen(
             currentLocationStation = state.currentLocationStation,
             homePlace = state.homePlace,
             workPlace = state.workPlace,
+            extraPlaces = state.extraPlaces,
             recentPlaces = state.recentPlaces,
             onSetPlace = onSetPlace,
+            onAddExtraPlace = onAddExtraPlace,
             onUseCurrentLocation = {
                 requestCurrentLocation(isFrom)
                 pickerTarget = null

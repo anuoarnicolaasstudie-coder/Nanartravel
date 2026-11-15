@@ -36,6 +36,7 @@ import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.resolveCanvasFields
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.relativeMoment
 import nl.nanartravel.app.ui.journey.JourneyDetailSheet
@@ -45,6 +46,12 @@ import nl.nanartravel.app.ui.kit.LocalTabLiquid
 import nl.nanartravel.app.ui.kit.StatusBadge
 import nl.nanartravel.app.ui.motion.pourIn
 import nl.nanartravel.app.ui.trips.JourneyTripControls
+
+private data class SavedDetailRequest(
+    val journey: Journey,
+    val journeys: List<Journey>,
+    val origin: Rect?,
+)
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -63,6 +70,7 @@ fun SavedScreen(
     modifier: Modifier = Modifier,
     tripControls: JourneyTripControls = JourneyTripControls(),
     onDeleteTrip: (ScheduledTrip) -> Unit = {},
+    onSwapRoute: (SavedRoute) -> Unit = {},
     requestedTrip: ScheduledTrip? = null,
     onRequestedTripShown: () -> Unit = {},
     onRefresh: (() -> Unit)? = null,
@@ -71,13 +79,14 @@ fun SavedScreen(
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val ls = currentLiquidStrings
     val tabLiquid = LocalTabLiquid.current
-    var detailRequest by remember { mutableStateOf<Pair<Journey, Rect?>?>(null) }
+    var detailRequest by remember { mutableStateOf<SavedDetailRequest?>(null) }
     val routeCount = state.items.size
 
     LaunchedEffect(requestedTrip) {
         if (requestedTrip != null) {
-            detailRequest = requestedTrip.journey to null
+            detailRequest = SavedDetailRequest(requestedTrip.journey, listOf(requestedTrip.journey), null)
             onRequestedTripShown()
         }
     }
@@ -114,10 +123,10 @@ fun SavedScreen(
             )
         },
     ) {
+        item(key = "trips_header", contentType = "section_header") {
+            SavedSectionHeader(title = ls.savedRoutesSectionTitle, modifier = Modifier.animateItem())
+        }
         if (tripControls.trips.isNotEmpty()) {
-            item(key = "trips_header", contentType = "section_header") {
-                SavedSectionHeader(title = s.myScheduledTripsHeader, modifier = Modifier.animateItem())
-            }
             itemsIndexed(
                 items = tripControls.trips,
                 key = { _, t -> "trip-${t.id}" },
@@ -126,14 +135,18 @@ fun SavedScreen(
                 ScheduledTripCard(
                     trip = trip,
                     today = LocalDate.now(),
-                    onOpen = { origin -> detailRequest = trip.journey to origin },
+                    onOpen = { origin -> detailRequest = SavedDetailRequest(trip.journey, listOf(trip.journey), origin) },
                     onDelete = { onDeleteTrip(trip) },
                     modifier = Modifier.animateItem().pourIn(index),
                 )
             }
-            item(key = "routes_header", contentType = "section_header") {
-                SavedSectionHeader(title = s.routesHeader, modifier = Modifier.animateItem())
+        } else {
+            item(key = "empty_trips", contentType = "empty_trips") {
+                EmptySavedTripsCard(hint = ls.savedRoutesEmptyHint, modifier = Modifier.animateItem())
             }
+        }
+        item(key = "routes_header", contentType = "section_header") {
+            SavedSectionHeader(title = ls.myRoutesSectionTitle, modifier = Modifier.animateItem())
         }
         if (state.items.isEmpty()) {
             item(key = "empty", contentType = "empty") {
@@ -153,8 +166,11 @@ fun SavedScreen(
                 item = item,
                 onTogglePinned = { onTogglePinned(item.route) },
                 onToggleAlerts = { enabled -> onTogglePlatformAlerts(item.route, enabled) },
+                onSwapDirection = { onSwapRoute(item.route) },
                 onDelete = { onDeleteRoute(item.route) },
-                onOpenTimeline = { origin -> item.nextJourney?.let { detailRequest = it to origin } },
+                onOpenJourney = { journey, origin ->
+                    detailRequest = SavedDetailRequest(journey, item.upcomingJourneys.ifEmpty { listOf(journey) }, origin)
+                },
                 onOpenInPlanner = { onOpenInPlanner(item.route) },
                 modifier = Modifier.animateItem().pourIn(index),
             )
@@ -163,12 +179,13 @@ fun SavedScreen(
             Spacer(Modifier.height(64.dp))
         }
     }
-    detailRequest?.let { (journey, origin) ->
+    detailRequest?.let { req ->
         JourneyDetailSheet(
-            journey = remember(journey) { journey.withAccessLegs() },
+            journey = remember(req.journey) { req.journey.withAccessLegs() },
+            journeys = remember(req.journeys) { req.journeys.map { it.withAccessLegs() } },
             onDismiss = { detailRequest = null },
             tripControls = tripControls,
-            origin = origin,
+            origin = req.origin,
         )
     }
 

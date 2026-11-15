@@ -69,5 +69,12 @@ class SavedRouteRepository(
     suspend fun isSaved(fromId: String, toId: String): Boolean = dao.find(fromId, toId) != null
     suspend fun setPinned(id: Long, pinned: Boolean) = dao.setPinned(id, pinned)
     suspend fun setPlatformAlerts(id: Long, enabled: Boolean) = dao.setPlatformAlerts(id, enabled)
+    suspend fun swap(route: SavedRoute) = dao.updateEndpoints(
+        id = route.id,
+        fromId = route.to.id,
+        toId = route.from.id,
+        fromJson = JourneyCodec.encodeStation(route.to),
+        toJson = JourneyCodec.encodeStation(route.from),
+    )
     suspend fun delete(id: Long) = dao.delete(id)
 }

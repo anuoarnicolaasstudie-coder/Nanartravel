@@ -70,4 +70,29 @@ class SavedPlacesTest {
         assertEquals("Stationsstraat, Sittard", reopened.work.value?.name)
         assertEquals(51.001, reopened.work.value?.location?.lat ?: 0.0, 1e-4)
     }
+
+    @Test
+    fun extraPlacesSupportMoreThanTwoPlacesAndPersist() {
+        val store = MemoryStore()
+        val places = SavedPlaces(store)
+        val home = Station(id = "home-1", name = "Thuisstraat 1, Utrecht", shortName = "Thuis", location = GeoPoint(52.09, 5.12), isAddress = true)
+        val work = Station(id = "work-1", name = "Werkplein 2, Utrecht", shortName = "Werk", location = GeoPoint(52.10, 5.13), isAddress = true)
+        val school = Station(id = "school-1", name = "Fontys Eindhoven", shortName = "Fontys", location = GeoPoint(51.451, 5.481), isAddress = true)
+        val gym = Station(id = "gym-1", name = "Sportlaan 10, Sittard", shortName = "Gym", location = GeoPoint(51.002, 5.869), isAddress = true)
+
+        places.setHome(home)
+        places.setWork(work)
+        places.addExtraPlace(school)
+        places.addExtraPlace(gym)
+        assertEquals(2, places.extraPlaces.value.size)
+
+        val updatedSchool = school.copy(name = "TU Eindhoven", shortName = "TU/e")
+        places.updateExtraPlace(0, updatedSchool)
+
+        val reopened = SavedPlaces(store)
+        assertEquals(listOf("TU Eindhoven", "Sportlaan 10, Sittard"), reopened.extraPlaces.value.map { it.name })
+
+        reopened.removeExtraPlace("gym-1")
+        assertEquals(listOf("school-1"), SavedPlaces(store).extraPlaces.value.map { it.id })
+    }
 }

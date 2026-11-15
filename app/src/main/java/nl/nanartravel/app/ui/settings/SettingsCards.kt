@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -139,28 +141,33 @@ internal fun SettingsToggleRow2(
 internal fun PlacesGroup2(
     home: Station?,
     work: Station?,
+    extraPlaces: List<Station> = emptyList(),
     onClearHome: () -> Unit,
     onClearWork: () -> Unit,
     onEditHome: (Rect?) -> Unit,
     onEditWork: (Rect?) -> Unit,
+    onAddExtraPlace: (Rect?) -> Unit = {},
+    onEditExtraPlace: (Int, Rect?) -> Unit = { _, _ -> },
+    onRemoveExtraPlace: (String) -> Unit = {},
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val ls = currentLiquidStrings
+    val totalCount = 3 + extraPlaces.size
     var homeBounds by remember { mutableStateOf<Rect?>(null) }
     var workBounds by remember { mutableStateOf<Rect?>(null) }
+    var addBounds by remember { mutableStateOf<Rect?>(null) }
 
     RowGroup {
         ListRow(
             title = s.homeLabel,
             subtitle = home?.name ?: s.setHome,
             index = 0,
-            count = 2,
+            count = totalCount,
             onClick = { onEditHome(homeBounds) },
             modifier = Modifier.onGloballyPositioned { homeBounds = it.boundsInRoot() },
-            leading = {
-                SettingsIconDisc2(Icons.Rounded.Home, tint = c.signal, container = c.signalContainer)
-            },
-            trailing = if (home != null) {
+            leading = { SettingsIconDisc2(Icons.Rounded.Home, tint = c.signal, container = c.signalContainer) },
+            trailing = home?.let {
                 {
                     LiquidIconButton(
                         icon = Icons.Rounded.Close,
@@ -171,21 +178,17 @@ internal fun PlacesGroup2(
                         iconSize = 18.dp,
                     )
                 }
-            } else {
-                null
             },
         )
         ListRow(
             title = s.workLabel,
             subtitle = work?.name ?: s.setWork,
             index = 1,
-            count = 2,
+            count = totalCount,
             onClick = { onEditWork(workBounds) },
             modifier = Modifier.onGloballyPositioned { workBounds = it.boundsInRoot() },
-            leading = {
-                SettingsIconDisc2(Icons.Rounded.Work, tint = c.signal, container = c.signalContainer)
-            },
-            trailing = if (work != null) {
+            leading = { SettingsIconDisc2(Icons.Rounded.Work, tint = c.signal, container = c.signalContainer) },
+            trailing = work?.let {
                 {
                     LiquidIconButton(
                         icon = Icons.Rounded.Close,
@@ -196,9 +199,38 @@ internal fun PlacesGroup2(
                         iconSize = 18.dp,
                     )
                 }
-            } else {
-                null
             },
+        )
+        extraPlaces.forEachIndexed { idx, place ->
+            var bounds by remember(place.id) { mutableStateOf<Rect?>(null) }
+            ListRow(
+                title = place.shortName,
+                subtitle = place.name,
+                index = 2 + idx,
+                count = totalCount,
+                onClick = { onEditExtraPlace(idx, bounds) },
+                modifier = Modifier.onGloballyPositioned { bounds = it.boundsInRoot() },
+                leading = { SettingsIconDisc2(Icons.Rounded.Place, tint = c.signal, container = c.signalContainer) },
+                trailing = {
+                    LiquidIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "${s.clearPlace} ${place.shortName}",
+                        onClick = { onRemoveExtraPlace(place.id) },
+                        tint = c.textSecondary,
+                        size = 40.dp,
+                        iconSize = 18.dp,
+                    )
+                },
+            )
+        }
+        ListRow(
+            title = ls.addPlace,
+            subtitle = ls.chooseExtraPlaceHint,
+            index = totalCount - 1,
+            count = totalCount,
+            onClick = { onAddExtraPlace(addBounds) },
+            modifier = Modifier.onGloballyPositioned { addBounds = it.boundsInRoot() },
+            leading = { SettingsIconDisc2(Icons.Rounded.Add, tint = c.signal, container = c.signalContainer) },
         )
     }
 }

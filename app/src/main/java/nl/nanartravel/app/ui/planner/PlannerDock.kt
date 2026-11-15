@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
@@ -84,10 +85,12 @@ internal fun PlannerSearchDock(
     isSaved: Boolean,
     homePlace: Station?,
     workPlace: Station?,
+    extraPlaces: List<Station> = emptyList(),
     onPickFrom: () -> Unit,
     onPickTo: () -> Unit,
     onUseCurrentLocation: () -> Unit,
     onQuickSelectPlace: (PlaceSlot) -> Unit,
+    onQuickSelectExtraPlace: (Station) -> Unit = {},
     onSwap: () -> Unit,
     onOpenTimeSheet: () -> Unit,
     onOpenOptions: () -> Unit,
@@ -123,8 +126,8 @@ internal fun PlannerSearchDock(
         expandedContent = {
             ExpandedSearchContent(
                 fromStation, toStation, timeLabel, isCustomTime, options, isSaved, homePlace, workPlace,
-                onPickFrom, onPickTo, onUseCurrentLocation, onQuickSelectPlace, onSwap, onOpenTimeSheet,
-                onOpenOptions, onStepMinutes, onToggleSave,
+                extraPlaces, onPickFrom, onPickTo, onUseCurrentLocation, onQuickSelectPlace,
+                onQuickSelectExtraPlace, onSwap, onOpenTimeSheet, onOpenOptions, onStepMinutes, onToggleSave,
             )
         },
     )
@@ -140,10 +143,12 @@ private fun ExpandedSearchContent(
     isSaved: Boolean,
     homePlace: Station?,
     workPlace: Station?,
+    extraPlaces: List<Station> = emptyList(),
     onPickFrom: () -> Unit,
     onPickTo: () -> Unit,
     onUseCurrentLocation: () -> Unit,
     onQuickSelectPlace: (PlaceSlot) -> Unit,
+    onQuickSelectExtraPlace: (Station) -> Unit = {},
     onSwap: () -> Unit,
     onOpenTimeSheet: () -> Unit,
     onOpenOptions: () -> Unit,
@@ -189,7 +194,10 @@ private fun ExpandedSearchContent(
             }
         }
         Spacer(Modifier.height(8.dp))
-        QuickPlacesRow2(fromStation, toStation, options, homePlace, workPlace, onUseCurrentLocation, onQuickSelectPlace, onOpenOptions)
+        QuickPlacesRow2(
+            fromStation, toStation, options, homePlace, workPlace, extraPlaces,
+            onUseCurrentLocation, onQuickSelectPlace, onQuickSelectExtraPlace, onOpenOptions,
+        )
         Spacer(Modifier.height(8.dp))
         TimeStepperRow2(timeLabel, isCustomTime, onStepMinutes, onOpenTimeSheet)
     }
@@ -239,8 +247,10 @@ private fun QuickPlacesRow2(
     options: JourneyOptions,
     homePlace: Station?,
     workPlace: Station?,
+    extraPlaces: List<Station>,
     onUseCurrentLocation: () -> Unit,
     onQuickSelectPlace: (PlaceSlot) -> Unit,
+    onQuickSelectExtraPlace: (Station) -> Unit,
     onOpenOptions: () -> Unit,
 ) {
     val c = NanarDesign.colors
@@ -283,6 +293,16 @@ private fun QuickPlacesRow2(
                 leadingIcon = Icons.Rounded.Work,
                 leadingIconTint = if (workSelected) c.onInk else c.signal,
             )
+            extraPlaces.forEach { place ->
+                val selected = fromStation.id == place.id || toStation.id == place.id
+                LiquidChip(
+                    text = place.shortName,
+                    selected = selected,
+                    onClick = { onQuickSelectExtraPlace(place) },
+                    leadingIcon = Icons.Rounded.Place,
+                    leadingIconTint = if (selected) c.onInk else c.signal,
+                )
+            }
         }
         OptionsPill2(options.firstMile, options.lastMile, options.changedCount, onOpenOptions)
     }

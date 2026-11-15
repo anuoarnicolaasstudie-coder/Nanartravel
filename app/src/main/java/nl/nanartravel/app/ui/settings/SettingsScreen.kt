@@ -84,8 +84,12 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     homePlace: Station? = null,
     workPlace: Station? = null,
+    extraPlaces: List<Station> = emptyList(),
     onClearHome: () -> Unit = {},
     onClearWork: () -> Unit = {},
+    onAddExtraPlace: (Station) -> Unit = {},
+    onUpdateExtraPlace: (Int, Station) -> Unit = { _, _ -> },
+    onRemoveExtraPlace: (String) -> Unit = {},
     stations: List<Station> = emptyList(),
     searchResults: List<Station> = emptyList(),
     isSearchingStations: Boolean = false,
@@ -93,6 +97,7 @@ fun SettingsScreen(
     currentLocationStation: Station? = null,
     onSetPlace: (PlaceSlot, Station) -> Unit = { _, _ -> },
     onUseCurrentLocationForPlace: (PlaceSlot) -> Unit = {},
+    onUseCurrentLocationForExtraPlace: (Int?) -> Unit = {},
     lowPowerCommuteMode: Boolean = false,
     onSetLowPowerCommuteMode: (Boolean) -> Unit = {},
     glassIntensity: GlassIntensity = GlassIntensity.BALANCED,
@@ -106,8 +111,12 @@ fun SettingsScreen(
     val context = LocalContext.current
     val tabLiquid = LocalTabLiquid.current
     var editingPlaceSlot by rememberSaveable { mutableStateOf<PlaceSlot?>(null) }
+    var editingExtraIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var addingExtraPlace by rememberSaveable { mutableStateOf(false) }
     var placeSheetOrigin by remember { mutableStateOf<Rect?>(null) }
     var pendingGpsSlot by remember { mutableStateOf<PlaceSlot?>(null) }
+    var pendingGpsExtra by remember { mutableStateOf<Boolean>(false) }
+    var pendingGpsExtraIndex by remember { mutableStateOf<Int?>(null) }
 
     val inPreview = LocalInspectionMode.current
     val requestLocationForPlace: (PlaceSlot) -> Unit = if (inPreview) {
@@ -121,6 +130,27 @@ fun SettingsScreen(
         }
         val launch: (PlaceSlot) -> Unit = { slot ->
             pendingGpsSlot = slot
+            launcher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            )
+        }
+        launch
+    }
+    val requestLocationForExtra: (Int?) -> Unit = if (inPreview) {
+        onUseCurrentLocationForExtraPlace
+    } else {
+        val launcher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestMultiplePermissions(),
+        ) { _ ->
+            if (pendingGpsExtra) {
+                onUseCurrentLocationForExtraPlace(pendingGpsExtraIndex)
+                pendingGpsExtra = false
+                pendingGpsExtraIndex = null
+            }
+        }
+        val launch: (Int?) -> Unit = { index ->
+            pendingGpsExtra = true
+            pendingGpsExtraIndex = index
             launcher.launch(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
             )
@@ -227,10 +257,14 @@ fun SettingsScreen(
             PlacesGroup2(
                 home = homePlace,
                 work = workPlace,
+                extraPlaces = extraPlaces,
                 onClearHome = onClearHome,
                 onClearWork = onClearWork,
                 onEditHome = { bounds -> placeSheetOrigin = bounds; editingPlaceSlot = PlaceSlot.HOME },
                 onEditWork = { bounds -> placeSheetOrigin = bounds; editingPlaceSlot = PlaceSlot.WORK },
+                onAddExtraPlace = { bounds -> placeSheetOrigin = bounds; addingExtraPlace = true },
+                onEditExtraPlace = { idx, bounds -> placeSheetOrigin = bounds; editingExtraIndex = idx },
+                onRemoveExtraPlace = onRemoveExtraPlace,
             )
         }
 
@@ -375,6 +409,42 @@ fun SettingsScreen(
                 editingPlaceSlot = null
             },
             onDismiss = { editingPlaceSlot = null },
+            origin = placeSheetOrigin,
+        )
+    }
+
+    if (addingExtraPlace || editingExtraIndex != null) {
+        val editIndex = editingExtraIndex
+        val editingPlace = editIndex?.let { extraPlaces.getOrNull(it) }
+        StationPickerSheet(
+            title = if (editingPlace != null) ls.editPlace else ls.addPlace,
+            stations = stations,
+            searchResults = searchResults,
+            isSearching = isSearchingStations,
+            onSearchStations = onSearchStations,
+            currentLocationStation = currentLocationStation,
+            onUseCurrentLocation = {
+                requestLocationForExtra(editIndex)
+                addingExtraPlace = false
+                editingExtraIndex = null
+            },
+            autoFocusSearch = true,
+            onClearSavedPlace = editingPlace?.let { place ->
+                {
+                    onRemoveExtraPlace(place.id)
+                    addingExtraPlace = false
+                    editingExtraIndex = null
+                }
+            },
+            onSelect = { station ->
+                if (editIndex != null) onUpdateExtraPlace(editIndex, station) else onAddExtraPlace(station)
+                addingExtraPlace = false
+                editingExtraIndex = null
+            },
+            onDismiss = {
+                addingExtraPlace = false
+                editingExtraIndex = null
+            },
             origin = placeSheetOrigin,
         )
     }

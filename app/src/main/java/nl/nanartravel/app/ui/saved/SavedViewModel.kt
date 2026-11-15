@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.SavedRouteRepository
@@ -26,6 +28,7 @@ data class SavedRouteWithPreview(
     val route: SavedRoute,
     val nextJourney: Journey?,
     val dataSource: DataSourceStatus = DataSourceStatus.LIVE_NS,
+    val upcomingJourneys: List<Journey> = listOfNotNull(nextJourney),
 )
 
 @Immutable
@@ -47,6 +50,7 @@ class SavedViewModel(
     nowProvider: () -> LocalDateTime = LocalDateTime::now,
 ) : ViewModel() {
 
+    private val planner = JourneyPlanner(transit)
     private val isRefreshing = MutableStateFlow(false)
     private val searchResults = MutableStateFlow<List<Station>>(emptyList())
     private val isSearching = MutableStateFlow(false)
@@ -59,10 +63,14 @@ class SavedViewModel(
         combine(isRefreshing, searchResults, isSearching) { r, s, busy -> Triple(r, s, busy) },
     ) { routes, now, _, (refreshing, results, searching) ->
         val items = routes.map { route ->
+            val upcoming = planner.plan(route.from.id, route.to.id, now, TimeMode.DEPART)
+                .filter { !it.departure.isBefore(now) }
+                .take(MAX_UPCOMING_PER_ROUTE)
             SavedRouteWithPreview(
                 route = route,
-                nextJourney = transit.nextJourney(route.from.id, route.to.id, now),
+                nextJourney = upcoming.firstOrNull(),
                 dataSource = transit.dataSourceForRoute(route.from.id, route.to.id),
+                upcomingJourneys = upcoming,
             )
         }
         SavedUiState(
@@ -110,6 +118,12 @@ class SavedViewModel(
         }
     }
 
+    fun swapRoute(route: SavedRoute) {
+        viewModelScope.launch {
+            savedRepo.swap(route)
+        }
+    }
+
     fun addRoute(from: Station, to: Station, pinned: Boolean = true, platformAlerts: Boolean = true) {
         if (from.id == to.id) return
         transit.registerDynamicStation(from)
@@ -132,6 +146,7 @@ class SavedViewModel(
 
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 250L
+        const val MAX_UPCOMING_PER_ROUTE = 5
     }
 
     class Factory(

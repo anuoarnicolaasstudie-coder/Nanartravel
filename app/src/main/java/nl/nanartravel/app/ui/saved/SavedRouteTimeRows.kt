@@ -1,0 +1,111 @@
+package nl.nanartravel.app.ui.saved
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.ui.design.ChipShape
+import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.kit.LiquidCard
+import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.TactileSize
+import nl.nanartravel.app.ui.motion.tactile
+import nl.nanartravel.app.util.hhmm
+
+@Composable
+internal fun EmptySavedTripsCard(hint: String, modifier: Modifier = Modifier) {
+    val c = NanarDesign.colors
+    LiquidCard(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(hint, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.FavoriteBorder, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+internal fun RouteEndpointSchematic(modifier: Modifier = Modifier) {
+    val c = NanarDesign.colors
+    Canvas(modifier = modifier.width(12.dp).height(34.dp)) {
+        val cx = size.width / 2f
+        val r = 3.2.dp.toPx()
+        val sq = 6.dp.toPx()
+        val topY = r + 1.dp.toPx()
+        val botY = size.height - sq / 2f - 1.dp.toPx()
+        drawCircle(color = c.textSecondary, radius = r, center = Offset(cx, topY), style = Stroke(1.5.dp.toPx()))
+        drawLine(color = c.textTertiary, start = Offset(cx, topY + r), end = Offset(cx, botY - sq / 2f), strokeWidth = 1.25.dp.toPx())
+        drawRect(color = c.textPrimary, topLeft = Offset(cx - sq / 2f, botY - sq / 2f), size = Size(sq, sq))
+    }
+}
+
+@Composable
+internal fun UpcomingRouteTimeRow(journey: Journey, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = NanarDesign.colors
+    val delayed = journey.maxDelayMin > 0
+    val interaction = remember { MutableInteractionSource() }
+    val durationText = "%d:%02d".format(journey.durationMin / 60, journey.durationMin % 60)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .tactile(interaction, TactileSize.Control, NanarHaptic.Press)
+            .clip(ChipShape)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (delayed) {
+                Text(
+                    text = "${journey.plannedDeparture.hhmm()} → ${journey.plannedArrival.hhmm()}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = c.textSecondary,
+                    textDecoration = TextDecoration.LineThrough,
+                )
+            }
+            Text(
+                text = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                color = if (delayed) c.delayRed else c.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("${journey.transfers}x", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+                Icon(Icons.AutoMirrored.Rounded.AltRoute, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(16.dp))
+            }
+            Text(durationText, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = if (delayed) c.delayRed else c.textSecondary, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}

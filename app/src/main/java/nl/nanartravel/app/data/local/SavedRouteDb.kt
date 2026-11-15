@@ -45,6 +45,9 @@ interface SavedRouteDao {
     @Query("UPDATE saved_routes SET platformAlerts = :enabled WHERE id = :id")
     suspend fun setPlatformAlerts(id: Long, enabled: Boolean)
 
+    @Query("UPDATE saved_routes SET fromStationId = :fromId, toStationId = :toId, fromStationJson = :fromJson, toStationJson = :toJson WHERE id = :id")
+    suspend fun updateEndpoints(id: Long, fromId: String, toId: String, fromJson: String?, toJson: String?)
+
     @Query("DELETE FROM saved_routes WHERE id = :id")
     suspend fun delete(id: Long)
 }

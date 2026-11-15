@@ -30,6 +30,13 @@ data class LiquidStrings(
     val previousPlan: String,
     val nextPlan: String,
     val planPosition: (Int, Int) -> String,
+    val addPlace: String,
+    val editPlace: String,
+    val chooseExtraPlaceHint: String,
+    val savedRoutesSectionTitle: String,
+    val savedRoutesEmptyHint: String,
+    val myRoutesSectionTitle: String,
+    val swapRouteDirection: String,
 )
 
 private val DutchLiquidStrings = LiquidStrings(
@@ -97,6 +104,13 @@ private val DutchLiquidStrings = LiquidStrings(
     previousPlan = "Vorige reisoptie",
     nextPlan = "Volgende reisoptie",
     planPosition = { current, total -> "Optie $current van $total" },
+    addPlace = "Plaats toevoegen",
+    editPlace = "Plaats wijzigen",
+    chooseExtraPlaceHint = "Kies hieronder een station, halte of adres om op te slaan",
+    savedRoutesSectionTitle = "Opgeslagen reizen",
+    savedRoutesEmptyHint = "Bewaar een geplande reis voor een specifiek tijdstip. Tik op het hartje in een reisadvies en je vindt hem hier terug.",
+    myRoutesSectionTitle = "Mijn routes",
+    swapRouteDirection = "Richting omdraaien",
 )
 
 private val EnglishLiquidStrings = LiquidStrings(
@@ -157,6 +171,13 @@ private val EnglishLiquidStrings = LiquidStrings(
     previousPlan = "Previous plan",
     nextPlan = "Next plan",
     planPosition = { current, total -> "Plan $current of $total" },
+    addPlace = "Add place",
+    editPlace = "Edit place",
+    chooseExtraPlaceHint = "Pick a station, stop or address below to save it",
+    savedRoutesSectionTitle = "Saved routes",
+    savedRoutesEmptyHint = "Save a planned route for a specific time. Tap the heart icon in a travel plan and you'll find it here.",
+    myRoutesSectionTitle = "My routes",
+    swapRouteDirection = "Reverse direction",
 )
 
 val AppStrings.liquid: LiquidStrings

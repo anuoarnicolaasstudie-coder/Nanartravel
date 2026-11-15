@@ -47,6 +47,18 @@ class FakeSavedRouteDao : SavedRouteDao {
     override suspend fun delete(id: Long) {
         items.update { list -> list.filterNot { it.id == id } }
     }
+
+    override suspend fun updateEndpoints(id: Long, fromId: String, toId: String, fromJson: String?, toJson: String?) {
+        items.update { list ->
+            list.map {
+                if (it.id == id) {
+                    it.copy(fromStationId = fromId, toStationId = toId, fromStationJson = fromJson, toStationJson = toJson)
+                } else {
+                    it
+                }
+            }
+        }
+    }
 }
 
 class SavedRouteRepositoryTest {
@@ -100,5 +112,20 @@ class SavedRouteRepositoryTest {
         val repo = SavedRouteRepository(dao, transit::station)
         assertTrue(repo.routes.first().isEmpty())
         assertEquals(0, dao.count())
+    }
+
+    @Test
+    fun swapReversesRouteEndpoints() = runTest {
+        val dao = FakeSavedRouteDao()
+        val repo = SavedRouteRepository(dao, transit::station)
+        repo.save("ut", "ehv")
+        val initial = repo.routes.first().single()
+        assertEquals("ut", initial.from.id)
+        assertEquals("ehv", initial.to.id)
+
+        repo.swap(initial)
+        val swapped = repo.routes.first().single()
+        assertEquals("ehv", swapped.from.id)
+        assertEquals("ut", swapped.to.id)
     }
 }

@@ -16,10 +16,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.LiquidChip
 import nl.nanartravel.app.ui.kit.LiquidSheet
@@ -62,8 +65,10 @@ fun StationPickerSheet(
     onUseCurrentLocation: (() -> Unit)? = null,
     homePlace: Station? = null,
     workPlace: Station? = null,
+    extraPlaces: List<Station> = emptyList(),
     recentPlaces: List<Station> = emptyList(),
     onSetPlace: ((PlaceSlot, Station) -> Unit)? = null,
+    onAddExtraPlace: ((Station) -> Unit)? = null,
     autoFocusSearch: Boolean = false,
     searchPlaceholder: String? = null,
     onClearSavedPlace: (() -> Unit)? = null,
@@ -73,9 +78,11 @@ fun StationPickerSheet(
     val s = currentStrings
     var query by rememberSaveable { mutableStateOf("") }
     var assigning by rememberSaveable { mutableStateOf<PlaceSlot?>(null) }
+    var addingExtra by rememberSaveable { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val pick: (Station) -> Unit = { station ->
         assigning?.let { slot -> onSetPlace?.invoke(slot, station) }
+        if (addingExtra) onAddExtraPlace?.invoke(station)
         onSelect(station)
     }
     LaunchedEffect(query) { onSearchStations(query) }
@@ -128,8 +135,18 @@ fun StationPickerSheet(
                     }
                 }
             }
-            if (onSetPlace != null && (query.isBlank() || assigning != null)) {
-                PlaceShortcuts2(homePlace, workPlace, if (query.isBlank()) recentPlaces else emptyList(), assigning, { assigning = it }, pick)
+            if ((onSetPlace != null || onAddExtraPlace != null) && (query.isBlank() || assigning != null || addingExtra)) {
+                PlaceShortcuts2(
+                    home = homePlace,
+                    work = workPlace,
+                    extraPlaces = extraPlaces,
+                    recent = if (query.isBlank()) recentPlaces else emptyList(),
+                    assigning = assigning,
+                    addingExtra = addingExtra,
+                    onAssign = { addingExtra = false; assigning = it },
+                    onToggleAddExtra = onAddExtraPlace?.let { { assigning = null; addingExtra = !addingExtra } },
+                    onSelect = pick,
+                )
             }
             if (filtered.isEmpty()) {
                 Text(
@@ -207,13 +224,17 @@ private fun StationIconDisc2(icon: ImageVector, tint: Color, container: Color) {
 private fun PlaceShortcuts2(
     home: Station?,
     work: Station?,
+    extraPlaces: List<Station>,
     recent: List<Station>,
     assigning: PlaceSlot?,
+    addingExtra: Boolean,
     onAssign: (PlaceSlot?) -> Unit,
+    onToggleAddExtra: (() -> Unit)?,
     onSelect: (Station) -> Unit,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val ls = currentLiquidStrings
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val chipScroll = rememberScrollState()
         Row(
@@ -242,13 +263,35 @@ private fun PlaceShortcuts2(
                         leadingIconTint = c.signal,
                     )
                 }
+            extraPlaces.forEach { place ->
+                LiquidChip(
+                    text = place.shortName,
+                    selected = false,
+                    onClick = { onSelect(place) },
+                    leadingIcon = Icons.Rounded.Place,
+                    leadingIconTint = c.signal,
+                )
+            }
+            if (onToggleAddExtra != null) {
+                LiquidChip(
+                    text = ls.addPlace,
+                    selected = addingExtra,
+                    onClick = onToggleAddExtra,
+                    leadingIcon = Icons.Rounded.Add,
+                    leadingIconTint = if (addingExtra) c.onInk else c.signal,
+                )
+            }
             recent.forEach { place ->
                 LiquidChip(text = place.shortName, selected = false, onClick = { onSelect(place) }, leadingIcon = Icons.Rounded.History)
             }
         }
-        if (assigning != null) {
+        if (assigning != null || addingExtra) {
             Text(
-                text = if (assigning == PlaceSlot.HOME) s.chooseHomeHint else s.chooseWorkHint,
+                text = when {
+                    addingExtra -> ls.chooseExtraPlaceHint
+                    assigning == PlaceSlot.HOME -> s.chooseHomeHint
+                    else -> s.chooseWorkHint
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary,
                 modifier = Modifier.padding(horizontal = 8.dp),

@@ -148,6 +148,7 @@ private fun PlannerTabSlot(
         },
         onSearchStations = plannerVm::searchStations,
         onSetPlace = plannerVm::setPlace,
+        onAddExtraPlace = plannerVm::addExtraPlace,
     )
 }
 
@@ -221,6 +222,7 @@ private fun SavedTabSlot(
             savedVm.setPlatformAlerts(route, enabled)
         },
         onDeleteRoute = savedVm::deleteRoute,
+        onSwapRoute = savedVm::swapRoute,
         onAddRoute = { from, to, pinned, alerts ->
             if (alerts) permissions.requestNotificationPermissionIfNeeded()
             savedVm.addRoute(from, to, pinned, alerts)
@@ -261,6 +263,7 @@ private fun SettingsTabSlot(
     val startAtLocation by container.settings.startAtCurrentLocation.collectAsStateWithLifecycle()
     val homePlace by container.savedPlaces.home.collectAsStateWithLifecycle()
     val workPlace by container.savedPlaces.work.collectAsStateWithLifecycle()
+    val extraPlaces by container.savedPlaces.extraPlaces.collectAsStateWithLifecycle()
 
     SettingsScreen(
         language = language,
@@ -280,8 +283,12 @@ private fun SettingsTabSlot(
         onSetWalkingSpeed = container.settings::setDefaultWalkingSpeed,
         homePlace = homePlace,
         workPlace = workPlace,
+        extraPlaces = extraPlaces,
         onClearHome = { container.savedPlaces.setHome(null) },
         onClearWork = { container.savedPlaces.setWork(null) },
+        onAddExtraPlace = plannerVm::addExtraPlace,
+        onUpdateExtraPlace = plannerVm::updateExtraPlace,
+        onRemoveExtraPlace = plannerVm::removeExtraPlace,
         stations = plannerState.stations,
         searchResults = plannerState.stationSearchResults,
         isSearchingStations = plannerState.isSearchingStations,
@@ -290,6 +297,9 @@ private fun SettingsTabSlot(
         onSetPlace = plannerVm::setPlace,
         onUseCurrentLocationForPlace = { slot ->
             plannerVm.useCurrentLocationForPlace(slot) { permissions.notifyUnavailable(s.locationUnavailable) }
+        },
+        onUseCurrentLocationForExtraPlace = { editIndex ->
+            plannerVm.useCurrentLocationForExtraPlace(editIndex) { permissions.notifyUnavailable(s.locationUnavailable) }
         },
         lowPowerCommuteMode = lowPowerCommute,
         onSetLowPowerCommuteMode = container.settings::setLowPowerCommuteMode,

@@ -85,8 +85,11 @@ class SavedPlaces(private val store: PlaceStore) {
     private val _work = MutableStateFlow(load(KEY_WORK))
     val work: StateFlow<Station?> = _work.asStateFlow()
 
-    private val _recent = MutableStateFlow(loadList())
+    private val _recent = MutableStateFlow(loadPlaceList(KEY_RECENT))
     val recent: StateFlow<List<Station>> = _recent.asStateFlow()
+
+    private val _extraPlaces = MutableStateFlow(loadPlaceList(KEY_EXTRA))
+    val extraPlaces: StateFlow<List<Station>> = _extraPlaces.asStateFlow()
 
     fun setHome(station: Station?) = save(KEY_HOME, station, _home)
 
@@ -96,13 +99,44 @@ class SavedPlaces(private val store: PlaceStore) {
 
     fun saveWorkPlace(place: SavedPlace?) = setWork(place?.toStation())
 
+    fun addExtraPlace(station: Station) {
+        val kept = resolveExtraStation(station)
+        val updated = _extraPlaces.value.filterNot { it.id == kept.id } + kept
+        _extraPlaces.value = updated
+        persistPlaceList(KEY_EXTRA, updated)
+    }
+
+    fun updateExtraPlace(index: Int, station: Station) {
+        val current = _extraPlaces.value
+        if (index !in current.indices) return
+        val kept = resolveExtraStation(station)
+        val updated = current.mapIndexedNotNull { i, item ->
+            when {
+                i == index -> kept
+                item.id == kept.id -> null
+                else -> item
+            }
+        }
+        _extraPlaces.value = updated
+        persistPlaceList(KEY_EXTRA, updated)
+    }
+
+    fun removeExtraPlace(stationId: String) {
+        val updated = _extraPlaces.value.filterNot { it.id == stationId }
+        _extraPlaces.value = updated
+        persistPlaceList(KEY_EXTRA, updated)
+    }
+
     /** Newest first, without doubles. The GPS position changes all the time, so it is never remembered. */
     fun remember(station: Station) {
         if (station.isCurrentLocation) return
         val updated = (listOf(station) + _recent.value.filterNot { it.id == station.id }).take(MAX_RECENT)
         _recent.value = updated
-        store.write(KEY_RECENT, updated.joinToString(SEPARATOR) { JourneyCodec.encodeStation(it) })
+        persistPlaceList(KEY_RECENT, updated)
     }
+
+    private fun resolveExtraStation(station: Station): Station =
+        if (station.isCurrentLocation) station.asSavedPlaceStation("extra_${System.currentTimeMillis()}") else station
 
     private fun save(key: String, station: Station?, flow: MutableStateFlow<Station?>) {
         val kept = station?.takeUnless { it.isCurrentLocation }
@@ -112,13 +146,18 @@ class SavedPlaces(private val store: PlaceStore) {
 
     private fun load(key: String): Station? = store.read(key)?.let(JourneyCodec::decodeStation)
 
-    private fun loadList(): List<Station> =
-        store.read(KEY_RECENT)?.split(SEPARATOR)?.mapNotNull(JourneyCodec::decodeStation).orEmpty()
+    private fun loadPlaceList(key: String): List<Station> =
+        store.read(key)?.split(SEPARATOR)?.mapNotNull(JourneyCodec::decodeStation).orEmpty()
+
+    private fun persistPlaceList(key: String, list: List<Station>) {
+        store.write(key, if (list.isEmpty()) null else list.joinToString(SEPARATOR) { JourneyCodec.encodeStation(it) })
+    }
 
     private companion object {
         const val KEY_HOME = "home"
         const val KEY_WORK = "work"
         const val KEY_RECENT = "recent"
+        const val KEY_EXTRA = "extra"
         const val MAX_RECENT = 5
         // Station JSON never contains a line break.
         const val SEPARATOR = "\n"
