@@ -59,15 +59,21 @@ internal fun resolveFallbackTint(scope: LiquidScope): Color {
 internal class RimDrawer {
     private var cachedSize = Size.Unspecified
     private var cachedEdge = Float.NaN
+    private var cachedAngle = Float.NaN
+    private var cachedDensity = Float.NaN
+    private var stroke: Stroke? = null
+    private var debugStroke: Stroke? = null
     private var gradient: LinearGradient? = null
     private var brush: ShaderBrush? = null
     private val matrix = Matrix()
 
     fun draw(scope: DrawScope, path: Path, angleDeg: Float, edgeStrength: Float, alpha: Float, debugRim: Boolean) {
         if (scope.size.minDimension <= 0f) return
-        if (cachedSize != scope.size || cachedEdge != edgeStrength) {
+        val sizeChanged = cachedSize != scope.size
+        if (sizeChanged || cachedEdge != edgeStrength) {
             cachedSize = scope.size
             cachedEdge = edgeStrength
+            cachedAngle = Float.NaN
             val reach = scope.size.maxDimension * 0.5f + scope.size.minDimension * 0.5f
             val cx = scope.size.width * 0.5f
             val cy = scope.size.height * 0.5f
@@ -81,12 +87,23 @@ internal class RimDrawer {
             ).also { brush = ShaderBrush(it) }
         }
         val b = brush ?: return
-        matrix.setRotate(angleDeg, scope.size.width * 0.5f, scope.size.height * 0.5f)
-        gradient?.setLocalMatrix(matrix)
+        if (cachedAngle != angleDeg) {
+            cachedAngle = angleDeg
+            matrix.setRotate(angleDeg, scope.size.width * 0.5f, scope.size.height * 0.5f)
+            gradient?.setLocalMatrix(matrix)
+        }
+        if (cachedDensity != scope.density || stroke == null) {
+            cachedDensity = scope.density
+            with(scope) {
+                stroke = Stroke(2.dp.toPx())
+                debugStroke = Stroke(3.dp.toPx())
+            }
+        }
+        val rimStroke = stroke ?: return
         with(scope) {
             clipPath(path) {
-                drawPath(path, b, alpha = alpha, style = Stroke(2.dp.toPx()))
-                if (debugRim) drawPath(path, Color.Red, alpha = alpha, style = Stroke(3.dp.toPx()))
+                drawPath(path, b, alpha = alpha, style = rimStroke)
+                if (debugRim) drawPath(path, Color.Red, alpha = alpha, style = debugStroke!!)
             }
         }
     }

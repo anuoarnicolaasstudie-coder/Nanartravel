@@ -175,8 +175,12 @@ class NanarEnvelopeHaptics(
         for (p in clamped.points) {
             builder.addControlPoint(p.intensity, p.sharpness, p.durationMs)
         }
-        v.vibrate(builder.build(), touchAttributes)
-        return true
+        return try {
+            v.vibrate(builder.build(), touchAttributes)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 }
 

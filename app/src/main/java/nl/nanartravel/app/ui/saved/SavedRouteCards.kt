@@ -1,7 +1,6 @@
 package nl.nanartravel.app.ui.saved
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -36,8 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,12 +52,15 @@ import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.duration
 import nl.nanartravel.app.ui.i18n.relativeMoment
+import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.DelayChip
 import nl.nanartravel.app.ui.kit.LiquidCard
 import nl.nanartravel.app.ui.kit.LiquidIconButton
 import nl.nanartravel.app.ui.kit.LiquidSwitch
 import nl.nanartravel.app.ui.kit.OperatorBadge
 import nl.nanartravel.app.ui.kit.PlatformBadge
+import nl.nanartravel.app.ui.kit.captureBounds
+import nl.nanartravel.app.ui.kit.squircleSurface
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.tactile
@@ -78,13 +78,13 @@ internal fun ScheduledTripCard(
     val s = currentStrings
     val journey = trip.journey
     val hasReminder = trip.reminderMinutes != null
-    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    val cardBounds = remember(trip.id) { BoundsCapture() }
 
     LiquidCard(
-        onClick = { onOpen(cardBounds) },
+        onClick = { onOpen(cardBounds.boundsInRoot()) },
         modifier = modifier
             .fillMaxWidth()
-            .onGloballyPositioned { cardBounds = it.boundsInRoot() },
+            .captureBounds(cardBounds),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -161,9 +161,9 @@ internal fun SavedRouteCard(
     val lastLeg = nextJourney?.transitLegs?.lastOrNull()
     val titleInteraction = remember { MutableInteractionSource() }
     val previewInteraction = remember { MutableInteractionSource() }
-    var previewBounds by remember { mutableStateOf<Rect?>(null) }
+    val previewBounds = remember(route.id) { BoundsCapture() }
 
-    LiquidCard(modifier = modifier.fillMaxWidth()) {
+    LiquidCard(modifier = modifier.fillMaxWidth(), clipContent = false) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -200,21 +200,20 @@ internal fun SavedRouteCard(
             )
         }
         if (nextJourney != null && firstLeg != null) {
+            val journeyChangeKey = remember(route.id, nextJourney.id) { route.id to nextJourney.id }
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onGloballyPositioned { previewBounds = it.boundsInRoot() }
+                    .captureBounds(previewBounds)
                     .tactile(previewInteraction, TactileSize.Card, NanarHaptic.Press)
-                    .clip(InnerCardShape)
-                    .background(c.cardElevated, InnerCardShape)
-                    .border(0.75.dp, c.hairline, InnerCardShape)
+                    .squircleSurface(c.cardElevated, c.hairline, InnerCardShape)
                     .clickable(
                         interactionSource = previewInteraction,
                         indication = null,
                         role = Role.Button,
                         onClickLabel = s.showItinerary,
-                        onClick = { onOpenTimeline(previewBounds) },
+                        onClick = { onOpenTimeline(previewBounds.boundsInRoot()) },
                     )
                     .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -237,7 +236,7 @@ internal fun SavedRouteCard(
                             maxLines = 1,
                             softWrap = false,
                         )
-                        DelayChip(delayMin = nextJourney.maxDelayMin)
+                        DelayChip(delayMin = nextJourney.maxDelayMin, changeKey = journeyChangeKey)
                     }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -247,9 +246,9 @@ internal fun SavedRouteCard(
                         Text(s.duration(nextJourney.durationMin), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                         if (firstLeg.departurePlatform != null && lastLeg?.arrivalPlatform != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                PlatformBadge(firstLeg.mode, firstLeg.departurePlatform, firstLeg.plannedDeparturePlatform, compact = true)
+                                PlatformBadge(firstLeg.mode, firstLeg.departurePlatform, firstLeg.plannedDeparturePlatform, compact = true, changeKey = journeyChangeKey)
                                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = c.textSecondary, modifier = Modifier.size(12.dp))
-                                PlatformBadge(lastLeg.mode, lastLeg.arrivalPlatform, lastLeg.plannedArrivalPlatform, compact = true)
+                                PlatformBadge(lastLeg.mode, lastLeg.arrivalPlatform, lastLeg.plannedArrivalPlatform, compact = true, changeKey = journeyChangeKey)
                             }
                         }
                     }

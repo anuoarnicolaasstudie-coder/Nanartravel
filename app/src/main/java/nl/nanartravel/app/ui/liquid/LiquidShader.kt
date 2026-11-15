@@ -74,18 +74,23 @@ internal object LiquidShader {
             float minHalf = min(b.x, b.y);
             float rimPx = max(curve * minHalf, 1.0);
             float t = clamp(1.0 + d / rimPx, 0.0, 1.0);
-            float2 n = sdNormal(rel, b, radii);
-
+            float2 n = float2(0.0);
             float bendPx = rimPx * 0.5;
-            float2 off = rel * refraction * (1.0 - t * t) + n * (t * t * bendPx);
+            float2 off = rel * refraction * (1.0 - t * t);
+            if (t > 0.0) {
+                n = sdNormal(rel, b, radii);
+                off += n * (t * t * bendPx);
+            }
 
             if (pressAmt > 0.001) {
                 float2 dp = p - pressPos;
-                float dist = length(dp);
-                if (dist < pressRadius && dist > 0.001) {
-                    float w = 1.0 - dist / pressRadius;
-                    float bulge = w * w * (3.0 - 2.0 * w) * pressAmt;
-                    off += dp * (0.28 * bulge);
+                if (abs(dp.x) < pressRadius && abs(dp.y) < pressRadius) {
+                    float dist = length(dp);
+                    if (dist < pressRadius && dist > 0.001) {
+                        float w = 1.0 - dist / pressRadius;
+                        float bulge = w * w * (3.0 - 2.0 * w) * pressAmt;
+                        off += dp * (0.28 * bulge);
+                    }
                 }
             }
 
@@ -94,9 +99,11 @@ internal object LiquidShader {
             half bCh = content.eval(p - off * (1.0 - dispersion)).b;
             half3 col = gradeBackdrop(half3(rCh, base.g, bCh), float(base.a));
 
-            float facing = 0.25 + 0.75 * max(0.0, dot(n, -lightDir));
-            float rimGlow = edge * smoothstep(0.55, 1.0, t) * facing;
-            col += half3(rimGlow) * base.a;
+            if (t > 0.55) {
+                float facing = 0.25 + 0.75 * max(0.0, dot(n, -lightDir));
+                float rimGlow = edge * smoothstep(0.55, 1.0, t) * facing;
+                col += half3(rimGlow) * base.a;
+            }
 
             half outA = base.a;
             if (barTint.a > 0.001) {

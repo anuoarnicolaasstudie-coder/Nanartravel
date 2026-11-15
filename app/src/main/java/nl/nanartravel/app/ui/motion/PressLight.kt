@@ -4,7 +4,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -88,24 +91,86 @@ object TactileMath {
         (maxDimension * (0.45f + 0.6f * ringProgress.coerceIn(0f, 1f))).coerceAtLeast(1f)
 }
 
-/** Where the finger is on a pressed control, and how lit and stretched the control is. */
 @Stable
-internal class PressState {
+internal class PressAnimators(downXInit: Float, downYInit: Float, xInit: Float, yInit: Float) {
     val scale = Animatable(1f)
     val lean = Animatable(0f)
 
-    /** The light under the finger: 0 none, 1 pressed, up to [HELD_LIGHT] while held. */
+    /** The light under the finger: 0 none, 1 pressed, up to [PressState.HELD_LIGHT] while held. */
     val light = Animatable(0f)
 
     /** The light's ring spreading out after release, 0 to 1. */
     val ring = Animatable(0f)
-    val downX = mutableFloatStateOf(Float.NaN)
-    val downY = mutableFloatStateOf(Float.NaN)
-    val x = mutableFloatStateOf(Float.NaN)
-    val y = mutableFloatStateOf(Float.NaN)
+    val downX = mutableFloatStateOf(downXInit)
+    val downY = mutableFloatStateOf(downYInit)
+    val x = mutableFloatStateOf(xInit)
+    val y = mutableFloatStateOf(yInit)
+}
 
-    val isSpringing: Boolean
-        get() = scale.isRunning || lean.isRunning || light.isRunning || ring.isRunning
+/** Where the finger is on a pressed control, and how lit and stretched the control is. */
+@Stable
+internal class PressState {
+    var animators by mutableStateOf<PressAnimators?>(null)
+        private set
+    private var rawDownX = Float.NaN
+    private var rawDownY = Float.NaN
+    private var rawX = Float.NaN
+    private var rawY = Float.NaN
+
+    private var ringClipPath: Path? = null
+    private var ringClipW = Float.NaN
+    private var ringClipH = Float.NaN
+    private var ringClipCorner = Float.NaN
+
+    fun ensureAnimators(): PressAnimators =
+        animators ?: PressAnimators(rawDownX, rawDownY, rawX, rawY).also { animators = it }
+
+    fun onDown(px: Float, py: Float) {
+        rawDownX = px
+        rawDownY = py
+        rawX = px
+        rawY = py
+        animators?.let {
+            it.downX.floatValue = px
+            it.downY.floatValue = py
+            it.x.floatValue = px
+            it.y.floatValue = py
+        }
+    }
+
+    fun onMove(px: Float, py: Float) {
+        rawX = px
+        rawY = py
+        animators?.let {
+            it.x.floatValue = px
+            it.y.floatValue = py
+        }
+    }
+
+    fun onPressPosition(px: Float, py: Float): PressAnimators {
+        rawDownX = px
+        rawDownY = py
+        rawX = px
+        rawY = py
+        return ensureAnimators().apply {
+            downX.floatValue = px
+            downY.floatValue = py
+            x.floatValue = px
+            y.floatValue = py
+        }
+    }
+
+    internal fun clipPathFor(width: Float, height: Float, corner: Float): Path {
+        val path = ringClipPath ?: Path().also { ringClipPath = it }
+        if (ringClipW != width || ringClipH != height || ringClipCorner != corner) {
+            ringClipW = width
+            ringClipH = height
+            ringClipCorner = corner
+            path.rewind()
+            path.addRoundRect(RoundRect(0f, 0f, width, height, corner, corner))
+        }
+        return path
+    }
 
     companion object {
         const val HELD_LIGHT = 1.6f
@@ -119,31 +184,30 @@ internal fun Modifier.followFinger(
 ): Modifier = pointerInput(state, liquidPress) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        state.downX.floatValue = down.position.x
-        state.downY.floatValue = down.position.y
-        state.x.floatValue = down.position.x
-        state.y.floatValue = down.position.y
+        state.onDown(down.position.x, down.position.y)
         liquidPress?.setPosition(down.position.x, down.position.y)
         while (true) {
-            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) break
-            state.x.floatValue = change.position.x
-            state.y.floatValue = change.position.y
+            val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed || change.isConsumed) break
+            state.onMove(change.position.x, change.position.y)
             liquidPress?.setPosition(change.position.x, change.position.y)
         }
     }
 }
 
-internal fun GraphicsLayerScope.jelly(state: PressState, amount: Float) {
-    if (state.downX.floatValue.isNaN()) return
+internal fun GraphicsLayerScope.jelly(state: PressAnimators, amount: Float) {
+    val lean = state.lean.value
+    if (lean <= 0f) return
+    val downX = state.downX.floatValue
+    if (downX.isNaN()) return
     val t = TactileMath.computeJelly(
-        dx = state.x.floatValue - state.downX.floatValue,
+        dx = state.x.floatValue - downX,
         dy = state.y.floatValue - state.downY.floatValue,
         width = size.width,
         height = size.height,
         reachPx = 5.dp.toPx(),
         amount = amount,
-        lean = state.lean.value,
+        lean = lean,
     )
     translationX = t.translationX
     translationY = t.translationY
@@ -154,10 +218,13 @@ internal fun GraphicsLayerScope.jelly(state: PressState, amount: Float) {
 /** Draws the blooming light while held and an expanding fading ring on release. */
 internal fun Modifier.pressLight(state: PressState, color: Color): Modifier = drawWithContent {
     drawContent()
-    val light = state.light.value
-    val ring = state.ring.value
-    if (state.x.floatValue.isNaN() || (light <= 0.004f && (ring <= 0.004f || ring >= 0.996f))) return@drawWithContent
-    val centre = Offset(state.x.floatValue, state.y.floatValue)
+    val a = state.animators ?: return@drawWithContent
+    val light = a.light.value
+    val ring = a.ring.value
+    if (light <= 0.004f && (ring <= 0.004f || ring >= 0.996f)) return@drawWithContent
+    val x = a.x.floatValue
+    if (x.isNaN()) return@drawWithContent
+    val centre = Offset(x, a.y.floatValue)
     val radius = TactileMath.computeLightRadius(size.maxDimension, ring)
     val corner = min(size.minDimension / 2f, 28.dp.toPx())
     if (light > 0.004f) {
@@ -172,8 +239,7 @@ internal fun Modifier.pressLight(state: PressState, color: Color): Modifier = dr
         )
     }
     if (ring in 0.004f..0.996f) {
-        val clip = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, corner, corner)) }
-        clipPath(clip) {
+        clipPath(state.clipPathFor(size.width, size.height, corner)) {
             drawCircle(
                 color = color.copy(alpha = (color.alpha * 1.4f * (1f - ring)).coerceAtMost(1f)),
                 radius = size.maxDimension * (0.18f + 0.65f * ring),
@@ -185,14 +251,16 @@ internal fun Modifier.pressLight(state: PressState, color: Color): Modifier = dr
 }
 
 /** Cards lean toward the finger: the touched edge dips as if pressed into the surface. */
-internal fun GraphicsLayerScope.tilt(state: PressState, degrees: Float) {
+internal fun GraphicsLayerScope.tilt(state: PressAnimators, degrees: Float) {
+    val lean = state.lean.value
+    if (lean <= 0f) return
     val t = TactileMath.computeTilt(
         downX = state.downX.floatValue,
         downY = state.downY.floatValue,
         width = size.width,
         height = size.height,
         degrees = degrees,
-        lean = state.lean.value,
+        lean = lean,
     )
     if (t == TactileMath.ZeroTilt) return
     rotationY = t.rotationY

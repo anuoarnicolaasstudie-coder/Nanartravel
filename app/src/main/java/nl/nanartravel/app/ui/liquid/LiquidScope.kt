@@ -47,6 +47,7 @@ class LiquidScope {
     var fallbackTint: Color = Color.Unspecified
     var alpha: Float = 1f
     var press: LiquidPressState? = null
+    var innerShadow: Boolean = true
     var debugRim: Boolean = false
     var lens: LiquidLensSpec? = null
     var blendState: LiquidState? = null
@@ -97,6 +98,7 @@ class LiquidScope {
         fallbackTint = Color.Unspecified
         alpha = 1f
         press = null
+        innerShadow = true
         debugRim = false
         lens = null
         blendState = null

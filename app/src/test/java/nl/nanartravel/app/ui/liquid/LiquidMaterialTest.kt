@@ -2,7 +2,9 @@ package nl.nanartravel.app.ui.liquid
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.ui.motion.AmbientClock
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -69,5 +71,37 @@ class LiquidMaterialTest {
         assertEquals(LiquidMaterial.Lens.edge, scope.edge, 0.0001f)
         assertEquals(LiquidMaterial.Lens.saturation, scope.saturation, 0.0001f)
         assertEquals(LiquidMaterial.Lens.dispersion, scope.dispersion, 0.0001f)
+    }
+
+    @Test
+    fun lightDirectionAndSteppedScrollSweepStayConsistent() {
+        val light = LiquidLight()
+        var scrollPx = 0f
+        light.scrollSource = { scrollPx }
+        val angle0 = light.angleDegrees(AmbientClock.Still)
+        scrollPx = 4f
+        assertEquals(angle0, light.angleDegrees(AmbientClock.Still), 0.0001f)
+        scrollPx = 500f
+        val angleScrolled = light.angleDegrees(AmbientClock.Still)
+        assertTrue("large scroll shifts light angle", angleScrolled != angle0)
+        assertEquals(light.direction(AmbientClock.Still), light.directionFor(angleScrolled))
+    }
+
+    @Test
+    fun pressStateStaysInactiveAtZeroStrengthDespitePosition() {
+        val press = LiquidPressState()
+        press.setPosition(42f, 84f)
+        assertFalse(press.isActive)
+        press.clearPosition()
+        assertFalse(press.isActive)
+    }
+
+    @Test
+    fun scopeResetRestoresInnerShadowFlag() {
+        val scope = LiquidScope()
+        assertTrue(scope.innerShadow)
+        scope.innerShadow = false
+        scope.reset()
+        assertTrue(scope.innerShadow)
     }
 }

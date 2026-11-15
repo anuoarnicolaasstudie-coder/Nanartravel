@@ -25,9 +25,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,18 +47,18 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositingStrategy
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -80,6 +82,7 @@ import nl.nanartravel.app.ui.design.resolveCanvasFields
 import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.liquid.LocalLiquidLight
 import nl.nanartravel.app.ui.liquid.liquefiable
+import nl.nanartravel.app.ui.motion.LocalAllowPourIn
 
 val LiquidScreenMargin = 16.dp
 private val TopBarHeight = 56.dp
@@ -183,20 +186,20 @@ fun LiquidViewingLayout(
         var dockPx by remember { mutableIntStateOf(0) }
         val dockClearance = if (bottomDock != null) with(density) { dockPx.toDp() } + DockGap else 0.dp
         val hysteresisPx = with(density) { 28.dp.toPx() }
-        var isDockCompact by rememberSaveable { mutableStateOf(false) }
+        val dockCompactState = rememberSaveable { mutableStateOf(false) }
 
         val dockScrollConnection = remember(listState, hysteresisPx) {
             object : NestedScrollConnection {
                 var accum = 0f
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                     val dy = available.y
-                    if (dy < 0f && !isDockCompact) {
+                    if (dy < 0f && !dockCompactState.value) {
                         accum = (accum - dy).coerceAtLeast(0f)
                         val pastTop = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40
-                        if (pastTop && accum >= hysteresisPx) { isDockCompact = true; accum = 0f }
-                    } else if (dy > 0f && isDockCompact) {
+                        if (pastTop && accum >= hysteresisPx) { dockCompactState.value = true; accum = 0f }
+                    } else if (dy > 0f && dockCompactState.value) {
                         accum = (accum + dy).coerceAtLeast(0f)
-                        if (accum >= hysteresisPx) { isDockCompact = false; accum = 0f }
+                        if (accum >= hysteresisPx) { dockCompactState.value = false; accum = 0f }
                     } else if (dy != 0f) {
                         accum = 0f
                     }
@@ -206,7 +209,10 @@ fun LiquidViewingLayout(
         }
         LaunchedEffect(listState) {
             snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 20 }
-                .collect { atTop -> if (atTop) { isDockCompact = false; dockScrollConnection.accum = 0f } }
+                .collect { atTop -> if (atTop) { dockCompactState.value = false; dockScrollConnection.accum = 0f } }
+        }
+        val allowPourIn = remember(listState) {
+            { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40 }
         }
 
         val scope = rememberCoroutineScope()
@@ -257,21 +263,25 @@ fun LiquidViewingLayout(
                 .then(sourceMod)
                 .livingCanvas(canvasFields),
         ) {
-            if (onRefresh != null) {
-                LiquidPullToRefresh(
-                    isRefreshing = isRefreshing,
-                    onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxSize(),
-                ) { listBox() }
-            } else {
-                listBox()
+            CompositionLocalProvider(LocalAllowPourIn provides allowPourIn) {
+                if (onRefresh != null) {
+                    LiquidPullToRefresh(
+                        isRefreshing = isRefreshing,
+                        onRefresh = onRefresh,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { listBox() }
+                } else {
+                    listBox()
+                }
             }
         }
 
-        val scrollTick = {
-            listState.firstVisibleItemIndex * 100_000 +
-                listState.firstVisibleItemScrollOffset +
-                listState.layoutInfo.totalItemsCount
+        val scrollTick = remember(listState) {
+            {
+                listState.firstVisibleItemIndex * 100_000 +
+                    listState.firstVisibleItemScrollOffset +
+                    listState.layoutInfo.totalItemsCount
+            }
         }
         LiquidEdgeBlur(
             tabLiquid = tabLiquid,
@@ -328,11 +338,16 @@ fun LiquidViewingLayout(
                     },
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                bottomDock(isDockCompact || tooLow) {
-                    isDockCompact = false
-                    dockScrollConnection.accum = 0f
-                    scope.launch { listState.animateScrollToItem(0) }
-                }
+                DockSlot(
+                    dockCompactState = dockCompactState,
+                    tooLow = tooLow,
+                    onExpand = {
+                        dockCompactState.value = false
+                        dockScrollConnection.accum = 0f
+                        scope.launch { listState.animateScrollToItem(0) }
+                    },
+                    bottomDock = bottomDock,
+                )
             }
         }
 
@@ -346,6 +361,20 @@ fun LiquidViewingLayout(
     }
 }
 
+@Composable
+private fun DockSlot(
+    dockCompactState: State<Boolean>,
+    tooLow: Boolean,
+    onExpand: () -> Unit,
+    bottomDock: @Composable (collapsed: Boolean, expand: () -> Unit) -> Unit,
+) {
+    bottomDock(dockCompactState.value || tooLow, onExpand)
+}
+
+
+private class EdgeCoordsRef {
+    var coords: LayoutCoordinates? = null
+}
 
 @Composable
 private fun LiquidEdgeBlur(
@@ -360,56 +389,71 @@ private fun LiquidEdgeBlur(
     val colors = NanarDesign.colors
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective || LocalInspectionMode.current
     val blurLayer = if (!lowPower) rememberGraphicsLayer() else null
-    var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val compositeLayer = if (!lowPower) rememberGraphicsLayer() else null
+    val selfCoordsRef = remember { EdgeCoordsRef() }
+    val density = LocalDensity.current
+    val scale = 0.25f
+    val blurEffect = remember(lowPower, blurRadius, density) {
+        if (lowPower) null
+        else {
+            val radiusPx = with(density) { (blurRadius.toPx() * scale).coerceAtLeast(0.5f) }
+            BlurEffect(radiusPx, radiusPx, TileMode.Clamp)
+        }
+    }
+    val veil = remember(fromTop, colors.canvas, veilAlpha) {
+        if (fromTop) {
+            Brush.verticalGradient(0f to colors.canvas.copy(alpha = veilAlpha), 0.72f to colors.canvas.copy(alpha = veilAlpha * 0.5f), 1f to Color.Transparent)
+        } else {
+            Brush.verticalGradient(0f to Color.Transparent, 0.40f to colors.canvas.copy(alpha = veilAlpha * 0.4f), 1f to colors.canvas.copy(alpha = veilAlpha))
+        }
+    }
+    val mask = remember(fromTop) {
+        if (fromTop) {
+            Brush.verticalGradient(0f to Color.Black, 0.74f to Color.Black, 1f to Color.Transparent)
+        } else {
+            Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.75f), 1f to Color.Black)
+        }
+    }
+    val fallback = remember(fromTop, colors.canvas) {
+        if (fromTop) {
+            Brush.verticalGradient(0f to colors.canvas.copy(alpha = 0.55f), 0.72f to colors.canvas.copy(alpha = 0.28f), 1f to Color.Transparent)
+        } else {
+            Brush.verticalGradient(0f to Color.Transparent, 1f to colors.canvas.copy(alpha = 0.18f))
+        }
+    }
 
     Box(
         modifier = modifier
-            .onGloballyPositioned { selfCoords = it }
-            .graphicsLayer {
-                alpha = alphaProvider().coerceIn(0f, 1f)
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
+            .onPlaced { selfCoordsRef.coords = it }
             .drawWithContent {
+                val a = alphaProvider().coerceIn(0f, 1f)
+                if (a <= 0.005f) return@drawWithContent
                 scrollTick()
-                if (alphaProvider() <= 0.005f) return@drawWithContent
                 val srcLayer = tabLiquid?.layer
                 val srcCoords = tabLiquid?.sourceCoordinates?.takeIf { it.isAttached }
-                val sc = selfCoords?.takeIf { it.isAttached }
-                val canBlur = !lowPower && blurLayer != null && srcLayer != null && srcCoords != null &&
-                    sc != null && srcCoords.size.width > 0 && srcCoords.size.height > 0 &&
+                val sc = selfCoordsRef.coords?.takeIf { it.isAttached }
+                val canBlur = !lowPower && blurLayer != null && compositeLayer != null && blurEffect != null &&
+                    srcLayer != null && srcCoords != null && sc != null &&
+                    srcCoords.size.width > 0 && srcCoords.size.height > 0 &&
                     size.width >= 1f && size.height >= 1f
                 if (canBlur) {
-                    val scale = 0.5f
                     val origin = sc!!.localPositionOf(srcCoords!!, Offset.Zero)
-                    val radiusPx = (blurRadius.toPx() * scale).coerceAtLeast(0.5f)
                     val bw = max(1, ceil(size.width * scale).toInt())
                     val bh = max(1, ceil(size.height * scale).toInt())
-                    blurLayer!!.renderEffect = BlurEffect(radiusPx, radiusPx, TileMode.Clamp)
+                    if (blurLayer!!.renderEffect !== blurEffect) blurLayer.renderEffect = blurEffect
                     blurLayer.record(IntSize(bw, bh)) {
-                        scale(scale, scale, Offset.Zero) {
-                            translate(origin.x, origin.y) { drawLayer(srcLayer!!) }
-                        }
+                        scale(scale, scale, Offset.Zero) { translate(origin.x, origin.y) { drawLayer(srcLayer!!) } }
                     }
-                    scale(1f / scale, 1f / scale, Offset.Zero) { drawLayer(blurLayer) }
-                    val veil = if (fromTop) {
-                        Brush.verticalGradient(0f to colors.canvas.copy(alpha = veilAlpha), 0.72f to colors.canvas.copy(alpha = veilAlpha * 0.5f), 1f to Color.Transparent)
-                    } else {
-                        Brush.verticalGradient(0f to Color.Transparent, 0.40f to colors.canvas.copy(alpha = veilAlpha * 0.4f), 1f to colors.canvas.copy(alpha = veilAlpha))
+                    compositeLayer!!.compositingStrategy = LayerCompositingStrategy.Offscreen
+                    compositeLayer.alpha = a
+                    compositeLayer.record(IntSize(bw, bh)) {
+                        drawLayer(blurLayer)
+                        drawRect(veil)
+                        drawRect(mask, blendMode = BlendMode.DstIn)
                     }
-                    drawRect(veil)
-                    val mask = if (fromTop) {
-                        Brush.verticalGradient(0f to Color.Black, 0.74f to Color.Black, 1f to Color.Transparent)
-                    } else {
-                        Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.75f), 1f to Color.Black)
-                    }
-                    drawRect(mask, blendMode = BlendMode.DstIn)
+                    scale(1f / scale, 1f / scale, Offset.Zero) { drawLayer(compositeLayer) }
                 } else {
-                    val fallback = if (fromTop) {
-                        Brush.verticalGradient(0f to colors.canvas.copy(alpha = 0.55f), 0.72f to colors.canvas.copy(alpha = 0.28f), 1f to Color.Transparent)
-                    } else {
-                        Brush.verticalGradient(0f to Color.Transparent, 1f to colors.canvas.copy(alpha = 0.18f))
-                    }
-                    drawRect(fallback)
+                    drawRect(fallback, alpha = a)
                 }
             },
     )

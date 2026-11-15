@@ -76,7 +76,7 @@ internal fun JourneySheetHeader(
                     style = MaterialTheme.typography.titleLarge,
                     color = c.textPrimary,
                 )
-                DelayChip(delayMin = journey.maxDelayMin, showOnTime = true)
+                DelayChip(delayMin = journey.maxDelayMin, showOnTime = true, changeKey = journey.id)
             }
             Text(
                 text = metaLine,

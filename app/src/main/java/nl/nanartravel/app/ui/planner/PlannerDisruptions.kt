@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.Disruption
 import nl.nanartravel.app.data.model.DisruptionType
 import nl.nanartravel.app.data.model.Station
@@ -93,8 +94,9 @@ internal fun PlannerViewingHeader2(
                 eyebrowIcon = Icons.Rounded.PushPin,
                 eyebrowIconTint = c.amber,
                 dataSource = nextCommute.dataSource,
-                title = "$prefix ${heroCountdown(rememberSecondsUntil(nextCommute.departure), s)}",
-                rollingTitle = true,
+                title = "",
+                countdownTarget = nextCommute.departure,
+                countdownPrefix = prefix,
                 subtitle = firstLeg?.let { leg ->
                     buildString {
                         append(nextCommute.journey.departure.hhmm())
@@ -147,7 +149,8 @@ private fun PlannerHero(
     eyebrowIconTint: Color = NanarDesign.colors.textSecondary,
     dataSource: DataSourceStatus? = null,
     subtitle: String? = null,
-    rollingTitle: Boolean = false,
+    countdownTarget: LocalDateTime? = null,
+    countdownPrefix: String = "",
     onClick: (() -> Unit)? = null,
     status: (@Composable () -> Unit)? = null,
 ) {
@@ -173,20 +176,18 @@ private fun PlannerHero(
             if (eyebrowIcon != null) {
                 Icon(eyebrowIcon, contentDescription = null, tint = eyebrowIconTint, modifier = Modifier.size(15.dp))
             }
-            RollingDigitsText(
+            Text(
                 text = eyebrow,
                 style = MaterialTheme.typography.labelLarge,
                 color = c.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (dataSource != null) DataSourcePill(status = dataSource)
         }
-        if (rollingTitle) {
-            RollingDigitsText(
-                text = title,
-                style = MaterialTheme.typography.displayMedium.copy(fontSize = 42.sp),
-                color = c.textPrimary,
-            )
+        if (countdownTarget != null) {
+            CountdownHeroTitle(target = countdownTarget, prefix = countdownPrefix, color = c.textPrimary)
         } else {
             Text(
                 text = title,
@@ -202,6 +203,17 @@ private fun PlannerHero(
         }
         status?.invoke()
     }
+}
+
+@Composable
+private fun CountdownHeroTitle(target: LocalDateTime, prefix: String, color: Color) {
+    val s = currentStrings
+    val seconds = rememberSecondsUntil(target)
+    RollingDigitsText(
+        text = "$prefix ${heroCountdown(seconds, s)}",
+        style = MaterialTheme.typography.displayMedium.copy(fontSize = 42.sp),
+        color = color,
+    )
 }
 
 @Composable
@@ -226,6 +238,7 @@ private fun PlannerDisruptionBanner(
         modifier = modifier.fillMaxWidth(),
         color = bg,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        clipContent = false,
         onClick = { expanded = !expanded },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -314,6 +327,8 @@ private fun DisruptionOverviewSheet2(
     }
 }
 
+private val InlineDisruptionShape = Squircle(14.dp)
+
 @Composable
 internal fun InlineTripDisruptionCard2(
     disruption: Disruption,
@@ -326,13 +341,11 @@ internal fun InlineTripDisruptionCard2(
     val bg = if (severe) c.delayRedContainer else c.amberContainer
     val fg = if (severe) c.onDelayRedContainer else c.onAmberContainer
     val iconTint = if (severe) c.delayRed else c.amber
-    val innerShape = Squircle(14.dp)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(innerShape)
-            .background(bg, innerShape)
+            .background(bg, InlineDisruptionShape)
             .padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

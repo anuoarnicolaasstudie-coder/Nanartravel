@@ -12,7 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -45,66 +47,115 @@ fun Modifier.tactile(
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
     val lively = !lowPower && !reducedMotion
     val lightColor = if (colors.isDark) Color.White.copy(alpha = 0.17f) else colors.signal.copy(alpha = 0.11f)
+    val view = LocalView.current
 
-    LaunchedEffect(interactionSource, pressedScale, reducedMotion, lively, liquidPress) {
+    LaunchedEffect(interactionSource, pressedScale, reducedMotion, lively, liquidPress, view, lowPower) {
         var release: Job? = null
         var hold: Job? = null
-        interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is PressInteraction.Press -> {
-                    release?.cancel()
-                    state.downX.floatValue = interaction.pressPosition.x
-                    state.downY.floatValue = interaction.pressPosition.y
-                    state.x.floatValue = interaction.pressPosition.x
-                    state.y.floatValue = interaction.pressPosition.y
-                    currentHaptic?.let { h -> envelopeHaptics?.perform(h) ?: haptics.perform(h) }
-                    if (reducedMotion) {
-                        state.scale.snapTo(pressedScale)
-                    } else {
-                        launch { state.scale.animateTo(pressedScale, NanarSprings.snappyMicro()) }
-                        if (lively) {
-                            launch { state.lean.animateTo(1f, NanarSprings.snappyMicro()) }
-                            launch { state.ring.snapTo(0f) }
-                            launch { state.light.animateTo(1f, NanarSprings.snappyMicro()) }
-                            liquidPress?.setPosition(interaction.pressPosition.x, interaction.pressPosition.y)
-                            launch { liquidPress?.strength?.animateTo(1f, NanarSprings.snappyMicro()) }
-                            hold = launch {
-                                delay(HOLD_MS)
-                                envelopeHaptics?.playHoldSwell()
-                                launch { liquidPress?.strength?.animateTo(HELD_BULGE, NanarSprings.calm()) }
-                                state.light.animateTo(PressState.HELD_LIGHT, NanarSprings.calm())
+        var boosted = false
+        try {
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        release?.cancel()
+                        if (lively && !boosted) {
+                            boosted = true
+                            acquireHighFrameRate(view)
+                        }
+                        val a = state.onPressPosition(interaction.pressPosition.x, interaction.pressPosition.y)
+                        currentHaptic?.let { h -> envelopeHaptics?.perform(h) ?: haptics.perform(h) }
+                        if (reducedMotion) {
+                            a.scale.snapTo(pressedScale)
+                        } else {
+                            launch { a.scale.animateTo(pressedScale, NanarSprings.snappyMicro()) }
+                            if (lively) {
+                                launch { a.lean.animateTo(1f, NanarSprings.snappyMicro()) }
+                                launch { a.ring.snapTo(0f) }
+                                launch { a.light.animateTo(1f, NanarSprings.snappyMicro()) }
+                                liquidPress?.setPosition(interaction.pressPosition.x, interaction.pressPosition.y)
+                                launch { liquidPress?.strength?.animateTo(1f, NanarSprings.snappyMicro()) }
+                                hold = launch {
+                                    delay(HOLD_MS)
+                                    envelopeHaptics?.playHoldSwell()
+                                    launch { liquidPress?.strength?.animateTo(HELD_BULGE, NanarSprings.calm()) }
+                                    a.light.animateTo(PressState.HELD_LIGHT, NanarSprings.calm())
+                                }
+                            }
+                        }
+                    }
+                    is PressInteraction.Release -> {
+                        val a = state.animators ?: return@collect
+                        release = launch {
+                            hold?.cancel()
+                            if (reducedMotion) {
+                                a.scale.snapTo(1f)
+                                if (boosted) {
+                                    boosted = false
+                                    releaseHighFrameRate(view, lowPower)
+                                }
+                                return@launch
+                            }
+                            val landed = 1f - (1f - pressedScale) * 0.6f
+                            withTimeoutOrNull(LAND_TIMEOUT_MS) { snapshotFlow { a.scale.value <= landed }.first { it } }
+                            coroutineScope {
+                                launch { a.lean.animateTo(0f, NanarSprings.bouncy()) }
+                                launch { a.ring.animateTo(1f, NanarSprings.settle()) }
+                                launch { a.light.animateTo(0f, NanarSprings.calm()) }
+                                launch {
+                                    liquidPress?.strength?.animateTo(0f, NanarSprings.bouncy())
+                                    liquidPress?.clearPosition()
+                                }
+                                launch { a.scale.animateTo(1f, NanarSprings.bouncy()) }
+                            }
+                            if (boosted) {
+                                boosted = false
+                                releaseHighFrameRate(view, lowPower)
+                            }
+                        }
+                    }
+                    is PressInteraction.Cancel -> {
+                        val a = state.animators ?: return@collect
+                        release = launch {
+                            hold?.cancel()
+                            a.ring.snapTo(0f)
+                            if (reducedMotion) {
+                                a.scale.snapTo(1f)
+                                if (boosted) {
+                                    boosted = false
+                                    releaseHighFrameRate(view, lowPower)
+                                }
+                                return@launch
+                            }
+                            coroutineScope {
+                                launch { a.lean.animateTo(0f, NanarSprings.bouncy()) }
+                                launch { a.light.animateTo(0f, NanarSprings.calm()) }
+                                launch {
+                                    liquidPress?.strength?.animateTo(0f, NanarSprings.bouncy())
+                                    liquidPress?.clearPosition()
+                                }
+                                launch { a.scale.animateTo(1f, NanarSprings.bouncy()) }
+                            }
+                            if (boosted) {
+                                boosted = false
+                                releaseHighFrameRate(view, lowPower)
                             }
                         }
                     }
                 }
-                is PressInteraction.Release, is PressInteraction.Cancel -> release = launch {
-                    hold?.cancel()
-                    if (reducedMotion) {
-                        state.scale.snapTo(1f)
-                        return@launch
-                    }
-                    val landed = 1f - (1f - pressedScale) * 0.6f
-                    withTimeoutOrNull(LAND_TIMEOUT_MS) { snapshotFlow { state.scale.value <= landed }.first { it } }
-                    launch { state.lean.animateTo(0f, NanarSprings.bouncy()) }
-                    launch { state.ring.animateTo(1f, NanarSprings.settle()) }
-                    launch { state.light.animateTo(0f, NanarSprings.calm()) }
-                    launch {
-                        liquidPress?.strength?.animateTo(0f, NanarSprings.bouncy())
-                        liquidPress?.clearPosition()
-                    }
-                    state.scale.animateTo(1f, NanarSprings.bouncy())
-                }
             }
+        } finally {
+            if (boosted) releaseHighFrameRate(view, lowPower)
         }
     }
 
-    val active = !reducedMotion && (state.isSpringing || (liquidPress?.strength?.isRunning == true))
-    val base = springFrameRate(active).graphicsLayer {
-        scaleX = state.scale.value
-        scaleY = state.scale.value
+    val base = Modifier.graphicsLayer {
+        val a = state.animators ?: return@graphicsLayer
+        val s = a.scale.value
+        scaleX = s
+        scaleY = s
         if (lively) {
-            tilt(state, size.tiltDegrees)
-            jelly(state, size.jelly)
+            tilt(a, size.tiltDegrees)
+            jelly(a, size.jelly)
         }
     }
     return if (lively) followFinger(state, liquidPress).then(base).pressLight(state, lightColor) else base

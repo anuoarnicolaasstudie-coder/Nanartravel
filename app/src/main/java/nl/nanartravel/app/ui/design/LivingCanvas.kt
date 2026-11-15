@@ -15,7 +15,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
@@ -25,7 +24,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import java.time.LocalTime
@@ -119,8 +117,7 @@ fun Modifier.livingCanvas(fields: LivingCanvasFields): Modifier {
     val cSecondary by animateColorAsState(fields.secondary.capAlpha(cap), spec, label = "canvasSecondary")
     val cFoot by animateColorAsState(fields.foot.capAlpha(cap), spec, label = "canvasFoot")
 
-    val frameMod = if (canDrift) preferredFrameRate(FrameRateCategory.Normal) else this
-    return frameMod.drawWithCache {
+    return drawWithCache {
         val bg = colors.canvas
         val sheenColor = colors.canvasFields.sheen
         val sheenBrush = Brush.verticalGradient(0f to sheenColor, 0.55f to Color.Transparent)

@@ -79,6 +79,12 @@ private class LiquidNode(
 
     private val scope = LiquidScope()
     private val effectKey = FloatArray(31) { Float.NaN }
+    private val pendingKey = FloatArray(31)
+    private val rectArray = FloatArray(4)
+    private val radiiArray = FloatArray(4)
+    private val lensRectArray = FloatArray(4)
+    private var cachedBlurPx = Float.NaN
+    private var cachedBlurEffect: android.graphics.RenderEffect? = null
     private val blendPaint = Paint()
     private var backdropLayer: GraphicsLayer? = null
     private var layerLeft = 0f
@@ -126,6 +132,8 @@ private class LiquidNode(
         backdropLayer?.let { currentValueOf(LocalGraphicsContext).releaseGraphicsLayer(it) }
         backdropLayer = null
         effectKey.fill(Float.NaN)
+        cachedBlurPx = Float.NaN
+        cachedBlurEffect = null
     }
 
     override fun ContentDrawScope.draw() {
@@ -145,7 +153,7 @@ private class LiquidNode(
         val clock = if (still) AmbientClock.Still else currentValueOf(LocalAmbientClock)
         val light = currentValueOf(LocalLiquidLight)
         val lightAngle = if (still) 45f else light.angleDegrees(clock)
-        val lightDir = if (still) DefaultLightDir else light.direction(clock)
+        val lightDir = if (still) DefaultLightDir else light.directionFor(lightAngle)
 
         val lensSpec = scope.lens
         val hasShaderLens = (lensSpec?.amount ?: 0f) > 0.001f
@@ -178,7 +186,7 @@ private class LiquidNode(
             clipPath(outlinePath) { drawFallbackLens(lensSpec, a) }
         }
 
-        with(resolveInnerShadow(scope.shape)) { draw(size, alpha = a) }
+        if (scope.innerShadow) with(resolveInnerShadow(scope.shape)) { draw(size, alpha = a) }
         val fallbackDebug = scope.debugRim && (lowPower || state == null)
         rimDrawer.draw(this, outlinePath, lightAngle, scope.edge, a, fallbackDebug)
         drawContent()
@@ -346,26 +354,62 @@ private class LiquidNode(
         val lumaRange = scope.lumaRange
         val barTint = if (lensAmt > 0.001f) scaleTint(scope.tint, intensity) else Color.Transparent
 
-        val key = floatArrayOf(
-            scaledBlurPx, refraction, scope.curve, scope.dispersion, scope.saturation, scope.edge,
-            x0, y0, x1, y1, cachedRadii[0] * s, cachedRadii[1] * s, cachedRadii[2] * s, cachedRadii[3] * s,
-            lightDir.x, lightDir.y, px, py, pressAmt + debug * 100f,
-            lx0, ly0, lx1, ly1, lensAmt, lensLift, lumaRange.start, lumaRange.endInclusive,
-            barTint.red, barTint.green, barTint.blue, barTint.alpha,
-        )
-        if (key.contentEquals(effectKey)) return
-        key.copyInto(effectKey)
+        pendingKey[0] = scaledBlurPx
+        pendingKey[1] = refraction
+        pendingKey[2] = scope.curve
+        pendingKey[3] = scope.dispersion
+        pendingKey[4] = scope.saturation
+        pendingKey[5] = scope.edge
+        pendingKey[6] = x0
+        pendingKey[7] = y0
+        pendingKey[8] = x1
+        pendingKey[9] = y1
+        pendingKey[10] = cachedRadii[0] * s
+        pendingKey[11] = cachedRadii[1] * s
+        pendingKey[12] = cachedRadii[2] * s
+        pendingKey[13] = cachedRadii[3] * s
+        pendingKey[14] = lightDir.x
+        pendingKey[15] = lightDir.y
+        pendingKey[16] = px
+        pendingKey[17] = py
+        pendingKey[18] = pressAmt + debug * 100f
+        pendingKey[19] = lx0
+        pendingKey[20] = ly0
+        pendingKey[21] = lx1
+        pendingKey[22] = ly1
+        pendingKey[23] = lensAmt
+        pendingKey[24] = lensLift
+        pendingKey[25] = lumaRange.start
+        pendingKey[26] = lumaRange.endInclusive
+        pendingKey[27] = barTint.red
+        pendingKey[28] = barTint.green
+        pendingKey[29] = barTint.blue
+        pendingKey[30] = barTint.alpha
+        if (pendingKey.contentEquals(effectKey)) return
+        pendingKey.copyInto(effectKey)
 
-        val rect = floatArrayOf(x0, y0, x1, y1)
-        val scaledRadii = floatArrayOf(cachedRadii[0] * s, cachedRadii[1] * s, cachedRadii[2] * s, cachedRadii[3] * s)
+        rectArray[0] = x0; rectArray[1] = y0; rectArray[2] = x1; rectArray[3] = y1
+        radiiArray[0] = pendingKey[10]; radiiArray[1] = pendingKey[11]
+        radiiArray[2] = pendingKey[12]; radiiArray[3] = pendingKey[13]
+        lensRectArray[0] = lx0; lensRectArray[1] = ly0; lensRectArray[2] = lx1; lensRectArray[3] = ly1
         val blur = if (scaledBlurPx >= 0.5f) {
-            android.graphics.RenderEffect.createBlurEffect(scaledBlurPx, scaledBlurPx, android.graphics.Shader.TileMode.CLAMP)
+            if (cachedBlurEffect == null || cachedBlurPx != scaledBlurPx) {
+                cachedBlurPx = scaledBlurPx
+                cachedBlurEffect = android.graphics.RenderEffect.createBlurEffect(
+                    scaledBlurPx,
+                    scaledBlurPx,
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            cachedBlurEffect
         } else {
+            cachedBlurPx = Float.NaN
+            cachedBlurEffect = null
             null
         }
         layer.renderEffect = LiquidShader.createEffect(
-            rect = rect,
-            radii = scaledRadii,
+            rect = rectArray,
+            radii = radiiArray,
             refraction = refraction,
             curve = scope.curve,
             dispersion = scope.dispersion,
@@ -377,7 +421,7 @@ private class LiquidNode(
             pressRadiusPx = 24.dp.toPx() * s,
             debugRim = scope.debugRim,
             blur = blur,
-            lensRect = floatArrayOf(lx0, ly0, lx1, ly1),
+            lensRect = lensRectArray,
             lensAmt = lensAmt,
             lensLift = lensLift,
             lumaRange = lumaRange,

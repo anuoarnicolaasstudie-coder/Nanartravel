@@ -41,27 +41,35 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import nl.nanartravel.app.data.model.CrowdLevel
@@ -94,11 +102,88 @@ fun modeIcon(mode: TransitMode): ImageVector = when (mode) {
     TransitMode.BIKE -> Icons.AutoMirrored.Rounded.DirectionsBike
 }
 
-@Composable
-private fun Modifier.badgeSurface(bg: Color, shape: Shape): Modifier {
-    val c = NanarDesign.colors
-    return clip(shape).background(bg, shape).border(0.75.dp, c.hairline, shape)
+internal fun Modifier.squircleSurface(bg: Color, border: Color, shape: Shape): Modifier =
+    this then SquircleSurfaceElement(bg, border, shape)
+
+private data class SquircleSurfaceElement(
+    val bg: Color,
+    val border: Color,
+    val shape: Shape,
+) : ModifierNodeElement<SquircleSurfaceNode>() {
+    override fun create() = SquircleSurfaceNode(bg, border, shape)
+
+    override fun update(node: SquircleSurfaceNode) {
+        if (node.bg != bg || node.border != border || node.shape != shape) {
+            node.bg = bg
+            node.border = border
+            node.shape = shape
+            node.invalidateDraw()
+        }
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "squircleSurface"
+    }
 }
+
+private class SquircleSurfaceNode(
+    var bg: Color,
+    var border: Color,
+    var shape: Shape,
+) : Modifier.Node(), DrawModifierNode {
+    private var cachedOutline: Outline? = null
+    private var cachedSize = Size.Unspecified
+    private var cachedDir: LayoutDirection? = null
+    private var cachedShape: Shape? = null
+    private var cachedDensity = Float.NaN
+    private var cachedStroke: Stroke? = null
+
+    override fun ContentDrawScope.draw() {
+        val out = cachedOutline?.takeIf {
+            cachedSize == size && cachedDir == layoutDirection && cachedShape == shape && cachedDensity == density
+        } ?: shape.createOutline(size, layoutDirection, this).also {
+            cachedOutline = it
+            cachedSize = size
+            cachedDir = layoutDirection
+            cachedShape = shape
+        }
+        val stroke = cachedStroke?.takeIf { cachedDensity == density }
+            ?: Stroke(width = 0.75.dp.toPx()).also {
+                cachedStroke = it
+                cachedDensity = density
+            }
+        drawOutline(out, bg)
+        if (border.alpha > 0.001f) drawOutline(out, border, style = stroke)
+        drawContent()
+    }
+}
+
+internal class LiveChangeTracker<T>(private var key: Any?, private var value: T) {
+    var hasChanged: Boolean = false
+        private set
+
+    fun peek(newKey: Any?, newValue: T): Boolean = when {
+        newKey == null || key != newKey -> false
+        value != newValue -> true
+        else -> hasChanged
+    }
+
+    fun update(newKey: Any?, newValue: T): Boolean {
+        if (newKey == null || key != newKey) {
+            key = newKey
+            value = newValue
+            hasChanged = false
+        } else if (value != newValue) {
+            value = newValue
+            hasChanged = true
+        }
+        return hasChanged
+    }
+}
+
+@Composable
+private fun Modifier.badgeSurface(bg: Color, shape: Shape): Modifier =
+    squircleSurface(bg, NanarDesign.colors.hairline, shape)
 
 /** Operator/line badge keeping real operator liveries (NS yellow, U-OV red, feed routeColor). */
 @Composable
@@ -137,44 +222,92 @@ fun PlatformBadge(
     plannedPlatform: String?,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    changeKey: Any? = null,
+) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    val changed = plannedPlatform != null && plannedPlatform != platform
+    val tracker = remember { LiveChangeTracker(changeKey, platform) }
+    val hasLiveChange = changeKey != null && tracker.peek(changeKey, platform)
+    SideEffect { tracker.update(changeKey, platform) }
+    val badgeText = if (compact) platform else s.platformLabel(mode, platform)
+    val a11y = if (changed) {
+        s.platformChangedFrom(s.platformLabel(mode, platform), plannedPlatform.orEmpty())
+    } else {
+        s.platformLabel(mode, platform)
+    }
+    if (hasLiveChange) {
+        LivePlatformBadge(
+            platform = platform,
+            plannedPlatform = plannedPlatform,
+            badgeText = badgeText,
+            changed = changed,
+            a11y = a11y,
+            modifier = modifier,
+        )
+        return
+    }
+    val bg = if (changed) c.amberContainer else c.cardElevated
+    val fg = if (changed) c.onAmberContainer else c.textPrimary
+    Row(
+        modifier = modifier
+            .badgeSurface(bg, ChipShape)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .semantics { contentDescription = a11y },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (changed) {
+            Icon(Icons.Rounded.WarningAmber, null, tint = c.amber, modifier = Modifier.size(13.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(text = badgeText, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, softWrap = false)
+        if (changed) {
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = plannedPlatform.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                color = fg.copy(alpha = 0.65f),
+                textDecoration = TextDecoration.LineThrough,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LivePlatformBadge(
+    platform: String,
+    plannedPlatform: String?,
+    badgeText: String,
+    changed: Boolean,
+    a11y: String,
+    modifier: Modifier = Modifier,
 ) {
     val c = NanarDesign.colors
     val reduced = NanarDesign.reducedMotion
-    val s = currentStrings
     val haptics = LocalHapticFeedback.current
     val envelopeHaptics = LocalEnvelopeHaptics.current
-    val changed = plannedPlatform != null && plannedPlatform != platform
     val bg by animateColorAsState(if (changed) c.amberContainer else c.cardElevated, NanarSprings.calm(reduced), label = "pBg")
     val fg by animateColorAsState(if (changed) c.onAmberContainer else c.textPrimary, NanarSprings.calm(reduced), label = "pFg")
-
-    var previousPlatform by remember { mutableStateOf(platform) }
+    val currentReduced by rememberUpdatedState(reduced)
     val flipAngle = remember { Animatable(0f) }
-    LaunchedEffect(platform, reduced) {
-        if (previousPlatform != platform) {
-            previousPlatform = platform
-            if (!reduced) {
-                envelopeHaptics?.perform(NanarHaptic.Alert) ?: haptics.perform(NanarHaptic.Alert)
-                flipAngle.snapTo(-92f)
-                delay(65)
-                haptics.perform(NanarHaptic.Press)
-                flipAngle.animateTo(0f, NanarSprings.bouncy())
-            }
+    LaunchedEffect(platform) {
+        if (!currentReduced) {
+            envelopeHaptics?.perform(NanarHaptic.Alert) ?: haptics.perform(NanarHaptic.Alert)
+            flipAngle.snapTo(-92f)
+            delay(65)
+            haptics.perform(NanarHaptic.Press)
+            flipAngle.animateTo(0f, NanarSprings.bouncy())
         }
     }
-
     Row(
         modifier = modifier
-            .changeRipple(platform, c.amber)
+            .changeRipple(platform, c.amber, fireOnFirst = true)
             .animateContentSize(NanarSprings.fluidMorph(reduced))
             .badgeSurface(bg, ChipShape)
             .padding(horizontal = 8.dp, vertical = 4.dp)
-            .semantics {
-                contentDescription = if (changed) {
-                    s.platformChangedFrom(s.platformLabel(mode, platform), plannedPlatform.orEmpty())
-                } else {
-                    s.platformLabel(mode, platform)
-                }
-            },
+            .semantics { contentDescription = a11y },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (changed) {
@@ -182,7 +315,7 @@ fun PlatformBadge(
             Spacer(Modifier.width(4.dp))
         }
         Text(
-            text = if (compact) platform else s.platformLabel(mode, platform),
+            text = badgeText,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = fg,
@@ -203,45 +336,56 @@ fun PlatformBadge(
         }
     }
 }
+
 /** Delay chip (`+4 min` / `On time`) using amber <= 3 min and red beyond. */
 @Composable
-fun DelayChip(delayMin: Int, modifier: Modifier = Modifier, showOnTime: Boolean = false) {
-    val c = NanarDesign.colors
+fun DelayChip(delayMin: Int, modifier: Modifier = Modifier, showOnTime: Boolean = false, changeKey: Any? = null) {
+    val shownDelay = delayMin.coerceAtLeast(0)
+    val tracker = remember { LiveChangeTracker(changeKey, shownDelay) }
+    val hasLiveChange = changeKey != null && tracker.peek(changeKey, shownDelay)
+    SideEffect { tracker.update(changeKey, shownDelay) }
+    if (shownDelay <= 0 && !showOnTime) return
     val reduced = NanarDesign.reducedMotion
-    val s = currentStrings
-    AnimatedContent(
-        targetState = delayMin.coerceAtLeast(0),
-        transitionSpec = {
-            if (reduced) fadeIn(snap()) togetherWith fadeOut(snap())
-            else fadeIn(NanarSprings.calm()) togetherWith fadeOut(NanarSprings.calm())
-        },
-        label = "delayChip",
-        modifier = modifier,
-    ) { shownDelay ->
-        val late = shownDelay > 0
-        val minor = late && shownDelay <= MINOR_DELAY_MINUTES
-        if (late || showOnTime) {
-            val bg = when {
-                minor -> c.amberContainer
-                late -> c.delayRedContainer
-                else -> c.onTimeContainer
-            }
-            val fg = when {
-                minor -> c.onAmberContainer
-                late -> c.onDelayRedContainer
-                else -> c.onOnTimeContainer
-            }
-            Text(
-                text = if (late) "+$shownDelay min" else s.onTime,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = fg,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.badgeSurface(bg, ChipShape).padding(horizontal = 7.dp, vertical = 2.dp),
-            )
-        }
+    if (!hasLiveChange) {
+        DelayChipText(shownDelay, modifier)
+    } else {
+        AnimatedContent(
+            targetState = shownDelay,
+            transitionSpec = {
+                if (reduced) fadeIn(snap()) togetherWith fadeOut(snap())
+                else fadeIn(NanarSprings.calm()) togetherWith fadeOut(NanarSprings.calm())
+            },
+            label = "delayChip",
+            modifier = modifier,
+        ) { delay -> DelayChipText(delay) }
     }
+}
+
+@Composable
+private fun DelayChipText(delay: Int, modifier: Modifier = Modifier) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    val late = delay > 0
+    val minor = late && delay <= MINOR_DELAY_MINUTES
+    val bg = when {
+        minor -> c.amberContainer
+        late -> c.delayRedContainer
+        else -> c.onTimeContainer
+    }
+    val fg = when {
+        minor -> c.onAmberContainer
+        late -> c.onDelayRedContainer
+        else -> c.onOnTimeContainer
+    }
+    Text(
+        text = if (late) "+$delay min" else s.onTime,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = fg,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier.badgeSurface(bg, ChipShape).padding(horizontal = 7.dp, vertical = 2.dp),
+    )
 }
 
 /** Crowd indicator: 1–3 filled person icons. */
@@ -334,10 +478,9 @@ fun DataSourcePill(status: DataSourceStatus, modifier: Modifier = Modifier) {
         Spacer(
             modifier = Modifier
                 .size(6.dp)
-                .then(if (!still) Modifier.preferredFrameRate(FrameRateCategory.Normal) else Modifier)
                 .drawBehind {
                     if (!still && clock.running) {
-                        val p = clock.steppedPhase(1400, 28)
+                        val p = clock.steppedPhase(1400, 14)
                         drawCircle(c.onTime.copy(alpha = (1f - p) * 0.45f), radius = (size.minDimension / 2f) * (1f + p * 0.65f))
                     }
                 }

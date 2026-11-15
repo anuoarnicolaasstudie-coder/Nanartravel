@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -75,6 +76,7 @@ import nl.nanartravel.app.ui.i18n.serviceMessage
 import nl.nanartravel.app.ui.kit.CrowdIndicator
 import nl.nanartravel.app.ui.kit.DataSourcePill
 import nl.nanartravel.app.ui.kit.DelayChip
+import nl.nanartravel.app.ui.kit.LiveChangeTracker
 import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonSize
 import nl.nanartravel.app.ui.kit.LiquidButtonStyle
@@ -520,6 +522,17 @@ private fun DepartureRow2(
         else -> departure.operator.displayName
     }
     var expanded by remember(departure.tripId) { mutableStateOf(false) }
+    var detailsEverExpanded by remember(departure.tripId) { mutableStateOf(false) }
+    val timeText = departure.actualTime.hhmm()
+    val timeTracker = remember(departure.tripId) { LiveChangeTracker(departure.tripId, timeText) }
+    val hasTimeChanged = timeTracker.peek(departure.tripId, timeText)
+    SideEffect { timeTracker.update(departure.tripId, timeText) }
+    val timeColor = when {
+        departure.cancelled -> c.textTertiary
+        late && departure.delayMin <= MINOR_DELAY_MINUTES -> c.amber
+        late -> c.delayRed
+        else -> c.textPrimary
+    }
     val hasTrainDetails = departure.trainNumber != null && loadTrainDetails != null
     val canExpand = departure.note != null || departure.via != null || hasTrainDetails
 
@@ -528,7 +541,11 @@ private fun DepartureRow2(
         shape = groupedSquircle(index, count),
         contentPadding = PaddingValues(0.dp),
         onClick = if (canExpand) {
-            { expanded = !expanded }
+            {
+                val next = !expanded
+                expanded = next
+                if (next) detailsEverExpanded = true
+            }
         } else {
             null
         },
@@ -544,20 +561,26 @@ private fun DepartureRow2(
                 modifier = Modifier.widthIn(min = 58.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                AnimatedContent(
-                    targetState = departure.actualTime.hhmm(),
-                    transitionSpec = { rollTimeTransition(reduced) },
-                    label = "departureTime",
-                ) { time ->
+                if (hasTimeChanged) {
+                    AnimatedContent(
+                        targetState = timeText,
+                        transitionSpec = { rollTimeTransition(reduced) },
+                        label = "departureTime",
+                    ) { time ->
+                        Text(
+                            text = time,
+                            style = MaterialTheme.typography.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")),
+                            color = timeColor,
+                            textDecoration = if (departure.cancelled) TextDecoration.LineThrough else null,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                } else {
                     Text(
-                        text = time,
+                        text = timeText,
                         style = MaterialTheme.typography.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")),
-                        color = when {
-                            departure.cancelled -> c.textTertiary
-                            late && departure.delayMin <= MINOR_DELAY_MINUTES -> c.amber
-                            late -> c.delayRed
-                            else -> c.textPrimary
-                        },
+                        color = timeColor,
                         textDecoration = if (departure.cancelled) TextDecoration.LineThrough else null,
                         maxLines = 1,
                         softWrap = false,
@@ -579,7 +602,7 @@ private fun DepartureRow2(
                         textDecoration = TextDecoration.LineThrough,
                         maxLines = 1,
                     )
-                    DelayChip(delayMin = departure.delayMin)
+                    DelayChip(delayMin = departure.delayMin, changeKey = departure.tripId)
                 } else {
                     Text(
                         text = s.onTime,
@@ -631,6 +654,7 @@ private fun DepartureRow2(
                         mode = departure.mode,
                         platform = departure.platform,
                         plannedPlatform = departure.plannedPlatform,
+                        changeKey = departure.tripId,
                     )
                 }
                 if (departure.platformChanged) {
@@ -651,7 +675,7 @@ private fun DepartureRow2(
                 }
             }
         }
-        if (loadTrainDetails != null && departure.trainNumber != null) {
+        if (detailsEverExpanded && loadTrainDetails != null && departure.trainNumber != null) {
             DepartureDetails2(
                 expanded = expanded,
                 departure = departure,

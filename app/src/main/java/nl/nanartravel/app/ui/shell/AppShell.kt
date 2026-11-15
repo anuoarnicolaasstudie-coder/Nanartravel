@@ -1,9 +1,11 @@
 package nl.nanartravel.app.ui.shell
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -17,13 +19,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -225,23 +231,10 @@ private fun AppShellContent(
     val blendValue = if (activeTargetTab != currentTab) 0f else tabBlend.value
     val blendState = tabLiquidStates[previousTab]?.takeIf { previousTab != currentTab && blendValue < 0.999f }
     val shellBack = rememberShellBack(currentTab) { currentTab = LiquidTab.PLANNER }
-    val density = LocalDensity.current
-    val dockLift by animateDpAsState(
-        targetValue = if (currentTab == LiquidTab.PLANNER || currentTab == LiquidTab.DEPARTURES) {
-            with(density) { dockHeightPx.intValue.toDp() } + 8.dp
-        } else {
-            0.dp
-        },
-        animationSpec = NanarSprings.calm(),
-        label = "dockLift",
-    )
-    val overlayLift = liquidNavBarClearance() + dockLift
     val snackbarState = LocalLiquidSnackbar.current ?: rememberLiquidSnackbarState()
 
     LiquidSheetScene(activeTabLiquid = activeTabLiquid) {
-        Box(modifier = Modifier.fillMaxSize()) {
-                LivingCanvas(modifier = Modifier.fillMaxSize())
-
+        Box(modifier = Modifier.fillMaxSize().background(NanarDesign.colors.canvas)) {
                 ShellTabHost(
                     currentTab = currentTab,
                     tabLiquidStates = tabLiquidStates,
@@ -263,10 +256,10 @@ private fun AppShellContent(
                     onSelectTab = { currentTab = it },
                 )
 
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = overlayLift),
+                BottomOverlayHost(
+                    currentTab = currentTab,
+                    dockHeightPx = dockHeightPx,
+                    overlayVisible = activeAlert != null || snackbarState.current != null,
                 ) {
                     LiquidBanner(
                         alert = activeAlert,
@@ -297,4 +290,49 @@ private fun AppShellContent(
                 )
         }
     }
+}
+
+@Composable
+private fun BoxScope.BottomOverlayHost(
+    currentTab: LiquidTab,
+    dockHeightPx: MutableIntState,
+    overlayVisible: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val baseClearance = liquidNavBarClearance()
+    val hasDock = currentTab == LiquidTab.PLANNER || currentTab == LiquidTab.DEPARTURES
+    val gapPx = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val dockLiftPx = remember { Animatable(0f) }
+    var trackDock by remember { mutableStateOf(overlayVisible) }
+    LaunchedEffect(overlayVisible) {
+        if (overlayVisible) {
+            trackDock = true
+        } else {
+            kotlinx.coroutines.delay(450L)
+            trackDock = false
+        }
+    }
+    LaunchedEffect(trackDock, hasDock, gapPx) {
+        if (!trackDock) return@LaunchedEffect
+        val initial = (if (hasDock) dockHeightPx.intValue + gapPx else 0).toFloat()
+        dockLiftPx.snapTo(initial)
+        snapshotFlow { if (hasDock) dockHeightPx.intValue + gapPx else 0 }
+            .distinctUntilChanged()
+            .collectLatest { target -> dockLiftPx.animateTo(target.toFloat(), NanarSprings.calm()) }
+    }
+    Column(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = baseClearance)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                if (placeable.height == 0) {
+                    layout(placeable.width, 0) {}
+                } else {
+                    val lift = dockLiftPx.value.roundToInt().coerceAtLeast(0)
+                    layout(placeable.width, placeable.height + lift) { placeable.placeRelative(0, 0) }
+                }
+            },
+        content = content,
+    )
 }

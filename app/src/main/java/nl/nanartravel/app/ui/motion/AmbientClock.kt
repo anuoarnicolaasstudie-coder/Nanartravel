@@ -20,6 +20,7 @@ import androidx.compose.runtime.derivedStateOf
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import nl.nanartravel.app.ui.design.LocalReducedMotion
 
@@ -114,7 +115,10 @@ fun rememberAmbientClock(lowPower: Boolean): AmbientClock {
                 if (!busy) return@collectLatest
                 clock.running = true
                 try {
-                    while (true) withFrameNanos { clock.frameNanos = it }
+                    while (true) {
+                        withFrameNanos { clock.frameNanos = it }
+                        delay(AMBIENT_TICK_MS)
+                    }
                 } finally {
                     clock.running = false
                 }
@@ -123,3 +127,5 @@ fun rememberAmbientClock(lowPower: Boolean): AmbientClock {
     }
     return clock
 }
+
+private const val AMBIENT_TICK_MS = 80L

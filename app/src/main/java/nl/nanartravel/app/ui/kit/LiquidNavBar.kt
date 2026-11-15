@@ -69,7 +69,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -314,7 +314,7 @@ fun LiquidNavBar(
                         }
                     }
                     .size(AddButtonSize)
-                    .onGloballyPositioned { onAddBoundsChanged(it.boundsInRoot()) }
+                    .onPlaced { onAddBoundsChanged(it.boundsInRoot()) }
                     .tactile(addInteraction, TactileSize.Control, liquidPress = addPress)
                     .liquid(liquidState) {
                         material(LiquidMaterial.Panel)
@@ -482,6 +482,8 @@ private fun RowScope.LiquidNavTabItem(
     val filledPainter = rememberVectorPainter(tab.selectedIcon)
     val secondaryTint = colors.textSecondary
     val primaryTint = colors.textPrimary
+    val inactiveFilter = remember(secondaryTint) { ColorFilter.tint(secondaryTint) }
+    val activeFilter = remember(primaryTint) { ColorFilter.tint(primaryTint) }
 
     Column(
         modifier = Modifier
@@ -511,7 +513,11 @@ private fun RowScope.LiquidNavTabItem(
                     }
                     .drawBehind {
                         val e = emphasis().coerceIn(0f, 1f)
-                        val filter = ColorFilter.tint(lerp(secondaryTint, primaryTint, e))
+                        val filter = when {
+                            e <= 0.001f -> inactiveFilter
+                            e >= 0.999f -> activeFilter
+                            else -> ColorFilter.tint(lerp(secondaryTint, primaryTint, e))
+                        }
                         if (e < 0.999f) {
                             with(outlinedPainter) {
                                 draw(size, alpha = 1f - e, colorFilter = filter)

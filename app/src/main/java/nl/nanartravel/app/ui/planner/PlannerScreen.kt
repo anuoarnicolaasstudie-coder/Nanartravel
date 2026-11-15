@@ -14,17 +14,15 @@ import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
@@ -42,11 +40,13 @@ import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.resolveCanvasFields
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.journey.JourneyDetailSheet
+import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.LiquidEmptyState
 import nl.nanartravel.app.ui.kit.LiquidSkeletonCard
 import nl.nanartravel.app.ui.kit.LiquidViewingLayout
 import nl.nanartravel.app.ui.kit.LocalLiquidSnackbar
 import nl.nanartravel.app.ui.kit.LocalTabLiquid
+import nl.nanartravel.app.ui.kit.captureBounds
 import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.motion.pourIn
 import nl.nanartravel.app.ui.trips.JourneyTripControls
@@ -58,6 +58,7 @@ private enum class StationPickerTarget { FROM, TO }
 
 private class PlannerDockBounds {
     var rect: Rect? = null
+    var selectedOrigin: Rect? = null
 }
 
 @Composable
@@ -94,20 +95,24 @@ fun PlannerScreen(
     var showTimeSheet by rememberSaveable { mutableStateOf(false) }
     var showOptionsSheet by rememberSaveable { mutableStateOf(false) }
     val dockAt = remember { PlannerDockBounds() }
-    val cardAt = remember { HashMap<String, Rect>() }
     var pendingGpsAsOrigin by remember { mutableStateOf(true) }
 
     val notifyMsg: (String) -> Unit = remember(snackbar, context) {
         { msg -> snackbar?.show(msg, isError = true) ?: Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
     }
+    val currentState by rememberUpdatedState(state)
+    val currentOnUseCurrentLocation by rememberUpdatedState(onUseCurrentLocation)
+    val currentOnSelectJourney by rememberUpdatedState(onSelectJourney)
+    val currentOnSelectFrom by rememberUpdatedState(onSelectFrom)
+    val currentOnSelectTo by rememberUpdatedState(onSelectTo)
     val requestCurrentLocation: (Boolean) -> Unit = if (LocalInspectionMode.current) {
-        { _ -> }
+        remember { { _ -> } }
     } else {
         val launcher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestMultiplePermissions(),
         ) { granted ->
             if (granted.values.any { it }) {
-                onUseCurrentLocation(pendingGpsAsOrigin)
+                currentOnUseCurrentLocation(pendingGpsAsOrigin)
             } else if (context.locationRefusedForGood()) {
                 notifyMsg(s.allowLocationInSettings)
                 context.openAppSettings()
@@ -115,13 +120,14 @@ fun PlannerScreen(
                 notifyMsg(s.locationUnavailable)
             }
         }
-        val fn: (Boolean) -> Unit = { asOrigin ->
-            pendingGpsAsOrigin = asOrigin
-            launcher.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-            )
+        remember(launcher) {
+            { asOrigin: Boolean ->
+                pendingGpsAsOrigin = asOrigin
+                launcher.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                )
+            }
         }
-        fn
     }
 
     val canvasMood = when {
@@ -155,7 +161,14 @@ fun PlannerScreen(
                 activeDisruptionSummary = state.activeDisruptionSummary,
                 activeDisruptions = state.activeDisruptions,
                 allDisruptions = state.allDisruptions,
-                onClickCommute = { state.nextCommute?.journey?.let(onSelectJourney) },
+                onClickCommute = remember(dockAt) {
+                    {
+                        currentState.nextCommute?.journey?.let {
+                            dockAt.selectedOrigin = null
+                            currentOnSelectJourney(it)
+                        }
+                    }
+                },
             )
         },
         bottomDock = { collapsed, expand ->
@@ -163,7 +176,7 @@ fun PlannerScreen(
                 collapsed = collapsed,
                 onExpand = expand,
                 liquidState = tabLiquid,
-                onBoundsChanged = { dockAt.rect = it },
+                onBoundsChanged = remember(dockAt) { { dockAt.rect = it } },
                 fromStation = state.fromStation,
                 toStation = state.toStation,
                 departureLabel = state.queryDateTime.hhmm(),
@@ -173,22 +186,25 @@ fun PlannerScreen(
                 isSaved = state.isCurrentRouteSaved,
                 homePlace = state.homePlace,
                 workPlace = state.workPlace,
-                onPickFrom = { pickerTarget = StationPickerTarget.FROM },
-                onPickTo = { pickerTarget = StationPickerTarget.TO },
-                onUseCurrentLocation = { requestCurrentLocation(true) },
-                onQuickSelectPlace = { slot ->
-                    val place = if (slot == PlaceSlot.HOME) state.homePlace else state.workPlace
-                    if (place != null) {
-                        val setAsTo = state.fromStation.id == place.id ||
-                            (slot == PlaceSlot.WORK && (state.fromStation.isCurrentLocation || state.fromStation.id == state.homePlace?.id))
-                        if (setAsTo) onSelectTo(place) else onSelectFrom(place)
-                    } else {
-                        pickerTarget = if (slot == PlaceSlot.WORK) StationPickerTarget.TO else StationPickerTarget.FROM
+                onPickFrom = remember { { pickerTarget = StationPickerTarget.FROM } },
+                onPickTo = remember { { pickerTarget = StationPickerTarget.TO } },
+                onUseCurrentLocation = remember(requestCurrentLocation) { { requestCurrentLocation(true) } },
+                onQuickSelectPlace = remember {
+                    { slot ->
+                        val sNow = currentState
+                        val place = if (slot == PlaceSlot.HOME) sNow.homePlace else sNow.workPlace
+                        if (place != null) {
+                            val setAsTo = sNow.fromStation.id == place.id ||
+                                (slot == PlaceSlot.WORK && (sNow.fromStation.isCurrentLocation || sNow.fromStation.id == sNow.homePlace?.id))
+                            if (setAsTo) currentOnSelectTo(place) else currentOnSelectFrom(place)
+                        } else {
+                            pickerTarget = if (slot == PlaceSlot.WORK) StationPickerTarget.TO else StationPickerTarget.FROM
+                        }
                     }
                 },
                 onSwap = onSwapStations,
-                onOpenTimeSheet = { showTimeSheet = true },
-                onOpenOptions = { showOptionsSheet = true },
+                onOpenTimeSheet = remember { { showTimeSheet = true } },
+                onOpenOptions = remember { { showOptionsSheet = true } },
                 onStepMinutes = onStepTimeMinutes,
                 onToggleSave = onToggleSaveCurrentRoute,
             )
@@ -235,12 +251,18 @@ fun PlannerScreen(
                 ResultsPagerButton2(s.earlier, Icons.Rounded.KeyboardArrowUp, state.canLoadEarlier, onLoadEarlier, Modifier.animateItem())
             }
             itemsIndexed(items = state.journeys, key = { _, j -> j.id }, contentType = { _, _ -> "journey" }) { index, journey ->
-                DisposableEffect(journey.id) { onDispose { cardAt.remove(journey.id) } }
+                val bounds = remember(journey.id) { BoundsCapture() }
+                val onCardClick = remember(journey, onSelectJourney) {
+                    {
+                        dockAt.selectedOrigin = bounds.boundsInRoot()
+                        onSelectJourney(journey)
+                    }
+                }
                 JourneyOptionCard2(
                     journey = journey,
-                    onClick = { onSelectJourney(journey) },
+                    onClick = onCardClick,
                     modifier = Modifier
-                        .onGloballyPositioned { cardAt[journey.id] = it.boundsInRoot() }
+                        .captureBounds(bounds)
                         .animateItem()
                         .pourIn(index),
                 )
@@ -260,7 +282,7 @@ fun PlannerScreen(
             journey = state.selectedJourney,
             onDismiss = onDismissJourney,
             tripControls = tripControls,
-            origin = cardAt[state.selectedJourney.id],
+            origin = dockAt.selectedOrigin,
             onReplanFrom = { station ->
                 onSelectFrom(station)
                 onResetTimeNow(TimeMode.DEPART)

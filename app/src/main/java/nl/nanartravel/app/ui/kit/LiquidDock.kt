@@ -28,7 +28,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layoutId
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -84,19 +84,38 @@ fun LiquidDock(
     val progress: () -> Float = remember(animatedProgressState, overrideState) {
         { overrideState.value ?: animatedProgressState.value }
     }
-    val isExpandedInteractive by remember(progress) { derivedStateOf { progress() < 0.4f } }
-    val isCompactInteractive by remember(progress) { derivedStateOf { progress() > 0.5f } }
     val interactionSource = remember { MutableInteractionSource() }
     val pressState = rememberLiquidPressState()
 
     val measurePolicy = remember(minHeightPx, progress) {
         MeasurePolicy { measurables, constraints ->
-            val expMeasurable = measurables.first { it.layoutId == EXPANDED_SLOT }
-            val cmpMeasurable = measurables.first { it.layoutId == COMPACT_SLOT }
-            val expMinWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
-            val expPlaceable = expMeasurable.measure(constraints.copy(minWidth = expMinWidth, minHeight = 0))
-            val cmpPlaceable = cmpMeasurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
             val p = progress()
+            val expMinWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+            if (p <= 0.001f) {
+                val expPlaceable = measurables.first { it.layoutId == EXPANDED_SLOT }
+                    .measure(constraints.copy(minWidth = expMinWidth, minHeight = 0))
+                val width = constraints.constrainWidth(expPlaceable.width)
+                val height = constraints.constrainHeight(expPlaceable.height.coerceAtLeast(minHeightPx))
+                return@MeasurePolicy layout(width, height) {
+                    expPlaceable.placeRelative((width - expPlaceable.width) / 2, 0)
+                }
+            }
+            if (p >= 0.999f) {
+                val cmpPlaceable = measurables.first { it.layoutId == COMPACT_SLOT }
+                    .measure(constraints.copy(minWidth = 0, minHeight = 0))
+                val width = constraints.constrainWidth(cmpPlaceable.width)
+                val height = constraints.constrainHeight(cmpPlaceable.height.coerceAtLeast(minHeightPx))
+                return@MeasurePolicy layout(width, height) {
+                    cmpPlaceable.placeRelative(
+                        (width - cmpPlaceable.width) / 2,
+                        (height - cmpPlaceable.height) / 2,
+                    )
+                }
+            }
+            val expPlaceable = measurables.first { it.layoutId == EXPANDED_SLOT }
+                .measure(constraints.copy(minWidth = expMinWidth, minHeight = 0))
+            val cmpPlaceable = measurables.first { it.layoutId == COMPACT_SLOT }
+                .measure(constraints.copy(minWidth = 0, minHeight = 0))
             val width = constraints.constrainWidth(
                 lerp(expPlaceable.width.toFloat(), cmpPlaceable.width.toFloat(), p).roundToInt(),
             )
@@ -120,59 +139,92 @@ fun LiquidDock(
         }
     }
 
+    val expandedShape = remember(sheetRadiusPx) { DockMorphShape(sheetRadiusPx, 0f) }
+    val compactShape = remember(sheetRadiusPx) { DockMorphShape(sheetRadiusPx, 1f) }
+    val morphShapes = remember(sheetRadiusPx, expandedShape, compactShape) {
+        MorphShapeHolder(sheetRadiusPx, expandedShape, compactShape)
+    }
     val dockMod = modifier
-        .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) }
+        .onPlaced { onBoundsChanged(it.boundsInRoot()) }
         .tactile(interactionSource, TactileSize.Control, liquidPress = pressState)
         .liquid(liquidState) {
             val p = progress()
             material(LiquidMaterial.Dock)
-            shape = DockMorphShape(sheetRadiusPx, p)
+            shape = morphShapes.forProgress(p)
             tint = colors.dockTint
             fallbackTint = colors.dockTint.copy(alpha = 0.94f)
+            innerShadow = p <= 0.001f || p >= 0.999f
             press = if (p > 0.5f || pressState.isActive) pressState else null
         }
         .graphicsLayer {
             clip = true
-            shape = DockMorphShape(sheetRadiusPx, progress())
+            shape = morphShapes.forProgress(progress())
         }
 
     Layout(
         modifier = dockMod,
         measurePolicy = measurePolicy,
         content = {
-            Box(
-                modifier = Modifier
-                    .layoutId(EXPANDED_SLOT)
-                    .fillMaxWidth()
-                    .graphicsLayer { alpha = (1f - progress() / 0.4f).coerceIn(0f, 1f) }
-                    .then(if (isExpandedInteractive) Modifier else Modifier.clearAndSetSemantics {})
-                    .padding(14.dp),
-                content = expandedContent,
-            )
-            Box(
-                modifier = Modifier
-                    .layoutId(COMPACT_SLOT)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .graphicsLayer { alpha = ((progress() - 0.5f) / 0.5f).coerceIn(0f, 1f) }
-                    .then(
-                        if (isCompactInteractive) {
-                            Modifier
-                                .semantics { contentDescription = ls.dockExpand }
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = LocalIndication.current,
-                                    role = Role.Button,
-                                    onClick = onExpand,
-                                )
-                        } else {
-                            Modifier.clearAndSetSemantics {}
-                        },
-                    )
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center,
+            ExpandedDockSlot(progress = progress, content = expandedContent)
+            CompactDockSlot(
+                progress = progress,
+                interactionSource = interactionSource,
+                expandLabel = ls.dockExpand,
+                onExpand = onExpand,
                 content = compactContent,
             )
         },
+    )
+}
+
+@Composable
+private fun ExpandedDockSlot(
+    progress: () -> Float,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val isExpandedInteractive by remember(progress) { derivedStateOf { progress() < 0.4f } }
+    Box(
+        modifier = Modifier
+            .layoutId(EXPANDED_SLOT)
+            .fillMaxWidth()
+            .graphicsLayer { alpha = (1f - progress() / 0.4f).coerceIn(0f, 1f) }
+            .then(if (isExpandedInteractive) Modifier else Modifier.clearAndSetSemantics {})
+            .padding(14.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun CompactDockSlot(
+    progress: () -> Float,
+    interactionSource: MutableInteractionSource,
+    expandLabel: String,
+    onExpand: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val isCompactInteractive by remember(progress) { derivedStateOf { progress() > 0.5f } }
+    Box(
+        modifier = Modifier
+            .layoutId(COMPACT_SLOT)
+            .defaultMinSize(minHeight = 48.dp)
+            .graphicsLayer { alpha = ((progress() - 0.5f) / 0.5f).coerceIn(0f, 1f) }
+            .then(
+                if (isCompactInteractive) {
+                    Modifier
+                        .semantics { contentDescription = expandLabel }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            onClick = onExpand,
+                        )
+                } else {
+                    Modifier.clearAndSetSemantics {}
+                },
+            )
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+        content = content,
     )
 }
 
@@ -193,4 +245,23 @@ private class DockMorphShape(
         other is DockMorphShape && other.sheetRadiusPx == sheetRadiusPx && other.progress == progress
 
     override fun hashCode(): Int = 31 * sheetRadiusPx.hashCode() + progress.hashCode()
+}
+
+private class MorphShapeHolder(
+    private val sheetRadiusPx: Float,
+    private val expanded: DockMorphShape,
+    private val compact: DockMorphShape,
+) {
+    private var lastP = Float.NaN
+    private var lastShape: DockMorphShape? = null
+
+    fun forProgress(p: Float): DockMorphShape = when {
+        p <= 0.001f -> expanded
+        p >= 0.999f -> compact
+        p == lastP && lastShape != null -> lastShape!!
+        else -> DockMorphShape(sheetRadiusPx, p).also {
+            lastP = p
+            lastShape = it
+        }
+    }
 }

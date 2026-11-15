@@ -1,7 +1,5 @@
 package nl.nanartravel.app.ui.kit
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -15,13 +13,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -33,6 +41,44 @@ import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.tactile
 
+/** Lazy bounds reader for sheet-expand origins; queries layout coordinates only on tap instead of every scroll frame. */
+@Stable
+class BoundsCapture {
+    internal var node: Modifier.Node? = null
+
+    fun boundsInRoot(): Rect? {
+        val current = node ?: return null
+        if (!current.isAttached) return null
+        val coords = current.requireLayoutCoordinates()
+        return if (coords.isAttached) coords.boundsInRoot() else null
+    }
+}
+
+fun Modifier.captureBounds(capture: BoundsCapture): Modifier = this then CaptureBoundsElement(capture)
+
+private data class CaptureBoundsElement(val capture: BoundsCapture) : ModifierNodeElement<CaptureBoundsNode>() {
+    override fun create() = CaptureBoundsNode(capture)
+    override fun update(node: CaptureBoundsNode) {
+        if (node.capture !== capture) {
+            if (node.capture.node === node) node.capture.node = null
+            node.capture = capture
+            if (node.isAttached) capture.node = node
+        }
+    }
+    override fun InspectorInfo.inspectableProperties() {
+        name = "captureBounds"
+    }
+}
+
+private class CaptureBoundsNode(var capture: BoundsCapture) : Modifier.Node() {
+    override fun onAttach() {
+        capture.node = this
+    }
+    override fun onDetach() {
+        if (capture.node === this) capture.node = null
+    }
+}
+
 /**
  * Translucent One UI card with a top-lit rim and subtle top sheen (never live backdrop blur).
  * With [onClick], applies [TactileSize.Card] lean and blooming press light.
@@ -43,23 +89,21 @@ fun LiquidCard(
     shape: Shape = CardShape,
     color: Color = NanarDesign.colors.card,
     contentPadding: PaddingValues = PaddingValues(18.dp),
+    clipContent: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = NanarDesign.colors
-    val sheen = remember(c.rimLight) {
-        Brush.verticalGradient(0f to c.rimLight.copy(alpha = c.rimLight.alpha * 0.20f), 0.42f to Color.Transparent)
-    }
-    val rim = remember(c.rimLight, c.hairline) {
-        Brush.verticalGradient(listOf(c.rimLight.copy(alpha = c.rimLight.alpha * 0.45f), c.hairline))
-    }
-    val interactionSource = remember { MutableInteractionSource() }
-    val tactileMod = if (onClick != null) {
+    val rimTop = remember(c.rimLight) { c.rimLight.copy(alpha = c.rimLight.alpha * 0.20f) }
+    val rimStrokeTop = remember(c.rimLight) { c.rimLight.copy(alpha = c.rimLight.alpha * 0.45f) }
+    val rimHairline = c.hairline
+    val interactionSource = if (onClick != null) remember { MutableInteractionSource() } else null
+    val tactileMod = if (interactionSource != null) {
         Modifier.tactile(interactionSource, TactileSize.Card, NanarHaptic.Press)
     } else {
         Modifier
     }
-    val clickMod = if (onClick != null) {
+    val clickMod = if (interactionSource != null && onClick != null) {
         Modifier.clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
     } else {
         Modifier
@@ -67,10 +111,21 @@ fun LiquidCard(
     Column(
         modifier = modifier
             .then(tactileMod)
-            .clip(shape)
-            .background(color, shape)
-            .background(sheen, shape)
-            .border(0.75.dp, rim, shape)
+            .let { if (clipContent) it.clip(shape) else it }
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val fillAndSheen = Brush.verticalGradient(
+                    0f to rimTop.compositeOver(color),
+                    0.42f to color,
+                    1f to color,
+                )
+                val rim = Brush.verticalGradient(listOf(rimStrokeTop, rimHairline))
+                val stroke = Stroke(width = 0.75.dp.toPx())
+                onDrawBehind {
+                    drawOutline(outline, fillAndSheen)
+                    drawOutline(outline, rim, style = stroke)
+                }
+            }
             .then(clickMod)
             .padding(contentPadding),
         content = content,

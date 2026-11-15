@@ -1,7 +1,6 @@
 package nl.nanartravel.app.ui.planner
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
@@ -62,6 +64,7 @@ import nl.nanartravel.app.ui.kit.OperatorBadge
 import nl.nanartravel.app.ui.kit.PlatformBadge
 import nl.nanartravel.app.ui.kit.StatusBadge
 import nl.nanartravel.app.ui.kit.modeIcon
+import nl.nanartravel.app.ui.kit.squircleSurface
 import nl.nanartravel.app.util.hhmm
 
 @Composable
@@ -105,16 +108,17 @@ internal fun PlannerSectionHeader2(title: String, modifier: Modifier = Modifier)
     )
 }
 
+private val NoticeShape = Squircle(14.dp)
+
 @Composable
 internal fun PlannerStaleNotice2(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
     val s = currentStrings
-    val shape = Squircle(14.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(c.amberContainer, shape)
+            .clip(NoticeShape)
+            .background(c.amberContainer, NoticeShape)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -164,6 +168,7 @@ internal fun JourneyOptionCard2(
         onClick = onClick,
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        clipContent = false,
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
             FlowRow(
@@ -187,7 +192,7 @@ internal fun JourneyOptionCard2(
                     maxLines = 1,
                     softWrap = false,
                 )
-                DelayChip(delayMin = journey.maxDelayMin)
+                DelayChip(delayMin = journey.maxDelayMin, changeKey = journey.id)
             }
             Spacer(Modifier.width(10.dp))
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -224,18 +229,23 @@ private fun JourneyFlowRow2(journey: Journey, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         JourneyRibbon2(journey)
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            journey.legs.forEachIndexed { index, leg ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (index > 0) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
+        if (journey.legs.size == 1) {
+            val leg = journey.legs[0]
+            if (leg.isTransit) RideStep2(leg) else OnFootStep2(leg)
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                journey.legs.forEachIndexed { index, leg ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (index > 0) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
+                        }
+                        if (leg.isTransit) RideStep2(leg) else OnFootStep2(leg)
                     }
-                    if (leg.isTransit) RideStep2(leg) else OnFootStep2(leg)
                 }
             }
         }
@@ -246,18 +256,44 @@ private fun JourneyFlowRow2(journey: Journey, modifier: Modifier = Modifier) {
 private fun JourneyRibbon2(journey: Journey) {
     if (journey.legs.isEmpty()) return
     val c = NanarDesign.colors
-    Row(modifier = Modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        journey.legs.forEachIndexed { index, leg ->
-            if (index > 0) {
-                val waitMin = Duration.between(journey.legs[index - 1].actualArrival, leg.actualDeparture).toMinutes()
-                if (waitMin >= 2) {
-                    Box(Modifier.weight(waitMin.toFloat()).fillMaxHeight().background(c.textTertiary.copy(alpha = 0.22f), Capsule))
+    val segments = remember(journey, c.signal, c.textTertiary) {
+        buildList {
+            journey.legs.forEachIndexed { index, leg ->
+                if (index > 0) {
+                    val waitMin = Duration.between(journey.legs[index - 1].actualArrival, leg.actualDeparture).toMinutes()
+                    if (waitMin >= 2) add(waitMin.toFloat() to c.textTertiary.copy(alpha = 0.22f))
                 }
+                val segColor = if (leg.isTransit) leg.brandColor?.let(::Color) ?: c.signal else c.textTertiary.copy(alpha = 0.42f)
+                add(leg.durationMin.coerceAtLeast(2).toFloat() to segColor)
             }
-            val segColor = if (leg.isTransit) leg.brandColor?.let(::Color) ?: c.signal else c.textTertiary.copy(alpha = 0.42f)
-            Box(Modifier.weight(leg.durationMin.coerceAtLeast(2).toFloat()).fillMaxHeight().background(segColor, Capsule))
         }
     }
+    Spacer(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .drawWithCache {
+                var totalWeight = 0f
+                for (i in segments.indices) totalWeight += segments[i].first
+                val gap = 3.dp.toPx()
+                val usableW = (size.width - (segments.size - 1).coerceAtLeast(0) * gap).coerceAtLeast(0f)
+                val radius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
+                onDrawBehind {
+                    if (totalWeight <= 0f) return@onDrawBehind
+                    var x = 0f
+                    for (i in segments.indices) {
+                        val segW = usableW * (segments[i].first / totalWeight)
+                        drawRoundRect(
+                            color = segments[i].second,
+                            topLeft = Offset(x, 0f),
+                            size = Size(segW, size.height),
+                            cornerRadius = radius,
+                        )
+                        x += segW + gap
+                    }
+                }
+            },
+    )
 }
 
 @Composable
@@ -270,9 +306,7 @@ private fun RideStep2(leg: JourneyLeg) {
     } else {
         Row(
             modifier = Modifier
-                .clip(ChipShape)
-                .background(c.cardElevated, ChipShape)
-                .border(0.75.dp, c.hairline, ChipShape)
+                .squircleSurface(c.cardElevated, c.hairline, ChipShape)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -311,7 +345,7 @@ private fun JourneySummaryRow2(journey: Journey) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (departure != null) {
                     if (arrival == null) Text(s.fromLabel, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1)
-                    PlatformBadge(first.mode, departure, first.plannedDeparturePlatform)
+                    PlatformBadge(first.mode, departure, first.plannedDeparturePlatform, changeKey = journey.id)
                 }
                 if (arrival != null) {
                     if (departure == null) {
@@ -319,7 +353,7 @@ private fun JourneySummaryRow2(journey: Journey) {
                     } else {
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = s.toWord, tint = c.textSecondary, modifier = Modifier.size(14.dp))
                     }
-                    PlatformBadge(last.mode, arrival, last.plannedArrivalPlatform)
+                    PlatformBadge(last.mode, arrival, last.plannedArrivalPlatform, changeKey = journey.id)
                 }
             }
         }

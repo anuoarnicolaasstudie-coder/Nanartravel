@@ -5,6 +5,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -22,6 +24,12 @@ private const val POUR_STEP_MS = 38L
 private const val POUR_ROWS = 7
 
 /**
+ * Scroll containers provide this so [pourIn] only runs when items enter at the top of a fresh list,
+ * not when scrolling fast or scrolling back up into recycled rows.
+ */
+val LocalAllowPourIn = staticCompositionLocalOf<() -> Boolean> { { true } }
+
+/**
  * Rows pour in from below, one after another: each starts [POUR_STEP_MS] after the one above it, rises 28 dp and
  * settles with a hint of give. Only the first [POUR_ROWS] rows of a list, so a long list does not keep the eye
  * waiting; rows scrolled in later simply appear. Runs once per row, when it enters composition.
@@ -29,10 +37,19 @@ private const val POUR_ROWS = 7
 @Composable
 fun Modifier.pourIn(index: Int): Modifier {
     if (LocalInspectionMode.current || LocalReducedMotion.current || index >= POUR_ROWS) return this
+    val allowPour = LocalAllowPourIn.current
+    val settled = remember { booleanArrayOf(!Snapshot.withoutReadObservation { allowPour() }) }
+    if (settled[0]) return this
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
+        if (!allowPour()) {
+            settled[0] = true
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
         if (index > 0) delay(index * POUR_STEP_MS)
         progress.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 360f))
+        settled[0] = true
     }
     return graphicsLayer {
         val p = progress.value
@@ -51,10 +68,15 @@ fun Modifier.pourIn(index: Int): Modifier {
  * platform that just changed, say. Draws nothing at rest.
  */
 @Composable
-fun Modifier.changeRipple(key: Any?, color: Color, corner: Float = 0.5f): Modifier {
+fun Modifier.changeRipple(
+    key: Any?,
+    color: Color,
+    corner: Float = 0.5f,
+    fireOnFirst: Boolean = false,
+): Modifier {
     if (LocalReducedMotion.current) return this
     val ring = remember { Animatable(1f) }
-    val first = remember { booleanArrayOf(true) }
+    val first = remember { booleanArrayOf(!fireOnFirst) }
     LaunchedEffect(key) {
         if (first[0]) {
             first[0] = false

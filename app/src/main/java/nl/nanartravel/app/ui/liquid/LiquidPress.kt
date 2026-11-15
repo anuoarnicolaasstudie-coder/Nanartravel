@@ -29,7 +29,7 @@ class LiquidPressState {
     }
 
     val isActive: Boolean
-        get() = !x.floatValue.isNaN() && !y.floatValue.isNaN() && strength.value > 0.001f
+        get() = strength.value > 0.001f && !x.floatValue.isNaN() && !y.floatValue.isNaN()
 }
 
 @Composable
