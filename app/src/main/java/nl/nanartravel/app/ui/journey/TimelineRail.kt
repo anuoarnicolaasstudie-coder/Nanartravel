@@ -31,7 +31,11 @@ internal fun Modifier.timelineRail(
     val solidPx = 4.dp.toPx()
     val dottedPx = 2.dp.toPx()
     val nodeRadius = 4.5.dp.toPx()
-    val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()), 0f)
+    val dash = if (railAbove == RailStyle.DOTTED || railBelow == RailStyle.DOTTED) {
+        PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()), 0f)
+    } else {
+        null
+    }
     val hollowGap = if (node == RailNode.HOLLOW_STOP) nodeRadius + 1.5.dp.toPx() else 0f
 
     if (node == RailNode.NONE && railAbove == railBelow && railColorAbove == railColorBelow) {
@@ -67,7 +71,7 @@ private fun DrawScope.drawSegment(
     dottedColor: Color,
     solidWidth: Float,
     dottedWidth: Float,
-    dash: PathEffect,
+    dash: PathEffect?,
 ) {
     when (style) {
         RailStyle.NONE -> Unit

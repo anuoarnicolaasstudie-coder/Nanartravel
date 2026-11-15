@@ -280,6 +280,8 @@ fun PlannerScreen(
     if (state.selectedJourney != null) {
         JourneyDetailSheet(
             journey = state.selectedJourney,
+            journeys = state.journeys,
+            onSelectJourney = onSelectJourney,
             onDismiss = onDismissJourney,
             tripControls = tripControls,
             origin = dockAt.selectedOrigin,

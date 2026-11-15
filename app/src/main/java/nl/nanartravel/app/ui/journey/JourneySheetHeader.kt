@@ -32,6 +32,7 @@ internal fun JourneySheetHeader(
     journey: Journey,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    showRouteBar: Boolean = true,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
@@ -45,36 +46,42 @@ internal fun JourneySheetHeader(
             if (journey.fareIsEstimate) append("*")
         }
     }
+    val endPad = if (showRouteBar) 52.dp else 0.dp
 
     Box(modifier = modifier.fillMaxWidth()) {
-        LiquidIconButton(
-            icon = Icons.Rounded.Close,
-            contentDescription = s.close,
-            onClick = onClose,
-            modifier = Modifier.align(Alignment.TopEnd),
-        )
+        if (showRouteBar) {
+            LiquidIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = s.close,
+                onClick = onClose,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        }
         Column(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = "${journey.from.shortName} → ${journey.to.shortName}",
-                style = MaterialTheme.typography.labelLarge,
-                color = c.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(end = 52.dp),
-            )
+            if (showRouteBar) {
+                Text(
+                    text = "${journey.from.shortName} → ${journey.to.shortName}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(end = endPad),
+                )
+            }
             FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(end = 52.dp),
+                modifier = Modifier.fillMaxWidth().padding(end = endPad),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                JourneyRollingText(
+                Text(
                     text = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
                     color = c.textPrimary,
+                    maxLines = 1,
                 )
                 DelayChip(delayMin = journey.maxDelayMin, showOnTime = true, changeKey = journey.id)
             }

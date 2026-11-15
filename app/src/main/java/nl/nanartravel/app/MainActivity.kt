@@ -15,8 +15,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nanartravel.app.alerts.PlatformNotifier
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.NanartravelApp
+import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.i18n.LocalAppStrings
@@ -53,11 +55,13 @@ class MainActivity : ComponentActivity() {
         val container = (application as NanartravelApplication).container
 
         setContent {
+            val appearanceMode by container.settings.appearanceMode.collectAsStateWithLifecycle()
+            val glassThemeStyle by container.settings.glassThemeStyle.collectAsStateWithLifecycle()
             val themeMode by container.settings.themeMode.collectAsStateWithLifecycle()
             val language by container.settings.language.collectAsStateWithLifecycle()
 
             CompositionLocalProvider(LocalAppStrings provides stringsFor(language)) {
-                NanarDesignTheme(themeMode = themeMode) {
+                NanarDesignTheme(appearanceMode = appearanceMode, glassThemeStyle = glassThemeStyle) {
                     val isDark = NanarDesign.colors.isDark
                     val view = LocalView.current
                     if (!view.isInEditMode) {
@@ -73,12 +77,12 @@ class MainActivity : ComponentActivity() {
                         container = container,
                         themeMode = themeMode,
                         onCycleTheme = {
-                            val next = when (themeMode) {
-                                ThemeMode.DARK -> ThemeMode.LIGHT
-                                ThemeMode.LIGHT -> ThemeMode.SYSTEM
-                                ThemeMode.SYSTEM -> ThemeMode.DARK
+                            val next = when (appearanceMode) {
+                                AppearanceMode.DARK_AMOLED -> AppearanceMode.LIGHT
+                                AppearanceMode.LIGHT -> AppearanceMode.SYSTEM
+                                AppearanceMode.SYSTEM -> AppearanceMode.DARK_AMOLED
                             }
-                            container.settings.setThemeMode(next)
+                            container.settings.setAppearanceModeAsync(next)
                         },
                         openTripId = openTripId,
                         onTripOpened = { openTripId = null },

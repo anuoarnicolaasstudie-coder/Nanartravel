@@ -27,6 +27,9 @@ data class LiquidStrings(
     val stationTransferRowDesc: (String, String, String, String, String?, String?) -> String,
     val walkRowDesc: (String, String?, Boolean) -> String,
     val rideRowDesc: (String, String, String, String?, String?) -> String,
+    val previousPlan: String,
+    val nextPlan: String,
+    val planPosition: (Int, Int) -> String,
 )
 
 private val DutchLiquidStrings = LiquidStrings(
@@ -91,6 +94,9 @@ private val DutchLiquidStrings = LiquidStrings(
             append('.')
         }
     },
+    previousPlan = "Vorige reisoptie",
+    nextPlan = "Volgende reisoptie",
+    planPosition = { current, total -> "Optie $current van $total" },
 )
 
 private val EnglishLiquidStrings = LiquidStrings(
@@ -148,6 +154,9 @@ private val EnglishLiquidStrings = LiquidStrings(
             append('.')
         }
     },
+    previousPlan = "Previous plan",
+    nextPlan = "Next plan",
+    planPosition = { current, total -> "Plan $current of $total" },
 )
 
 val AppStrings.liquid: LiquidStrings

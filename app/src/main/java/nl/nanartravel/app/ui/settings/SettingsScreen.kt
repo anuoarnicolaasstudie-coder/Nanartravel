@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.BatterySaver
@@ -40,11 +42,13 @@ import nl.nanartravel.app.R
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.WalkingSpeed
 import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.groupedSquircle
 import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
+import nl.nanartravel.app.ui.i18n.currentThemeStrings
 import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonStyle
@@ -67,6 +71,8 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     onSelectTheme: (ThemeMode) -> Unit,
     onCycleTheme: () -> Unit,
+    glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
+    onSelectGlassThemeStyle: (GlassThemeStyle) -> Unit = {},
     platformAlertsEnabled: Boolean,
     onSetPlatformAlerts: (Boolean) -> Unit,
     departureRemindersEnabled: Boolean,
@@ -159,6 +165,26 @@ fun SettingsScreen(
                     label = { s.label(it) },
                     onSelect = onSelectTheme,
                 )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = currentThemeStrings.glassThemeSectionTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.textSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp),
+                ) {
+                    items(GlassThemeStyle.entries.toTypedArray(), key = { it.name }) { style ->
+                        GlassThemePill(
+                            style = style,
+                            isSelected = style == glassThemeStyle,
+                            onClick = { onSelectGlassThemeStyle(style) },
+                        )
+                    }
+                }
             }
         }
 

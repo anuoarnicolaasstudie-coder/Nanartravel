@@ -1,12 +1,36 @@
 package nl.nanartravel.app.data.repository
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.model.WalkingSpeed
+import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.i18n.AppLanguage
+
+val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "nanartravel_settings")
+
+val PREF_KEY_APPEARANCE_MODE = stringPreferencesKey("appearance_mode")
+val PREF_KEY_GLASS_THEME_STYLE = stringPreferencesKey("glass_theme_style")
+
+enum class AppearanceMode(val labelNl: String, val labelEn: String = labelNl) {
+    DARK_AMOLED("Donker (AMOLED)", "Dark (AMOLED)"),
+    LIGHT("Licht", "Light"),
+    SYSTEM("Systeem", "System"),
+}
 
 enum class ThemeMode(val labelNl: String, val labelEn: String = labelNl) {
     SYSTEM("Systeem", "System"),
@@ -15,13 +39,78 @@ enum class ThemeMode(val labelNl: String, val labelEn: String = labelNl) {
 }
 
 /** Persistent preferences for language, theme, notification master toggles, and commute defaults. */
-class SettingsRepository(context: Context) {
-    private val prefs = context.getSharedPreferences("nanartravel_settings", Context.MODE_PRIVATE)
+class SettingsRepository(
+    context: Context? = null,
+    private val prefs: SharedPreferences = context?.getSharedPreferences("nanartravel_settings", Context.MODE_PRIVATE)
+        ?: error("Context or SharedPreferences required"),
+    private val dataStore: DataStore<Preferences> = context?.settingsDataStore
+        ?: error("Context or DataStore required"),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+) {
+
+    private val _appearanceMode = MutableStateFlow(
+        prefs.getString(KEY_APPEARANCE, null)?.let { runCatching { AppearanceMode.valueOf(it) }.getOrNull() }
+            ?: prefs.getString(KEY_THEME, null)?.let {
+                when (runCatching { ThemeMode.valueOf(it) }.getOrNull()) {
+                    ThemeMode.DARK -> AppearanceMode.DARK_AMOLED
+                    ThemeMode.LIGHT -> AppearanceMode.LIGHT
+                    ThemeMode.SYSTEM -> AppearanceMode.SYSTEM
+                    null -> null
+                }
+            } ?: AppearanceMode.DARK_AMOLED,
+    )
+    val appearanceMode: StateFlow<AppearanceMode> = _appearanceMode.asStateFlow()
+
+    private val _glassThemeStyle = MutableStateFlow(
+        prefs.getString(KEY_GLASS_STYLE, null)?.let { runCatching { GlassThemeStyle.valueOf(it) }.getOrNull() }
+            ?: GlassThemeStyle.OBSIDIAN,
+    )
+    val glassThemeStyle: StateFlow<GlassThemeStyle> = _glassThemeStyle.asStateFlow()
 
     private val _themeMode = MutableStateFlow(
-        runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "") }.getOrDefault(ThemeMode.SYSTEM),
+        when (_appearanceMode.value) {
+            AppearanceMode.DARK_AMOLED -> ThemeMode.DARK
+            AppearanceMode.LIGHT -> ThemeMode.LIGHT
+            AppearanceMode.SYSTEM -> ThemeMode.SYSTEM
+        },
     )
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    init {
+        scope.launch {
+            dataStore.data
+                .map { it[PREF_KEY_APPEARANCE_MODE] }
+                .distinctUntilChanged()
+                .collect { raw ->
+                    raw?.let {
+                        runCatching { AppearanceMode.valueOf(it) }.getOrNull()?.let { mode ->
+                            if (_appearanceMode.value != mode) {
+                                _appearanceMode.value = mode
+                                _themeMode.value = when (mode) {
+                                    AppearanceMode.DARK_AMOLED -> ThemeMode.DARK
+                                    AppearanceMode.LIGHT -> ThemeMode.LIGHT
+                                    AppearanceMode.SYSTEM -> ThemeMode.SYSTEM
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+        scope.launch {
+            dataStore.data
+                .map { it[PREF_KEY_GLASS_THEME_STYLE] }
+                .distinctUntilChanged()
+                .collect { raw ->
+                    raw?.let {
+                        runCatching { GlassThemeStyle.valueOf(it) }.getOrNull()?.let { style ->
+                            if (_glassThemeStyle.value != style) {
+                                _glassThemeStyle.value = style
+                            }
+                        }
+                    }
+                }
+        }
+    }
 
     private val _language = MutableStateFlow(
         runCatching { AppLanguage.valueOf(prefs.getString(KEY_LANGUAGE, null) ?: "") }.getOrDefault(deviceLanguage()),
@@ -64,9 +153,53 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean(KEY_LOCATION_PROMPT_SHOWN, false)
         set(value) = prefs.edit().putBoolean(KEY_LOCATION_PROMPT_SHOWN, value).apply()
 
+    suspend fun setAppearanceMode(mode: AppearanceMode) {
+        val tm = when (mode) {
+            AppearanceMode.DARK_AMOLED -> ThemeMode.DARK
+            AppearanceMode.LIGHT -> ThemeMode.LIGHT
+            AppearanceMode.SYSTEM -> ThemeMode.SYSTEM
+        }
+        _appearanceMode.value = mode
+        _themeMode.value = tm
+        prefs.edit().putString(KEY_APPEARANCE, mode.name).putString(KEY_THEME, tm.name).apply()
+        dataStore.edit { it[PREF_KEY_APPEARANCE_MODE] = mode.name }
+    }
+
+    fun setAppearanceModeAsync(mode: AppearanceMode) {
+        val tm = when (mode) {
+            AppearanceMode.DARK_AMOLED -> ThemeMode.DARK
+            AppearanceMode.LIGHT -> ThemeMode.LIGHT
+            AppearanceMode.SYSTEM -> ThemeMode.SYSTEM
+        }
+        _appearanceMode.value = mode
+        _themeMode.value = tm
+        prefs.edit().putString(KEY_APPEARANCE, mode.name).putString(KEY_THEME, tm.name).apply()
+        scope.launch {
+            dataStore.edit { it[PREF_KEY_APPEARANCE_MODE] = mode.name }
+        }
+    }
+
+    suspend fun setGlassThemeStyle(style: GlassThemeStyle) {
+        _glassThemeStyle.value = style
+        prefs.edit().putString(KEY_GLASS_STYLE, style.name).apply()
+        dataStore.edit { it[PREF_KEY_GLASS_THEME_STYLE] = style.name }
+    }
+
+    fun setGlassThemeStyleAsync(style: GlassThemeStyle) {
+        _glassThemeStyle.value = style
+        prefs.edit().putString(KEY_GLASS_STYLE, style.name).apply()
+        scope.launch {
+            dataStore.edit { it[PREF_KEY_GLASS_THEME_STYLE] = style.name }
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
-        prefs.edit().putString(KEY_THEME, mode.name).apply()
-        _themeMode.value = mode
+        val appearance = when (mode) {
+            ThemeMode.DARK -> AppearanceMode.DARK_AMOLED
+            ThemeMode.LIGHT -> AppearanceMode.LIGHT
+            ThemeMode.SYSTEM -> AppearanceMode.SYSTEM
+        }
+        setAppearanceModeAsync(appearance)
     }
 
     fun setLanguage(language: AppLanguage) {
@@ -141,6 +274,8 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val KEY_THEME = "theme_mode"
+        const val KEY_APPEARANCE = "appearance_mode"
+        const val KEY_GLASS_STYLE = "glass_theme_style"
         const val KEY_LANGUAGE = "app_language"
         const val KEY_PLATFORM_ALERTS = "master_platform_alerts"
         const val KEY_DEPARTURE_REMINDERS = "master_departure_reminders"

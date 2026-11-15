@@ -79,6 +79,7 @@ import nl.nanartravel.app.data.model.onBrandColorFor
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.ChipShape
+import nl.nanartravel.app.ui.design.DutchTransitBrand
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.currentStrings
@@ -195,8 +196,18 @@ fun OperatorBadge(
     showOperatorName: Boolean = false,
     routeColor: Long? = null,
 ) {
-    val bg = Color(routeColor ?: operator.brandColor).copy(alpha = 0.90f)
-    val fg = Color(routeColor?.let(::onBrandColorFor) ?: operator.onBrandColor)
+    val (rawBg, rawFg) = when {
+        operator == Operator.NS || mode.isTrain && (routeColor == null || routeColor == DutchTransitBrand.NS_YELLOW_ARGB) ->
+            DutchTransitBrand.NsYellow to DutchTransitBrand.NsNavy
+        routeColor == DutchTransitBrand.REGIONAL_BUS_BLUE_ARGB ->
+            DutchTransitBrand.RegionalBusBlue to DutchTransitBrand.White
+        routeColor == DutchTransitBrand.REGIONAL_BUS_GREEN_ARGB ->
+            DutchTransitBrand.RegionalBusGreen to DutchTransitBrand.White
+        else ->
+            Color(routeColor ?: operator.brandColor) to Color(routeColor?.let(::onBrandColorFor) ?: operator.onBrandColor)
+    }
+    val bg = rawBg.copy(alpha = 0.90f)
+    val fg = rawFg
     Row(
         modifier = modifier.badgeSurface(bg, ChipShape).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -363,19 +374,18 @@ fun DelayChip(delayMin: Int, modifier: Modifier = Modifier, showOnTime: Boolean 
 
 @Composable
 private fun DelayChipText(delay: Int, modifier: Modifier = Modifier) {
-    val c = NanarDesign.colors
     val s = currentStrings
     val late = delay > 0
     val minor = late && delay <= MINOR_DELAY_MINUTES
     val bg = when {
-        minor -> c.amberContainer
-        late -> c.delayRedContainer
-        else -> c.onTimeContainer
+        minor -> DutchTransitBrand.StatusDelay.copy(alpha = 0.18f)
+        late -> DutchTransitBrand.StatusDisruption.copy(alpha = 0.18f)
+        else -> DutchTransitBrand.StatusOnTime.copy(alpha = 0.18f)
     }
     val fg = when {
-        minor -> c.onAmberContainer
-        late -> c.onDelayRedContainer
-        else -> c.onOnTimeContainer
+        minor -> DutchTransitBrand.StatusDelay
+        late -> DutchTransitBrand.StatusDisruption
+        else -> DutchTransitBrand.StatusOnTime
     }
     Text(
         text = if (late) "+$delay min" else s.onTime,
@@ -423,19 +433,19 @@ fun CrowdIndicator(level: CrowdLevel?, modifier: Modifier = Modifier, showLabel:
 fun StatusBadge(text: String, ok: Boolean, modifier: Modifier = Modifier, severe: Boolean = false) {
     val c = NanarDesign.colors
     val iconTint = when {
-        ok -> c.onTime
-        severe -> c.delayRed
-        else -> c.amber
+        ok -> DutchTransitBrand.StatusOnTime
+        severe -> DutchTransitBrand.StatusDisruption
+        else -> DutchTransitBrand.StatusDelay
     }
     val textColor = when {
         ok -> c.textPrimary
-        severe -> c.onDelayRedContainer
-        else -> c.onAmberContainer
+        severe -> DutchTransitBrand.StatusDisruption
+        else -> DutchTransitBrand.StatusDelay
     }
     val background = when {
         ok -> c.controlTint
-        severe -> c.delayRedContainer
-        else -> c.amberContainer
+        severe -> DutchTransitBrand.StatusDisruption.copy(alpha = 0.18f)
+        else -> DutchTransitBrand.StatusDelay.copy(alpha = 0.18f)
     }
     Row(
         modifier = modifier.badgeSurface(background, Capsule).padding(horizontal = 14.dp, vertical = 8.dp),

@@ -214,9 +214,58 @@ fun rememberReducedMotion(): Boolean {
     return reduced
 }
 
+fun NanarGlassPalette.toDesignColors(): NanarDesignColors {
+    val base = if (isDark) ObsidianColors else PorcelainColors
+    return base.copy(
+        isDark = isDark,
+        canvas = canvas,
+        card = surfaceFill,
+        cardElevated = surfaceFillElevated,
+        textPrimary = textPrimary,
+        textSecondary = textSecondary,
+        textTertiary = textTertiary,
+        signal = uiAccent,
+        onSignal = onUiAccent,
+        signalContainer = uiAccentContainer,
+        onSignalContainer = uiAccent,
+        rimLight = specularRimTop,
+        hairline = hairline,
+        canvasFields = if (ambientGlow != null) {
+            base.canvasFields.copy(
+                primary = ambientGlow.primary,
+                secondary = ambientGlow.secondary,
+                tertiary = uiAccent,
+            )
+        } else {
+            base.canvasFields.copy(maxAlpha = 0f)
+        },
+    )
+}
+
+@Composable
+fun NanarDesignTheme(
+    appearanceMode: nl.nanartravel.app.data.repository.AppearanceMode,
+    glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
+    reducedMotion: Boolean = rememberReducedMotion(),
+    content: @Composable () -> Unit,
+) {
+    val dark = when (appearanceMode) {
+        nl.nanartravel.app.data.repository.AppearanceMode.SYSTEM -> isSystemInDarkTheme()
+        nl.nanartravel.app.data.repository.AppearanceMode.LIGHT -> false
+        nl.nanartravel.app.data.repository.AppearanceMode.DARK_AMOLED -> true
+    }
+    NanarDesignTheme(
+        themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
+        glassThemeStyle = glassThemeStyle,
+        reducedMotion = reducedMotion,
+        content = content,
+    )
+}
+
 @Composable
 fun NanarDesignTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
     reducedMotion: Boolean = rememberReducedMotion(),
     content: @Composable () -> Unit,
 ) {
@@ -225,7 +274,8 @@ fun NanarDesignTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val c = if (dark) ObsidianColors else PorcelainColors
+    val palette = resolveGlassPalette(glassThemeStyle, dark)
+    val c = palette.toDesignColors()
     val scheme = if (dark) {
         darkColorScheme(
             primary = c.signal, onPrimary = c.onSignal, primaryContainer = c.signalContainer,
@@ -246,6 +296,7 @@ fun NanarDesignTheme(
         )
     }
     CompositionLocalProvider(
+        LocalNanarGlassPalette provides palette,
         LocalNanarDesignColors provides c,
         LocalReducedMotion provides reducedMotion,
     ) {

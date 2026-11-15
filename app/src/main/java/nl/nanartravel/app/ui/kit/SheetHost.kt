@@ -141,13 +141,22 @@ fun LiquidSheetScene(
             }
             val entries = host.entries.toList()
             entries.forEachIndexed { index, entry ->
-                val covered = entries.drop(index + 1).any { !it.released }
+                val later = entries.drop(index + 1)
+                val covered = later.any { !it.released }
+                val pageAbove = later.any {
+                    it.page != null && (it.motion?.progress ?: 0f) >= 0.999f && (it.motion?.back ?: 0f) <= 0.001f
+                }
+                val pageBelow = entries.take(index).any { it.page != null && !it.released }
                 key(entry) {
-                    Box(if (covered) Modifier.clearAndSetSemantics {} else Modifier) {
+                    Box(
+                        Modifier
+                            .graphicsLayer { alpha = if (pageAbove) 0f else 1f }
+                            .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier),
+                    ) {
                         if (entry.page != null) {
                             LiquidPageFrame(entry, host)
                         } else {
-                            LiquidSheetFrame(entry, host, solid = !blur)
+                            LiquidSheetFrame(entry, host, solid = !blur || pageBelow)
                         }
                     }
                 }

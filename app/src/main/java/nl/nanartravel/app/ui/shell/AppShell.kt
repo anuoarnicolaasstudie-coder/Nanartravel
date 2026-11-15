@@ -57,6 +57,7 @@ import nl.nanartravel.app.ui.liquid.LiquidLight
 import nl.nanartravel.app.ui.liquid.LocalGlassIntensity
 import nl.nanartravel.app.ui.liquid.LocalLiquidLight
 import nl.nanartravel.app.ui.liquid.rememberLiquidState
+import nl.nanartravel.app.ui.design.nanarScreenCanvas
 import nl.nanartravel.app.ui.motion.LocalAmbientClock
 import nl.nanartravel.app.ui.motion.LocalEnvelopeHaptics
 import nl.nanartravel.app.ui.motion.NanarSprings
@@ -81,7 +82,8 @@ fun AppShell(
     openPlan: Pair<Station, Station>? = null,
     onPlanOpened: () -> Unit = {},
 ) {
-    NanarDesignTheme(themeMode = themeMode) {
+    val glassThemeStyle by container.settings.glassThemeStyle.collectAsStateWithLifecycle()
+    NanarDesignTheme(themeMode = themeMode, glassThemeStyle = glassThemeStyle) {
         val lowPowerCommute by container.settings.lowPowerCommuteMode.collectAsStateWithLifecycle()
         val glassIntensityName by container.settings.glassIntensity.collectAsStateWithLifecycle()
         val glassIntensity = GlassIntensity.entries.firstOrNull { it.name == glassIntensityName }
@@ -234,7 +236,7 @@ private fun AppShellContent(
     val snackbarState = LocalLiquidSnackbar.current ?: rememberLiquidSnackbarState()
 
     LiquidSheetScene(activeTabLiquid = activeTabLiquid) {
-        Box(modifier = Modifier.fillMaxSize().background(NanarDesign.colors.canvas)) {
+        Box(modifier = Modifier.fillMaxSize().nanarScreenCanvas()) {
                 ShellTabHost(
                     currentTab = currentTab,
                     tabLiquidStates = tabLiquidStates,

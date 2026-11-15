@@ -250,6 +250,7 @@ private fun SettingsTabSlot(
     val s = currentStrings
     val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
     val language by container.settings.language.collectAsStateWithLifecycle()
+    val glassThemeStyle by container.settings.glassThemeStyle.collectAsStateWithLifecycle()
     val platformAlerts by container.settings.platformChangeAlertsEnabled.collectAsStateWithLifecycle()
     val departureReminders by container.settings.departureRemindersEnabled.collectAsStateWithLifecycle()
     val disruptionWarnings by container.settings.disruptionWarningsEnabled.collectAsStateWithLifecycle()
@@ -267,6 +268,8 @@ private fun SettingsTabSlot(
         themeMode = themeMode,
         onSelectTheme = container.settings::setThemeMode,
         onCycleTheme = onCycleTheme,
+        glassThemeStyle = glassThemeStyle,
+        onSelectGlassThemeStyle = container.settings::setGlassThemeStyleAsync,
         platformAlertsEnabled = platformAlerts,
         onSetPlatformAlerts = container.settings::setPlatformChangeAlertsEnabled,
         departureRemindersEnabled = departureReminders,
