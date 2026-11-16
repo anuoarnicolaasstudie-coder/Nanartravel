@@ -156,10 +156,16 @@ class PlannerViewModel(
         val currentLocationStation: Station? = null,
     )
 
+    private val initialStartsAtGps: Boolean = settings != null && startAtLocationEnabled()
+
     private val queryParams = MutableStateFlow(
         QueryParams(
-            from = defaultFrom,
-            to = defaultTo,
+            from = if (initialStartsAtGps) {
+                Station(Station.CURRENT_LOCATION_ID, locationLabel, locationLabel, isCurrentLocation = true)
+            } else {
+                defaultFrom
+            },
+            to = if (initialStartsAtGps) Station.Empty else defaultTo,
             timeMode = TimeMode.DEPART,
             customDateTime = null,
             options = JourneyOptions.Default.copy(
@@ -185,8 +191,8 @@ class PlannerViewModel(
             viewModelScope.launch {
                 queryParams.map { it.from to it.to }.distinctUntilChanged().drop(1).collect { (from, to) ->
                     source.setLastSearch(
-                        from.takeUnless { it.isCurrentLocation }?.let(JourneyCodec::encodeStation),
-                        to.takeUnless { it.isCurrentLocation }?.let(JourneyCodec::encodeStation),
+                        from.takeUnless { it.isCurrentLocation || it.isBlank }?.let(JourneyCodec::encodeStation),
+                        to.takeUnless { it.isCurrentLocation || it.isBlank }?.let(JourneyCodec::encodeStation),
                     )
                 }
             }
@@ -259,9 +265,10 @@ class PlannerViewModel(
             params.laterPages,
             refreshSeq,
         )
-        // Nothing can be planned from "somewhere": the list shows its loading cards until the position is in.
+        // Nothing can be planned from "somewhere" or while destination is blank.
+        val isIncomplete = params.from.isBlank || params.to.isBlank
         val isLocating = params.from.awaitsPosition || params.to.awaitsPosition
-        val rawJourneys = if (isLocating) {
+        val rawJourneys = if (isIncomplete || isLocating) {
             emptyList()
         } else if (planKey == cachedPlanKey) {
             cachedPlanJourneys
@@ -272,10 +279,10 @@ class PlannerViewModel(
             }
         }
         val journeys = rawJourneys.map { it.withWarnings(showDisruptions) }
-        val sourceStatus = if (isLocating) {
-            nl.nanartravel.app.data.repository.DataSourceStatus.LOADING
-        } else {
-            transit.dataSourceForRoute(params.from.id, params.to.id)
+        val sourceStatus = when {
+            isIncomplete -> nl.nanartravel.app.data.repository.DataSourceStatus.LIVE_NS
+            isLocating -> nl.nanartravel.app.data.repository.DataSourceStatus.LOADING
+            else -> transit.dataSourceForRoute(params.from.id, params.to.id)
         }
 
         val primaryRoute = savedRoutes.firstOrNull { it.pinned } ?: savedRoutes.firstOrNull()
@@ -316,7 +323,7 @@ class PlannerViewModel(
         // Prefers fresh data, but stays open on the snapshot once the journey has left the results.
         val selected = params.selectedJourney?.let { shown -> journeys.find { it.id == shown.id } ?: shown }
 
-        val isLoadingNow = sourceStatus == nl.nanartravel.app.data.repository.DataSourceStatus.LOADING
+        val isLoadingNow = !isIncomplete && sourceStatus == nl.nanartravel.app.data.repository.DataSourceStatus.LOADING
         val allDisruptions = if (!showDisruptions) {
             emptyList()
         } else if (cachedDisruptionsKey == refreshSeq) {
@@ -354,7 +361,7 @@ class PlannerViewModel(
             allDisruptions = allDisruptions,
             isRefreshing = params.isRefreshing,
             isLoading = isLoadingNow,
-            hasCompletedSearch = !isLoadingNow,
+            hasCompletedSearch = !isIncomplete && !isLoadingNow,
             currentLocationStation = params.currentLocationStation,
             isLocating = isLocating,
             homePlace = home,
@@ -371,13 +378,20 @@ class PlannerViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = run {
             val now = nowProvider()
-            val initialJourneys = planner.plan(defaultFrom.id, defaultTo.id, now, TimeMode.DEPART)
+            val initParams = queryParams.value
+            val initIncomplete = initParams.from.isBlank || initParams.to.isBlank || initParams.from.awaitsPosition
+            val initialJourneys = if (initIncomplete) {
+                emptyList()
+            } else {
+                planner.plan(initParams.from.id, initParams.to.id, now, TimeMode.DEPART)
+            }
             PlannerUiState(
                 stations = transit.stations,
-                fromStation = defaultFrom,
-                toStation = defaultTo,
+                fromStation = initParams.from,
+                toStation = initParams.to,
                 queryDateTime = now,
                 journeys = initialJourneys,
+                hasCompletedSearch = !initIncomplete,
             )
         },
     )
@@ -397,7 +411,7 @@ class PlannerViewModel(
     }
 
     fun swapStations() {
-        updateSearch { it.copy(from = it.to, to = it.from) }
+        updateSearch { if (it.from.isBlank || it.to.isBlank) it else it.copy(from = it.to, to = it.from) }
     }
 
     /** Saves Home or Work. The station picker also selects it, so this only stores it. */
@@ -438,7 +452,7 @@ class PlannerViewModel(
         transit.registerDynamicStation(station)
         places?.remember(station)
         updateSearch { current ->
-            if (station.id == current.to.id) {
+            if (!current.to.isBlank && station.id == current.to.id) {
                 current.copy(from = station, to = current.from)
             } else {
                 current.copy(from = station)
@@ -450,7 +464,7 @@ class PlannerViewModel(
         transit.registerDynamicStation(station)
         places?.remember(station)
         updateSearch { current ->
-            if (station.id == current.from.id) {
+            if (!current.from.isBlank && !current.to.isBlank && station.id == current.from.id) {
                 current.copy(to = station, from = current.to)
             } else {
                 current.copy(to = station)
@@ -509,6 +523,7 @@ class PlannerViewModel(
 
     fun toggleSaveCurrentRoute() {
         val state = uiState.value
+        if (state.fromStation.isBlank || state.toStation.isBlank) return
         viewModelScope.launch {
             val existing = state.savedRoutes.firstOrNull {
                 it.from.id == state.fromStation.id && it.to.id == state.toStation.id
@@ -601,22 +616,35 @@ class PlannerViewModel(
         if (startedAtLocation && !again) return
         startedAtLocation = true
         if (!startAtLocationEnabled() || !tracker.hasPermission() || locatingJob?.isActive == true) return
-        locate(tracker, asOrigin = true, onUnavailable)
+        locate(tracker, asOrigin = true, onUnavailable = onUnavailable, clearDestination = true)
     }
 
     /**
      * Puts the GPS position at one end of the search. Until the phone knows where it is, that end is a placeholder
      * and the list shows its loading cards. Without any position the end goes back to what it was.
      */
-    private fun locate(tracker: LocationTracker, asOrigin: Boolean, onUnavailable: () -> Unit) {
+    private fun locate(
+        tracker: LocationTracker,
+        asOrigin: Boolean,
+        onUnavailable: () -> Unit,
+        clearDestination: Boolean = false,
+    ) {
         val label = locationLabel
-        val before = queryParams.value.let { if (asOrigin) it.from else it.to }
+        val initial = queryParams.value
+        val before = if (asOrigin) initial.from else initial.to
+        val beforeFrom = initial.from.takeUnless { it.isCurrentLocation || it.isBlank } ?: defaultFrom
+        val beforeTo = initial.to.takeUnless { it.isCurrentLocation } ?: defaultTo
         locatingJob = viewModelScope.launch {
-            if (!before.isCurrentLocation) {
+            if (!before.isCurrentLocation || clearDestination) {
                 val placeholder = Station(Station.CURRENT_LOCATION_ID, label, label, isCurrentLocation = true)
                 queryParams.update { current ->
-                    val moved = if (asOrigin) current.copy(from = placeholder) else current.copy(to = placeholder)
-                    moved.copy(earlierPages = 0, laterPages = 0)
+                    val withOrigin = if (!before.isCurrentLocation) {
+                        if (asOrigin) current.copy(from = placeholder) else current.copy(to = placeholder)
+                    } else {
+                        current
+                    }
+                    val withDest = if (clearDestination) withOrigin.copy(to = Station.Empty) else withOrigin
+                    withDest.copy(earlierPages = 0, laterPages = 0)
                 }
             }
             val quick = tracker.lastKnown(label)
@@ -627,8 +655,8 @@ class PlannerViewModel(
                 quick == null -> {
                     queryParams.update { current ->
                         current.copy(
-                            from = if (current.from.awaitsPosition) before else current.from,
-                            to = if (current.to.awaitsPosition) before else current.to,
+                            from = if (current.from.awaitsPosition) beforeFrom else current.from,
+                            to = if (current.to.awaitsPosition || (clearDestination && current.to.isBlank)) beforeTo else current.to,
                         )
                     }
                     onUnavailable()

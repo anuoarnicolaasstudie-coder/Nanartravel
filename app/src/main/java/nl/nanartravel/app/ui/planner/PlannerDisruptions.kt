@@ -53,6 +53,7 @@ import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.ui.design.CardShape
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.Squircle
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.i18n.platformLabel
@@ -116,9 +117,9 @@ internal fun PlannerViewingHeader2(
         } else {
             PlannerHero(
                 eyebrow = s.tabPlanner,
-                dataSource = dataSource,
-                title = "${fallbackFrom.shortName} → ${fallbackTo.shortName}",
-                status = if (dataSource == DataSourceStatus.LOADING) {
+                dataSource = if (fallbackTo.isBlank) null else dataSource,
+                title = if (fallbackTo.isBlank) currentLiquidStrings.chooseDestinationPrompt else "${fallbackFrom.shortName} → ${fallbackTo.shortName}",
+                status = if (dataSource == DataSourceStatus.LOADING || fallbackTo.isBlank) {
                     null
                 } else {
                     {

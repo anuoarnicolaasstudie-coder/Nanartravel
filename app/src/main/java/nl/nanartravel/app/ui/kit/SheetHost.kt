@@ -189,7 +189,8 @@ private fun Modifier.sheetBehindBlur(host: LiquidSheetHost, enabled: Boolean): M
             return@drawWithContent
         }
         val scale = BEHIND_BLUR_SCALE
-        val radius = BehindBlur.toPx() * host.progress * scale
+        val p = host.progress.coerceIn(0f, 1f)
+        val radius = BehindBlur.toPx() * p * scale
         if (radius < NO_BLUR_PX * scale) {
             host.behindLayer = null
             drawContent()
@@ -198,12 +199,14 @@ private fun Modifier.sheetBehindBlur(host: LiquidSheetHost, enabled: Boolean): M
         app.record { this@drawWithContent.drawContent() }
         small.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
         small.colorFilter = lift
+        small.alpha = p
         val w = max(1, ceil(size.width * scale).toInt())
         val h = max(1, ceil(size.height * scale).toInt())
         small.record(IntSize(w, h)) {
             scale(scale, scale, Offset.Zero) { drawLayer(app) }
         }
         host.behindLayer = small
+        if (p < 1f) drawLayer(app)
         scale(1f / scale, 1f / scale, Offset.Zero) { drawLayer(small) }
     }
 }

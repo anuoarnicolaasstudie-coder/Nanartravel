@@ -37,6 +37,8 @@ data class LiquidStrings(
     val savedRoutesEmptyHint: String,
     val myRoutesSectionTitle: String,
     val swapRouteDirection: String,
+    val destinationPlaceholder: String,
+    val chooseDestinationPrompt: String,
 )
 
 private val DutchLiquidStrings = LiquidStrings(
@@ -111,6 +113,8 @@ private val DutchLiquidStrings = LiquidStrings(
     savedRoutesEmptyHint = "Bewaar een geplande reis voor een specifiek tijdstip. Tik op het hartje in een reisadvies en je vindt hem hier terug.",
     myRoutesSectionTitle = "Mijn routes",
     swapRouteDirection = "Richting omdraaien",
+    destinationPlaceholder = "Adres, station, postcode, enz.",
+    chooseDestinationPrompt = "Waar wil je naartoe?",
 )
 
 private val EnglishLiquidStrings = LiquidStrings(
@@ -178,6 +182,8 @@ private val EnglishLiquidStrings = LiquidStrings(
     savedRoutesEmptyHint = "Save a planned route for a specific time. Tap the heart icon in a travel plan and you'll find it here.",
     myRoutesSectionTitle = "My routes",
     swapRouteDirection = "Reverse direction",
+    destinationPlaceholder = "Address, station, postal code, etc.",
+    chooseDestinationPrompt = "Where do you want to go?",
 )
 
 val AppStrings.liquid: LiquidStrings

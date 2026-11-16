@@ -145,7 +145,7 @@ fun PlannerScreen(
 
     LiquidViewingLayout(
         title = s.tabPlanner,
-        compactTitle = "${state.fromStation.shortName} → ${state.toStation.shortName}",
+        compactTitle = if (state.toStation.isBlank) state.fromStation.shortName else "${state.fromStation.shortName} → ${state.toStation.shortName}",
         modifier = modifier,
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
@@ -196,8 +196,10 @@ fun PlannerScreen(
                         val sNow = currentState
                         val place = if (slot == PlaceSlot.HOME) sNow.homePlace else sNow.workPlace
                         if (place != null) {
-                            val setAsTo = sNow.fromStation.id == place.id ||
-                                (slot == PlaceSlot.WORK && (sNow.fromStation.isCurrentLocation || sNow.fromStation.id == sNow.homePlace?.id))
+                            val setAsTo = sNow.toStation.isBlank ||
+                                sNow.fromStation.isCurrentLocation ||
+                                sNow.fromStation.id == place.id ||
+                                (slot == PlaceSlot.WORK && sNow.fromStation.id == sNow.homePlace?.id)
                             if (setAsTo) currentOnSelectTo(place) else currentOnSelectFrom(place)
                         } else {
                             pickerTarget = if (slot == PlaceSlot.WORK) StationPickerTarget.TO else StationPickerTarget.FROM
@@ -207,7 +209,8 @@ fun PlannerScreen(
                 onQuickSelectExtraPlace = remember {
                     { place ->
                         val sNow = currentState
-                        val setAsTo = sNow.fromStation.id == place.id ||
+                        val setAsTo = sNow.toStation.isBlank ||
+                            sNow.fromStation.id == place.id ||
                             sNow.fromStation.isCurrentLocation ||
                             sNow.fromStation.id == sNow.homePlace?.id
                         if (setAsTo) currentOnSelectTo(place) else currentOnSelectFrom(place)
@@ -226,8 +229,10 @@ fun PlannerScreen(
                 SavedRoutePillsRow2(state.savedRoutes, state.fromStation.id, state.toStation.id, onSelectSavedRoute)
             }
         }
-        item(key = "results_header", contentType = "section_header") {
-            PlannerSectionHeader2(title = s.travelAdviceHeader(state.journeys.size))
+        if (!state.toStation.isBlank) {
+            item(key = "results_header", contentType = "section_header") {
+                PlannerSectionHeader2(title = s.travelAdviceHeader(state.journeys.size))
+            }
         }
         if (state.journeys.isEmpty()) {
             when {

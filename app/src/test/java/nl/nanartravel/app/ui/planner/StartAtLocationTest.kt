@@ -75,7 +75,8 @@ class StartAtLocationTest {
         assertTrue(vm.uiState.value.fromStation.isCurrentLocation)
         assertEquals(home, vm.uiState.value.fromStation.location)
         assertFalse(vm.uiState.value.isLocating)
-        assertEquals("the destination is left alone", "ehv", vm.uiState.value.toStation.id)
+        assertTrue("the destination starts blank", vm.uiState.value.toStation.isBlank)
+        assertTrue(vm.uiState.value.journeys.isEmpty())
 
         tracker.fix.complete(home.offsetBy(meters = 30.0, bearingDegrees = 90.0))
         assertEquals("thirty metres is the same place", home, vm.uiState.value.fromStation.location)
@@ -155,6 +156,7 @@ class StartAtLocationTest {
 
         vm.onAppResumed(awayMs = 45 * 60_000L)
         assertTrue(vm.uiState.value.fromStation.isCurrentLocation)
+        assertTrue(vm.uiState.value.toStation.isBlank)
         assertEquals(null, vm.uiState.value.customDateTime)
         assertEquals(TimeMode.DEPART, vm.uiState.value.timeMode)
     }

@@ -29,10 +29,13 @@ data class Station(
     val nsCode: String? = null,
 ) {
     /** A journey to or from a stop starts or ends right there, without a walk to or from somewhere else. */
-    val isTransitStop: Boolean get() = !isCurrentLocation && !isAddress
+    val isTransitStop: Boolean get() = !isCurrentLocation && !isAddress && id.isNotEmpty()
+    val isBlank: Boolean get() = id.isEmpty()
 
     companion object {
         const val CURRENT_LOCATION_ID = "gps_current_location"
+        const val EMPTY_STATION_ID = ""
+        val Empty = Station(id = EMPTY_STATION_ID, name = "", shortName = "")
     }
 }
 

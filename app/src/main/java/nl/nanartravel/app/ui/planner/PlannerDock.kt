@@ -58,6 +58,7 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.kit.LiquidChip
@@ -106,12 +107,14 @@ internal fun PlannerSearchDock(
         onBoundsChanged = onBoundsChanged,
         modifier = modifier,
         compactContent = {
+            val ls = currentLiquidStrings
+            val toLabel = if (toStation.isBlank) ls.destinationPlaceholder else toStation.shortName
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "${fromStation.shortName} → ${toStation.shortName}",
+                    text = "${fromStation.shortName} → $toLabel",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = c.textPrimary,
@@ -172,7 +175,13 @@ private fun ExpandedSearchContent(
             Column(modifier = Modifier.weight(1f)) {
                 StationFieldRow2(s.fromLabel, fromStation, c.signal, onPickFrom)
                 HorizontalDivider(modifier = Modifier.padding(start = 20.dp), color = c.hairline, thickness = 0.75.dp)
-                StationFieldRow2(s.toLabel, toStation, c.amber, onPickTo)
+                StationFieldRow2(
+                    label = s.toLabel,
+                    station = toStation,
+                    dotColor = c.amber,
+                    onClick = onPickTo,
+                    placeholder = currentLiquidStrings.destinationPlaceholder,
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LiquidIconButton(
@@ -209,6 +218,7 @@ private fun StationFieldRow2(
     station: Station,
     dotColor: Color,
     onClick: () -> Unit,
+    placeholder: String = "",
 ) {
     val c = NanarDesign.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -225,7 +235,13 @@ private fun StationFieldRow2(
         Box(modifier = Modifier.size(9.dp).background(dotColor, Capsule))
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            Text(station.name, style = MaterialTheme.typography.titleMedium, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = if (station.isBlank) placeholder else station.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (station.isBlank) c.textTertiary else c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (station.isCurrentLocation && station.location == null) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = c.signal, strokeWidth = 2.dp)

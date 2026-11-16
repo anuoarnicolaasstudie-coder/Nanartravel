@@ -46,19 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -73,12 +68,9 @@ import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -87,7 +79,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.NanarDesign
-import nl.nanartravel.app.ui.design.NanarRadii
 import nl.nanartravel.app.ui.design.SheetShape
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
@@ -192,7 +183,7 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
     val reducedMotion = NanarDesign.reducedMotion || inspection
     val scope = rememberCoroutineScope()
     val motion = remember(reducedMotion) {
-        SheetMotion(scope, morphs = entry.origin != null, reducedMotion = reducedMotion) {
+        SheetMotion(scope, morphs = false, reducedMotion = reducedMotion) {
             envelopeHaptics?.perform(NanarHaptic.Threshold) ?: haptics.perform(NanarHaptic.Threshold)
         }
     }
@@ -254,7 +245,6 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .sheetPlacement(motion, entry.origin, placedAt) { sheetHeightPx = it }
-                .sheetMorphClip(motion, entry.origin, placedAt)
                 .liquid(if (solid) null else host.activeTabLiquid) {
                     material(LiquidMaterial.Sheet)
                     shape = SheetShape
@@ -273,9 +263,7 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
                 .nestedScroll(scroll),
         ) {
             SheetBody(
-                motion = motion,
                 dismiss = dismiss,
-                entrance = if (entry.origin == null) Modifier.sheetMorphEntrance() else Modifier,
                 footer = entry.footer,
                 content = entry.content,
             )
@@ -295,9 +283,7 @@ private val BottomMask = Brush.verticalGradient(
 
 @Composable
 private fun ColumnScope.SheetBody(
-    motion: SheetMotion,
     dismiss: () -> Unit,
-    entrance: Modifier,
     footer: (@Composable () -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -319,8 +305,6 @@ private fun ColumnScope.SheetBody(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .morphContent(motion)
-                    .then(entrance)
                     .liquefiable(sheetContentLiquid),
                 content = content,
             )
@@ -329,7 +313,6 @@ private fun ColumnScope.SheetBody(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .height(SheetHandleHeight + TopEdgeDepth)
-                    .morphContent(motion)
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
@@ -343,14 +326,13 @@ private fun ColumnScope.SheetBody(
                         edge = 0f
                     },
             )
-            Box(Modifier.align(Alignment.TopCenter).morphContent(motion)) { SheetDragHandle() }
+            Box(Modifier.align(Alignment.TopCenter)) { SheetDragHandle() }
             if (footer != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .onSizeChanged { footerPx = it.height }
-                        .morphContent(motion)
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
@@ -429,45 +411,6 @@ private fun Modifier.sheetPlacement(
         }
 }
 
-private fun Modifier.sheetMorphClip(
-    motion: SheetMotion,
-    origin: Rect?,
-    placedAt: PlacedAt,
-): Modifier {
-    if (origin == null) return this
-    return graphicsLayer {
-        val m = motion.morph.value
-        clip = true
-        shape = if (m >= 1f) {
-            SheetShape
-        } else {
-            val from = origin.translate(-placedAt.topLeft)
-            val corner = NanarRadii.Sheet.toPx()
-            val start = minOf(corner, from.height / 2f)
-            MorphShape(lerp(from, Rect(Offset.Zero, size), m), lerp(start, corner, m))
-        }
-    }
-}
-
-private fun Modifier.morphContent(motion: SheetMotion): Modifier = graphicsLayer {
-    alpha = ((motion.morph.value - 0.45f) / 0.55f).coerceIn(0f, 1f)
-}
-
-@Composable
-private fun Modifier.sheetMorphEntrance(): Modifier {
-    if (LocalInspectionMode.current || NanarDesign.reducedMotion) return this
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, NanarSprings.bouncy()) }
-    return graphicsLayer {
-        val p = progress.value
-        val s = 0.93f + 0.07f * p
-        scaleX = s
-        scaleY = s
-        alpha = p.coerceIn(0f, 1f)
-        transformOrigin = TransformOrigin(0.5f, 0.85f)
-    }
-}
-
 @Composable
 internal fun Modifier.sheetSemantics(title: String?, dismiss: () -> Unit): Modifier {
     val closeLabel = currentLiquidStrings.sheetClose
@@ -504,9 +447,4 @@ internal fun SheetBackHandler(motion: SheetMotion, dismiss: () -> Unit) {
 
 private class PlacedAt {
     var topLeft: Offset = Offset.Zero
-}
-
-private class MorphShape(private val rect: Rect, private val radius: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Rounded(RoundRect(rect, CornerRadius(radius)))
 }
