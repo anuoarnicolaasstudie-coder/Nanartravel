@@ -1,7 +1,12 @@
 package nl.nanartravel.app.ui.departures
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,11 +33,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -42,9 +49,11 @@ import nl.nanartravel.app.data.model.Disruption
 import nl.nanartravel.app.data.model.DisruptionType
 import nl.nanartravel.app.ui.design.CardShape
 import nl.nanartravel.app.ui.design.InnerCardShape
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
+import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonSize
 import nl.nanartravel.app.ui.kit.LiquidButtonStyle
@@ -52,6 +61,9 @@ import nl.nanartravel.app.ui.kit.LiquidCard
 import nl.nanartravel.app.ui.kit.LiquidIconButton
 import nl.nanartravel.app.ui.kit.LiquidSheet
 import nl.nanartravel.app.ui.kit.LocalLiquidSheetDismiss
+import nl.nanartravel.app.ui.kit.LocalLiquidSheetHost
+import nl.nanartravel.app.ui.kit.captureBounds
+import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.kit.sheetInsets
 import nl.nanartravel.app.ui.motion.NanarSprings
 
@@ -65,19 +77,22 @@ internal fun DepartureDisruptionBanner2(
     if (disruptions.isEmpty()) return
     val c = NanarDesign.colors
     val s = currentStrings
-    val reduced = NanarDesign.reducedMotion
+    val sheetHost = LocalLiquidSheetHost.current
+    val still = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
     var expanded by rememberSaveable { mutableStateOf(false) }
     var showOverviewSheet by rememberSaveable { mutableStateOf(false) }
+    val overviewBtnBounds = remember { BoundsCapture() }
+    var overviewOrigin by remember { mutableStateOf<Rect?>(null) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = NanarSprings.fluidMorph(reduced),
+        animationSpec = NanarSprings.fluidMorph(still),
         label = "disruptionChevron",
     )
     val primary = disruptions.first()
-    val severe = disruptions.any { it.type.isSevere }
-    val bg = if (severe) c.delayRedContainer else c.amberContainer
-    val fg = if (severe) c.onDelayRedContainer else c.onAmberContainer
-    val iconTint = if (severe) c.delayRed else c.amber
+    val severe = remember(disruptions) { disruptions.any { it.type.isSevere } }
+    val bg by animateColorAsState(if (severe) c.delayRedContainer else c.amberContainer, NanarSprings.calm(still), label = "depDisrBg")
+    val fg by animateColorAsState(if (severe) c.onDelayRedContainer else c.onAmberContainer, NanarSprings.calm(still), label = "depDisrFg")
+    val iconTint by animateColorAsState(if (severe) c.delayRed else c.amber, NanarSprings.calm(still), label = "depDisrIcon")
 
     LiquidCard(
         modifier = modifier
@@ -122,7 +137,11 @@ internal fun DepartureDisruptionBanner2(
             )
         }
 
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(NanarSprings.fluidMorph(still), Alignment.Top) + fadeIn(NanarSprings.calm(still)),
+            exit = shrinkVertically(NanarSprings.fluidMorph(still), Alignment.Top) + fadeOut(NanarSprings.calm(still)),
+        ) {
             Column(
                 modifier = Modifier.padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -137,11 +156,19 @@ internal fun DepartureDisruptionBanner2(
                 if (overviewList.size > disruptions.size) {
                     LiquidButton(
                         text = s.allDisruptionsButton(overviewList.size),
-                        onClick = { showOverviewSheet = true },
+                        onClick = {
+                            if (sheetHost?.reopenOrigin("departures_disruptions") == true) return@LiquidButton
+                            overviewOrigin = overviewBtnBounds.boundsInRoot()
+                            showOverviewSheet = true
+                        },
                         style = LiquidButtonStyle.Glass,
                         size = LiquidButtonSize.S,
                         contentColor = fg,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .captureBounds(overviewBtnBounds)
+                            .morphSource("departures_disruptions"),
                     )
                 }
             }
@@ -151,6 +178,7 @@ internal fun DepartureDisruptionBanner2(
     if (showOverviewSheet) {
         DisruptionOverviewSheet2(
             disruptions = allDisruptions.ifEmpty { disruptions },
+            origin = overviewOrigin,
             onDismiss = { showOverviewSheet = false },
         )
     }
@@ -159,11 +187,17 @@ internal fun DepartureDisruptionBanner2(
 @Composable
 private fun DisruptionOverviewSheet2(
     disruptions: List<Disruption>,
+    origin: Rect? = null,
     onDismiss: () -> Unit,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
-    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.allDisruptionsSheetTitle) {
+    LiquidSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = s.allDisruptionsSheetTitle,
+        origin = origin,
+        originKey = if (origin != null) "departures_disruptions" else null,
+    ) {
         val dismissSheet = LocalLiquidSheetDismiss.current
         Column(
             modifier = Modifier

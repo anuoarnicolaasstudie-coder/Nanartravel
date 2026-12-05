@@ -71,6 +71,19 @@ interface NsApiService {
             append(")")
         }
 
+        /** Single shared connection pool and dispatcher reused across all remote API clients. */
+        internal val sharedHttpClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .writeTimeout(6, TimeUnit.SECONDS)
+                .callTimeout(12, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+                .build()
+        }
+
+        internal val sharedGsonConverter: GsonConverterFactory by lazy { GsonConverterFactory.create() }
+
         /** @param languageProvider "nl" or "en": NS translates disruptions and messages when asked to. */
         fun create(
             apiKeyProvider: () -> String = { BuildConfig.NS_API_KEY },
@@ -91,16 +104,14 @@ interface NsApiService {
                     .build()
                 chain.proceed(request)
             }
-            val client = OkHttpClient.Builder()
+            val client = sharedHttpClient.newBuilder()
                 .addInterceptor(authInterceptor)
-                .connectTimeout(6, TimeUnit.SECONDS)
-                .readTimeout(8, TimeUnit.SECONDS)
                 .build()
 
             return Retrofit.Builder()
                 .baseUrl(BASE_URL)
                 .client(client)
-                .addConverterFactory(GsonConverterFactory.create())
+                .addConverterFactory(sharedGsonConverter)
                 .build()
         }
     }

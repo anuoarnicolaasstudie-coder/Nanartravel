@@ -10,19 +10,24 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
@@ -40,7 +45,10 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarRadii
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
@@ -50,6 +58,9 @@ import nl.nanartravel.app.ui.liquid.liquid
 import nl.nanartravel.app.ui.liquid.rememberLiquidPressState
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.TactileSize
+import nl.nanartravel.app.ui.motion.rememberQuantizedBlurPool
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
+import nl.nanartravel.app.ui.motion.springFrameRate
 import nl.nanartravel.app.ui.motion.tactile
 
 /**
@@ -71,13 +82,13 @@ fun LiquidDock(
 ) {
     val colors = NanarDesign.colors
     val ls = currentLiquidStrings
-    val reducedMotion = NanarDesign.reducedMotion
+    val snap = shouldSnapMotion()
     val density = LocalDensity.current
     val sheetRadiusPx = with(density) { NanarRadii.Sheet.toPx() }
     val minHeightPx = with(density) { 48.dp.roundToPx() }
     val animatedProgressState = animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
-        animationSpec = NanarSprings.fluidMorph(reducedMotion),
+        animationSpec = if (collapsed) NanarSprings.liquidBubbleClose(snap) else NanarSprings.fluidMorph(snap),
         label = "liquidDockMorph",
     )
     val overrideState = rememberUpdatedState(morphProgressOverride)
@@ -125,11 +136,11 @@ fun LiquidDock(
                     .coerceAtLeast(minHeightPx),
             )
             layout(width, height) {
-                // Skip placing hidden branch so it draws nothing and takes zero pointer input.
-                if (p < 0.4f) {
+                // Smooth overlapping optical cross-dissolve with zero blank glass gap mid-flight.
+                if (p < 0.50f) {
                     expPlaceable.placeRelative((width - expPlaceable.width) / 2, 0)
                 }
-                if (p > 0.5f) {
+                if (p > 0.36f) {
                     cmpPlaceable.placeRelative(
                         (width - cmpPlaceable.width) / 2,
                         (height - cmpPlaceable.height) / 2,
@@ -139,12 +150,22 @@ fun LiquidDock(
         }
     }
 
+    val lowPower = LocalNanarPowerState.current.isLowPowerEffective
+    val bloomBrush = remember(colors.isDark) {
+        val peak = if (colors.isDark) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.88f)
+        Brush.linearGradient(0f to peak, 0.5f to peak.copy(alpha = 0.16f), 1f to peak.copy(alpha = 0.45f))
+    }
+    val bloomStroke = remember(density) { Stroke(with(density) { 1.75.dp.toPx() }) }
     val expandedShape = remember(sheetRadiusPx) { DockMorphShape(sheetRadiusPx, 0f) }
     val compactShape = remember(sheetRadiusPx) { DockMorphShape(sheetRadiusPx, 1f) }
     val morphShapes = remember(sheetRadiusPx, expandedShape, compactShape) {
         MorphShapeHolder(sheetRadiusPx, expandedShape, compactShape)
     }
+    val isMorphing by remember(animatedProgressState) {
+        derivedStateOf { animatedProgressState.value > 0.001f && animatedProgressState.value < 0.999f }
+    }
     val dockMod = modifier
+        .springFrameRate(!snap && isMorphing)
         .onPlaced { onBoundsChanged(it.boundsInRoot()) }
         .tactile(interactionSource, TactileSize.Control, liquidPress = pressState)
         .liquid(liquidState) {
@@ -152,27 +173,52 @@ fun LiquidDock(
             material(LiquidMaterial.Dock)
             shape = morphShapes.forProgress(p)
             tint = colors.dockTint
-            fallbackTint = colors.dockTint.copy(alpha = 0.94f)
-            innerShadow = p <= 0.001f || p >= 0.999f
+            if (!colors.isDark) lumaRange = 0.55f..1.0f
+            fallbackTint = colors.dockFallback
+            edge = LiquidMaterial.Dock.edge
+            val settled = p <= 0.001f || p >= 0.999f
+            innerShadow = settled
+            cacheShadow = settled
             press = if (p > 0.5f || pressState.isActive) pressState else null
         }
         .graphicsLayer {
             clip = true
             shape = morphShapes.forProgress(progress())
         }
+        .drawWithContent {
+            drawContent()
+            if (!snap && !lowPower) {
+                val clamped = progress().coerceIn(0f, 1f)
+                val bloom = sin(clamped * PI).toFloat()
+                if (bloom > 0.01f) {
+                    val maxR = size.height * 0.5f
+                    val r = lerp(sheetRadiusPx, maxR, clamped).coerceIn(0f, maxR)
+                    drawRoundRect(
+                        brush = bloomBrush,
+                        cornerRadius = CornerRadius(r),
+                        alpha = bloom * if (colors.isDark) 0.42f else 0.52f,
+                        style = bloomStroke,
+                    )
+                }
+            }
+        }
 
     Layout(
         modifier = dockMod,
         measurePolicy = measurePolicy,
         content = {
-            ExpandedDockSlot(progress = progress, content = expandedContent)
-            CompactDockSlot(
-                progress = progress,
-                interactionSource = interactionSource,
-                expandLabel = ls.dockExpand,
-                onExpand = onExpand,
-                content = compactContent,
-            )
+            CompositionLocalProvider(LocalInsideLiquidGlass provides true) {
+                ExpandedDockSlot(progress = progress, snap = snap, lowPower = lowPower, content = expandedContent)
+                CompactDockSlot(
+                    progress = progress,
+                    snap = snap,
+                    lowPower = lowPower,
+                    interactionSource = interactionSource,
+                    expandLabel = ls.dockExpand,
+                    onExpand = onExpand,
+                    content = compactContent,
+                )
+            }
         },
     )
 }
@@ -180,14 +226,30 @@ fun LiquidDock(
 @Composable
 private fun ExpandedDockSlot(
     progress: () -> Float,
+    snap: Boolean,
+    lowPower: Boolean,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val isExpandedInteractive by remember(progress) { derivedStateOf { progress() < 0.4f } }
+    val blurPool = rememberQuantizedBlurPool(4f)
+    val isExpandedInteractive by remember(progress) { derivedStateOf { progress() < 0.42f } }
     Box(
         modifier = Modifier
             .layoutId(EXPANDED_SLOT)
             .fillMaxWidth()
-            .graphicsLayer { alpha = (1f - progress() / 0.4f).coerceIn(0f, 1f) }
+            .graphicsLayer {
+                val p = progress()
+                val vis = (1f - p / 0.50f).coerceIn(0f, 1f)
+                val s = if (!snap && vis < 1f) 0.94f + 0.06f * vis else 1f
+                alpha = vis
+                scaleX = s
+                scaleY = s
+                translationY = if (!snap && vis < 1f) (1f - vis) * 6.dp.toPx() else 0f
+                renderEffect = if (!snap && !lowPower && vis < 0.92f) {
+                    blurPool.effectFor((1f - vis) * 4f, density)
+                } else {
+                    null
+                }
+            }
             .then(if (isExpandedInteractive) Modifier else Modifier.clearAndSetSemantics {})
             .padding(14.dp),
         content = content,
@@ -197,17 +259,31 @@ private fun ExpandedDockSlot(
 @Composable
 private fun CompactDockSlot(
     progress: () -> Float,
+    snap: Boolean,
+    lowPower: Boolean,
     interactionSource: MutableInteractionSource,
     expandLabel: String,
     onExpand: () -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val isCompactInteractive by remember(progress) { derivedStateOf { progress() > 0.5f } }
+    val blurPool = rememberQuantizedBlurPool(4f)
+    val isCompactInteractive by remember(progress) { derivedStateOf { progress() > 0.52f } }
     Box(
         modifier = Modifier
             .layoutId(COMPACT_SLOT)
             .defaultMinSize(minHeight = 48.dp)
-            .graphicsLayer { alpha = ((progress() - 0.5f) / 0.5f).coerceIn(0f, 1f) }
+            .graphicsLayer {
+                val vis = ((progress() - 0.36f) / 0.64f).coerceIn(0f, 1f)
+                val s = if (!snap && vis < 1f) 0.90f + 0.10f * vis else 1f
+                alpha = vis
+                scaleX = s
+                scaleY = s
+                renderEffect = if (!snap && !lowPower && vis < 0.92f) {
+                    blurPool.effectFor((1f - vis) * 4f, density)
+                } else {
+                    null
+                }
+            }
             .then(
                 if (isCompactInteractive) {
                     Modifier
@@ -255,12 +331,13 @@ private class MorphShapeHolder(
     private var lastP = Float.NaN
     private var lastShape: DockMorphShape? = null
 
-    fun forProgress(p: Float): DockMorphShape = when {
-        p <= 0.001f -> expanded
-        p >= 0.999f -> compact
-        p == lastP && lastShape != null -> lastShape!!
-        else -> DockMorphShape(sheetRadiusPx, p).also {
-            lastP = p
+    fun forProgress(p: Float): DockMorphShape {
+        if (p <= 0.001f) return expanded
+        if (p >= 0.999f) return compact
+        val q = (p.coerceIn(0f, 1f) * 32f).roundToInt() / 32f
+        if (q == lastP && lastShape != null) return lastShape!!
+        return DockMorphShape(sheetRadiusPx, q).also {
+            lastP = q
             lastShape = it
         }
     }

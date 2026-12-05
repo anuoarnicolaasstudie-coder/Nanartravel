@@ -12,15 +12,18 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -162,12 +165,12 @@ fun LiquidViewingLayout(
     minViewingHeight: Dp = 170.dp,
     canvasFields: LivingCanvasFields = resolveCanvasFields(NanarDesign.colors),
     tabLiquid: LiquidState? = LocalTabLiquid.current,
+    listState: LazyListState = rememberLazyListState(),
     bottomDock: (@Composable (collapsed: Boolean, expand: () -> Unit) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    val listState = rememberLazyListState()
     val layoutDirection = LocalLayoutDirection.current
-    val safeArea = WindowInsets.safeDrawing.asPaddingValues()
+    val safeArea = WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues()
     val bottomClearance = liquidNavBarClearance()
     val dockHeightSink = LocalDockHeightSink.current
     val liquidLight = LocalLiquidLight.current
@@ -377,7 +380,7 @@ private class EdgeCoordsRef {
 }
 
 @Composable
-private fun LiquidEdgeBlur(
+fun LiquidEdgeBlur(
     tabLiquid: LiquidState?,
     fromTop: Boolean,
     blurRadius: Dp,
@@ -400,15 +403,17 @@ private fun LiquidEdgeBlur(
             BlurEffect(radiusPx, radiusPx, TileMode.Clamp)
         }
     }
-    val veil = remember(fromTop, colors.canvas, veilAlpha) {
-        if (fromTop) {
+    val veil = remember(lowPower, fromTop, colors.canvas, veilAlpha) {
+        if (lowPower) null
+        else if (fromTop) {
             Brush.verticalGradient(0f to colors.canvas.copy(alpha = veilAlpha), 0.72f to colors.canvas.copy(alpha = veilAlpha * 0.5f), 1f to Color.Transparent)
         } else {
             Brush.verticalGradient(0f to Color.Transparent, 0.40f to colors.canvas.copy(alpha = veilAlpha * 0.4f), 1f to colors.canvas.copy(alpha = veilAlpha))
         }
     }
-    val mask = remember(fromTop) {
-        if (fromTop) {
+    val mask = remember(lowPower, fromTop) {
+        if (lowPower) null
+        else if (fromTop) {
             Brush.verticalGradient(0f to Color.Black, 0.74f to Color.Black, 1f to Color.Transparent)
         } else {
             Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.75f), 1f to Color.Black)
@@ -416,9 +421,9 @@ private fun LiquidEdgeBlur(
     }
     val fallback = remember(fromTop, colors.canvas) {
         if (fromTop) {
-            Brush.verticalGradient(0f to colors.canvas.copy(alpha = 0.55f), 0.72f to colors.canvas.copy(alpha = 0.28f), 1f to Color.Transparent)
+            Brush.verticalGradient(0f to colors.canvas.copy(alpha = 0.94f), 0.74f to colors.canvas.copy(alpha = 0.76f), 1f to Color.Transparent)
         } else {
-            Brush.verticalGradient(0f to Color.Transparent, 1f to colors.canvas.copy(alpha = 0.18f))
+            Brush.verticalGradient(0f to Color.Transparent, 0.45f to colors.canvas.copy(alpha = 0.32f), 1f to colors.canvas.copy(alpha = 0.62f))
         }
     }
 
@@ -433,6 +438,7 @@ private fun LiquidEdgeBlur(
                 val srcCoords = tabLiquid?.sourceCoordinates?.takeIf { it.isAttached }
                 val sc = selfCoordsRef.coords?.takeIf { it.isAttached }
                 val canBlur = !lowPower && blurLayer != null && compositeLayer != null && blurEffect != null &&
+                    veil != null && mask != null &&
                     srcLayer != null && srcCoords != null && sc != null &&
                     srcCoords.size.width > 0 && srcCoords.size.height > 0 &&
                     size.width >= 1f && size.height >= 1f
@@ -448,8 +454,8 @@ private fun LiquidEdgeBlur(
                     compositeLayer.alpha = a
                     compositeLayer.record(IntSize(bw, bh)) {
                         drawLayer(blurLayer)
-                        drawRect(veil)
-                        drawRect(mask, blendMode = BlendMode.DstIn)
+                        drawRect(veil!!)
+                        drawRect(mask!!, blendMode = BlendMode.DstIn)
                     }
                     scale(1f / scale, 1f / scale, Offset.Zero) { drawLayer(compositeLayer) }
                 } else {

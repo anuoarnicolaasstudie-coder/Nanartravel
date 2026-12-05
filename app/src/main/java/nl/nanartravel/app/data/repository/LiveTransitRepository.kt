@@ -3,9 +3,12 @@ package nl.nanartravel.app.data.repository
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.nanartravel.app.BuildConfig
 import nl.nanartravel.app.data.mock.MockTransitRepository
@@ -84,6 +86,10 @@ class LiveTransitRepository(
          * a traveller who has moved would get the routes of where they were.
          */
         val gpsCell: String? = null,
+        val stopsNearby: Boolean = false,
+        val fewestTransfers: Boolean = false,
+        val shortestTravelTime: Boolean = false,
+        val leastWalking: Boolean = false,
     )
 
     /** A position rounded to about a hundred metres, so GPS jitter does not count as having moved. */
@@ -96,7 +102,10 @@ class LiveTransitRepository(
     private val tripsCache = ConcurrentHashMap<TripKey, CacheEntry<List<Journey>>>()
     private val departuresCache = ConcurrentHashMap<String, CacheEntry<List<Departure>>>()
     private val arrivalsCache = ConcurrentHashMap<String, CacheEntry<List<Departure>>>()
-    private val inFlightKeys = ConcurrentHashMap.newKeySet<String>()
+    private val inFlightTrips = ConcurrentHashMap<String, Deferred<List<Journey>?>>()
+    private val inFlightBoards = ConcurrentHashMap<String, Deferred<List<Departure>?>>()
+    private val inFlightDisruptions = ConcurrentHashMap<String, Deferred<Unit>>()
+    private val inFlightNsIndex = AtomicReference<Deferred<NsStationIndex?>?>(null)
     private val routeLiveState = ConcurrentHashMap<String, DataSourceStatus>()
     private val stationLiveState = ConcurrentHashMap<String, DataSourceStatus>()
 
@@ -107,8 +116,9 @@ class LiveTransitRepository(
     private val lastResults = ConcurrentHashMap<TripKey, RouteResults>()
     private data class RouteResults(val journeys: List<Journey>, val searchedFor: LocalDateTime)
 
-    /** When a source last failed, so a lost connection does not mean a new request every second. */
-    private val failedAtMs = ConcurrentHashMap<String, Long>()
+    /** When a source last failed and consecutive failure count, for exponential backoff during outages. */
+    private data class FailureState(val failedAtMs: Long, val attempts: Int)
+    private val failures = ConcurrentHashMap<String, FailureState>()
     private val resolvedStopCodes = ConcurrentHashMap<String, String>()
 
     @Volatile
@@ -116,16 +126,17 @@ class LiveTransitRepository(
     private val stationDisruptionsCache = ConcurrentHashMap<String, CacheEntry<List<Disruption>>>()
 
     override fun registerDynamicStation(station: Station) {
+        val previous = dynamicStations[station.id]
         dynamicStations[station.id.lowercase()] = station
         dynamicStations[station.id] = station
-        _dataRefreshEvents.update { it + 1 }
+        if (previous != station) _dataRefreshEvents.update { it + 1 }
     }
 
     override fun station(id: String): Station? =
         dynamicStations[id] ?: dynamicStations[id.lowercase()] ?: searchedStations[id.lowercase()] ?: catalog.station(id)
 
     internal fun nsStationCode(stationId: String): String? {
-        val st = station(stationId.lowercase()) ?: return null
+        val st = station(stationId) ?: return null
         st.nsCode?.let { return it }
         // Only the built-in stations go by their NS code. Search results carry another planner's id.
         if (st.isBusStop || !st.isTransitStop || st.stopCode != null) return null
@@ -138,7 +149,7 @@ class LiveTransitRepository(
         if (trimmed.length < 2 || transitousApi == null) return@withContext local
         val nearby = dynamicStations[Station.CURRENT_LOCATION_ID]?.location ?: CentreOfNetherlands
         val nsIndex = async { loadNsStationIndex() }
-        val found = runCatching {
+        val found = attempt {
             transitousApi.geocode(
                 text = trimmed,
                 language = "nl",
@@ -150,6 +161,7 @@ class LiveTransitRepository(
         }.getOrNull().orEmpty()
         val index = nsIndex.await()
         val remote = found.map { it.copy(nsCode = index?.codeFor(it)) }
+        if (searchedStations.size > MAX_SEARCHED_STATIONS) searchedStations.clear()
         remote.forEach { searchedStations[it.id.lowercase()] = it }
         // Stops go before addresses and shops, and in this order a built-in station hides its own search
         // result, and the station of Dordrecht hides the city of the same name instead of the other way round.
@@ -158,30 +170,42 @@ class LiveTransitRepository(
             .distinctBy { it.name.stationNameKey() }
     }
 
-    /** Downloaded once. A search does not wait long for it: the station then just stays on the other source. */
+    /** Downloaded once, coalesced across callers. A search does not wait long for it. */
     private suspend fun loadNsStationIndex(): NsStationIndex? {
         nsStationIndex?.let { return it }
         if (apiKeyProvider().isBlank()) return null
-        return withTimeoutOrNull(NS_INDEX_TIMEOUT_MS) {
-            runCatching { NsStationIndex(nsApi.getStations().payload.orEmpty()) }.getOrNull()
-        }?.also { nsStationIndex = it }
+        val job = inFlightNsIndex.get() ?: run {
+            val created = ioScope.async(start = CoroutineStart.LAZY) {
+                attempt { NsStationIndex(nsApi.getStations().payload.orEmpty()) }
+                    .getOrNull()
+                    ?.also { nsStationIndex = it }
+            }
+            created.invokeOnCompletion { inFlightNsIndex.compareAndSet(created, null) }
+            if (inFlightNsIndex.compareAndSet(null, created)) {
+                created.start()
+                created
+            } else {
+                created.cancel()
+                inFlightNsIndex.get()
+            }
+        } ?: return nsStationIndex
+        return withTimeoutOrNull(NS_INDEX_TIMEOUT_MS) { job.await() }
     }
 
     override fun expireJourneys() {
         // Kept for a minute as the fallback if the new request fails, then dropped by evictOldTrips.
         val staleAt = System.currentTimeMillis() - EVICT_AFTER_MS + 60_000L
         tripsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = minOf(entry.fetchedAtMs, staleAt)) }
-        failedAtMs.keys.removeIf { it.startsWith("trip:") }
+        failures.keys.removeIf { it.startsWith("trip:") }
     }
 
     override suspend fun forceRefresh() = withContext(Dispatchers.IO) {
-        tripsCache.clear()
-        // Expired, not removed: what is on screen stays there if the refresh fails.
-        departuresCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0) }
-        arrivalsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0) }
-        failedAtMs.clear()
-        // The disruptions stay as they are until the new answer replaces them, like the boards above.
-        stationDisruptionsCache.clear()
+        // Expired, not removed: what is on screen stays there while refreshing or if the refresh fails.
+        tripsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0L) }
+        departuresCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0L) }
+        arrivalsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0L) }
+        stationDisruptionsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0L) }
+        failures.clear()
         refreshDisruptionsSync()
         _dataRefreshEvents.update { it + 1 }
     }
@@ -197,8 +221,39 @@ class LiveTransitRepository(
         return stationLiveState[code] ?: DataSourceStatus.LOADING
     }
 
-    private fun failedRecently(source: String, nowMs: Long): Boolean =
-        failedAtMs[source]?.let { nowMs - it < RETRY_AFTER_FAILURE_MS } == true
+    private fun recordFailure(source: String, nowMs: Long = System.currentTimeMillis()) {
+        failures.compute(source) { _, prev ->
+            val attempts = if (prev != null && nowMs - prev.failedAtMs < FAILURE_RESET_MS) {
+                (prev.attempts + 1).coerceAtMost(MAX_BACKOFF_STEPS)
+            } else {
+                1
+            }
+            FailureState(nowMs, attempts)
+        }
+    }
+
+    private fun failedRecently(source: String, nowMs: Long): Boolean {
+        val state = failures[source] ?: return false
+        val backoffMs = (RETRY_AFTER_FAILURE_MS shl (state.attempts - 1)).coerceAtMost(MAX_RETRY_BACKOFF_MS)
+        return nowMs - state.failedAtMs < backoffMs
+    }
+
+    private fun <T> startOrJoin(
+        map: ConcurrentHashMap<String, Deferred<T>>,
+        lockKey: String,
+        block: suspend () -> T,
+    ): Deferred<T> {
+        map[lockKey]?.let { return it }
+        val created = ioScope.async(start = CoroutineStart.LAZY) { block() }
+        created.invokeOnCompletion { map.remove(lockKey, created) }
+        val winner = map.putIfAbsent(lockKey, created)
+        if (winner != null) {
+            created.cancel()
+            return winner
+        }
+        created.start()
+        return created
+    }
 
     /** One search, worked out: which sources can answer it, and the key its answer is kept under. */
     private class TripQuery(
@@ -235,7 +290,7 @@ class LiveTransitRepository(
         time: LocalDateTime,
         mode: TimeMode,
         options: JourneyOptions,
-    ): Boolean = tripQuery(fromId, toId, time, mode, options)?.let { "trip:${it.key}" in inFlightKeys } ?: false
+    ): Boolean = tripQuery(fromId, toId, time, mode, options)?.let { inFlightTrips.containsKey("trip:${it.key}") } ?: false
 
     override suspend fun fetchJourneys(
         fromId: String,
@@ -248,7 +303,13 @@ class LiveTransitRepository(
         val nowMs = System.currentTimeMillis()
         freshTrips(query, nowMs)?.let { return@withContext it }
         refreshDisruptionsIfNeeded(nowMs)
-        val fetched = if (failedRecently("trip:${query.route}", nowMs)) null else fetchTripsRemote(query)
+        val lockKey = "trip:${query.key}"
+        val existing = inFlightTrips[lockKey]
+        val fetched = when {
+            existing != null -> existing.await()
+            failedRecently("trip:${query.route}", nowMs) -> null
+            else -> startOrJoin(inFlightTrips, lockKey) { fetchTripsRemote(query) }.await()
+        }
         fetched?.let(::attachDisruptions) ?: knownTrips(query)
     }
 
@@ -317,6 +378,10 @@ class LiveTransitRepository(
             travelClass = options.travelClass.apiCode.takeIf { options.travelClass != nl.nanartravel.app.data.model.TravelClass.SECOND },
             discount = options.discount.apiCode,
             gpsCell = gpsCellOf(fromStation, toStation),
+            stopsNearby = options.stopsNearby,
+            fewestTransfers = options.fewestTransfers,
+            shortestTravelTime = options.shortestTravelTime,
+            leastWalking = options.leastWalking,
         )
         return TripQuery(key, fromStation, toStation, minuteBucket, mode, canCallNs, canCallTransitous)
     }
@@ -332,21 +397,26 @@ class LiveTransitRepository(
     }
 
     /** The board of one station, worked out: which sources can answer, and the key its answer is kept under. */
-    private class BoardQuery(val cacheKey: String, val nsCode: String?, val station: Station)
+    private class BoardQuery(val cacheKey: String, val statusKey: String, val nsCode: String?, val station: Station)
 
     /** Null when no source can give this station's departures at all. */
     private fun boardQuery(stationId: String): BoardQuery? {
         val st = station(stationId) ?: return null
         val code = nsStationCode(stationId)
-        val cacheKey = code ?: st.id.uppercase()
+        val statusKey = code ?: st.id.uppercase()
+        val cacheKey = if (st.isCurrentLocation) {
+            gpsCellOf(st)?.let { "$statusKey@$it" } ?: statusKey
+        } else {
+            statusKey
+        }
         val canCallNs = apiKeyProvider().isNotBlank() && code != null
         val nearMe = st.isCurrentLocation && st.location != null
         val canCallRegional = (st.isBusStop || st.stopCode != null || nearMe) && (transitousApi != null || ovApi != null)
         if (!canCallNs && !canCallRegional) {
-            stationLiveState[cacheKey] = DataSourceStatus.OFFLINE
+            stationLiveState[statusKey] = DataSourceStatus.OFFLINE
             return null
         }
-        return BoardQuery(cacheKey, code, st)
+        return BoardQuery(cacheKey, statusKey, code, st)
     }
 
     private fun <T> CacheEntry<T>?.ifFresh(nowMs: Long): T? =
@@ -359,7 +429,7 @@ class LiveTransitRepository(
         cached.ifFresh(nowMs)?.let { return filterDepartures(it, now, limit) }
         refreshDisruptionsIfNeeded(nowMs)
         if (!failedRecently("dep:${board.cacheKey}", nowMs)) {
-            triggerAsyncDeparturesFetch(board.cacheKey, board.nsCode, board.station)
+            triggerAsyncDeparturesFetch(board)
         }
         return cached?.data?.let { filterDepartures(it, now, limit) }.orEmpty()
     }
@@ -371,10 +441,12 @@ class LiveTransitRepository(
             val cached = departuresCache[board.cacheKey]
             cached.ifFresh(nowMs)?.let { return@withContext filterDepartures(it, now, limit) }
             refreshDisruptionsIfNeeded(nowMs)
-            val fetched = if (failedRecently("dep:${board.cacheKey}", nowMs)) {
-                null
-            } else {
-                fetchDeparturesRemote(board.cacheKey, board.nsCode, board.station)
+            val lockKey = "dep:${board.cacheKey}"
+            val existing = inFlightBoards[lockKey]
+            val fetched = when {
+                existing != null -> existing.await()
+                failedRecently(lockKey, nowMs) -> null
+                else -> startOrJoin(inFlightBoards, lockKey) { fetchDeparturesRemote(board) }.await()
             }
             (fetched ?: cached?.data)?.let { filterDepartures(it, now, limit) }.orEmpty()
         }
@@ -388,14 +460,8 @@ class LiveTransitRepository(
         val cached = arrivalsCache[code]
         cached.ifFresh(nowMs)?.let { return filterDepartures(it, now, limit) }
         val lockKey = "arr:$code"
-        if (!failedRecently(lockKey, nowMs) && inFlightKeys.add(lockKey)) {
-            ioScope.launch {
-                try {
-                    fetchArrivalsRemote(code, st)
-                } finally {
-                    inFlightKeys.remove(lockKey)
-                }
-            }
+        if (!failedRecently(lockKey, nowMs)) {
+            startOrJoin(inFlightBoards, lockKey) { fetchArrivalsRemote(code, st) }
         }
         return cached?.data?.let { filterDepartures(it, now, limit) }.orEmpty()
     }
@@ -408,7 +474,13 @@ class LiveTransitRepository(
             val nowMs = System.currentTimeMillis()
             val cached = arrivalsCache[code]
             cached.ifFresh(nowMs)?.let { return@withContext filterDepartures(it, now, limit) }
-            val fetched = if (failedRecently("arr:$code", nowMs)) null else fetchArrivalsRemote(code, st)
+            val lockKey = "arr:$code"
+            val existing = inFlightBoards[lockKey]
+            val fetched = when {
+                existing != null -> existing.await()
+                failedRecently(lockKey, nowMs) -> null
+                else -> startOrJoin(inFlightBoards, lockKey) { fetchArrivalsRemote(code, st) }.await()
+            }
             (fetched ?: cached?.data)?.let { filterDepartures(it, now, limit) }.orEmpty()
         }
 
@@ -422,9 +494,9 @@ class LiveTransitRepository(
         stationLiveState[nsCode] = if (res.isSuccess) DataSourceStatus.LIVE_NS else DataSourceStatus.OFFLINE
         if (list != null) {
             arrivalsCache[nsCode] = CacheEntry(list, System.currentTimeMillis())
-            failedAtMs.remove("arr:$nsCode")
+            failures.remove("arr:$nsCode")
         } else {
-            failedAtMs["arr:$nsCode"] = System.currentTimeMillis()
+            recordFailure("arr:$nsCode")
         }
         _dataRefreshEvents.update { it + 1 }
         return list
@@ -443,21 +515,15 @@ class LiveTransitRepository(
         }
         if (apiKeyProvider().isNotBlank() && !failedRecently("stdis:$code", nowMs)) {
             val lockKey = "stdis:$code"
-            if (inFlightKeys.add(lockKey)) {
-                ioScope.launch {
-                    try {
-                        val res = runCatching { nsApi.getStationDisruptions(code) }
-                        if (res.isSuccess) {
-                            val mapped = res.getOrNull().orEmpty().mapNotNull(NsApiMappers::mapDisruption)
-                            stationDisruptionsCache[code] = CacheEntry(mapped, System.currentTimeMillis())
-                            failedAtMs.remove(lockKey)
-                            _dataRefreshEvents.update { it + 1 }
-                        } else {
-                            failedAtMs[lockKey] = System.currentTimeMillis()
-                        }
-                    } finally {
-                        inFlightKeys.remove(lockKey)
-                    }
+            startOrJoin(inFlightDisruptions, lockKey) {
+                val res = attempt { nsApi.getStationDisruptions(code) }
+                if (res.isSuccess) {
+                    val mapped = res.getOrNull().orEmpty().mapNotNull(NsApiMappers::mapDisruption)
+                    stationDisruptionsCache[code] = CacheEntry(mapped, System.currentTimeMillis())
+                    failures.remove(lockKey)
+                    _dataRefreshEvents.update { it + 1 }
+                } else {
+                    recordFailure(lockKey)
                 }
             }
         }
@@ -493,15 +559,7 @@ class LiveTransitRepository(
     }
 
     private fun triggerAsyncTripFetch(query: TripQuery) {
-        val lockKey = "trip:${query.key}"
-        if (!inFlightKeys.add(lockKey)) return
-        ioScope.launch {
-            try {
-                fetchTripsRemote(query)
-            } finally {
-                inFlightKeys.remove(lockKey)
-            }
-        }
+        startOrJoin(inFlightTrips, "trip:${query.key}") { fetchTripsRemote(query) }
     }
 
     private suspend fun fetchTripsRemote(query: TripQuery): List<Journey>? = fetchTripsRemote(
@@ -511,6 +569,10 @@ class LiveTransitRepository(
     /** Every minute of every search leaves an answer behind. Those nobody can ask for again are dropped. */
     private fun evictOldTrips(nowMs: Long) {
         tripsCache.entries.removeIf { nowMs - it.value.fetchedAtMs > EVICT_AFTER_MS }
+        if (lastResults.size > MAX_LAST_RESULTS) {
+            val oldest = lastResults.entries.sortedBy { it.value.searchedFor }.take(lastResults.size - MAX_LAST_RESULTS)
+            oldest.forEach { lastResults.remove(it.key) }
+        }
     }
 
     private suspend fun fetchTripsRemote(
@@ -543,18 +605,44 @@ class LiveTransitRepository(
         }
         val nsJourneys = nsResult?.getOrNull().orEmpty()
 
-        val needsTransitous = nsJourneys.isEmpty() || fromStation.isBusStop || toStation.isBusStop ||
+        val needsTransitous = nsJourneys.isEmpty() ||
+            nsJourneys.none { !it.hasMissedConnection && !it.isCancelled } ||
+            fromStation.isBusStop || toStation.isBusStop ||
             fromStation.isCurrentLocation || toStation.isCurrentLocation
+        val needsExtendedPool = key.fewestTransfers || key.shortestTravelTime || key.leastWalking
+        val tightenWalk = key.stopsNearby || key.leastWalking
         val motisResult = if (transitousApi != null && canCallTransitous && needsTransitous) {
             attempt {
-                val response = transitousApi.plan(
+                val maxAccessSeconds = when {
+                    tightenWalk -> TRANSITOUS_NEARBY_ACCESS_SECONDS
+                    key.accessible -> null
+                    else -> TRANSITOUS_DEFAULT_ACCESS_SECONDS
+                }
+                val numItineraries = if (needsExtendedPool) TRANSITOUS_FEWEST_TRANSFERS_ITINERARIES else null
+                val primary = transitousApi.plan(
                     fromPlace = TransitousMappers.formatPlaceParam(fromStation),
                     toPlace = TransitousMappers.formatPlaceParam(toStation),
                     time = NsApiMappers.formatQueryDateTime(time),
                     arriveBy = mode == TimeMode.ARRIVE,
                     additionalTransferTime = TRANSITOUS_TRANSFER_MARGIN_MINUTES + key.transferBufferMinutes,
                     pedestrianProfile = if (key.accessible) "WHEELCHAIR" else null,
+                    maxPreTransitTime = maxAccessSeconds,
+                    maxPostTransitTime = maxAccessSeconds,
+                    numItineraries = numItineraries,
                 )
+                val response = if (tightenWalk && primary.itineraries.isNullOrEmpty()) {
+                    transitousApi.plan(
+                        fromPlace = TransitousMappers.formatPlaceParam(fromStation),
+                        toPlace = TransitousMappers.formatPlaceParam(toStation),
+                        time = NsApiMappers.formatQueryDateTime(time),
+                        arriveBy = mode == TimeMode.ARRIVE,
+                        additionalTransferTime = TRANSITOUS_TRANSFER_MARGIN_MINUTES + key.transferBufferMinutes,
+                        pedestrianProfile = if (key.accessible) "WHEELCHAIR" else null,
+                        numItineraries = numItineraries,
+                    )
+                } else {
+                    primary
+                }
                 response.itineraries.orEmpty()
                     .mapNotNull { TransitousMappers.mapItinerary(it, fromStation, toStation, ::station) }
             }
@@ -563,10 +651,8 @@ class LiveTransitRepository(
         }
         val motisJourneys = motisResult?.getOrNull().orEmpty()
 
-        val merged = (nsJourneys + motisJourneys)
-            .distinctBy { "${it.departure}-${it.arrival}-${it.transitLegs.firstOrNull()?.lineName}" }
-            .sortedBy { it.departure }
-            .take(8)
+        val maxMerged = if (needsExtendedPool) MAX_MERGED_FEWEST_TRANSFERS else MAX_MERGED_JOURNEYS
+        val merged = mergeJourneys(nsJourneys, motisJourneys, time, mode, maxMerged)
 
         val route = "${key.fromKey}->${key.toKey}"
         // A source that answers "no journeys" is live data too. Only silence from all of them is offline.
@@ -581,13 +667,70 @@ class LiveTransitRepository(
             evictOldTrips(nowMs)
             tripsCache[key] = CacheEntry(merged, nowMs)
             lastResults[key.copy(minuteKey = "")] = RouteResults(merged, time)
-            failedAtMs.remove("trip:$route")
+            failures.remove("trip:$route")
         } else {
-            failedAtMs["trip:$route"] = System.currentTimeMillis()
+            recordFailure("trip:$route")
         }
         _dataRefreshEvents.update { it + 1 }
         if (!answered) return null
         return withNsTrainDetails(key, merged, motisJourneys, time)
+    }
+
+    private fun mergeJourneys(
+        nsJourneys: List<Journey>,
+        motisJourneys: List<Journey>,
+        time: LocalDateTime,
+        mode: TimeMode,
+        maxMerged: Int,
+    ): List<Journey> {
+        val deduped = (nsJourneys + motisJourneys)
+            .sortedWith(
+                compareBy<Journey> { it.isCancelled || it.hasMissedConnection }
+                    .thenBy { it.fareIsEstimate }
+                    .thenBy { it.departure }
+                    .thenBy { it.arrival }
+                    .thenBy { it.transfers },
+            )
+            .distinctBy(::mergeSignature)
+        val (onSide, otherSide) = deduped.partition { journey ->
+            when (mode) {
+                TimeMode.DEPART -> !journey.departure.isBefore(time.minusMinutes(1))
+                TimeMode.ARRIVE -> !journey.arrival.isAfter(time)
+            }
+        }
+        val selected = if (mode == TimeMode.ARRIVE) {
+            onSide.sortedWith(
+                compareBy<Journey> { it.isCancelled || it.hasMissedConnection }
+                    .thenByDescending { it.arrival }
+                    .thenBy { it.transfers },
+            ).take(maxMerged)
+        } else {
+            onSide.sortedWith(
+                compareBy<Journey> { it.isCancelled || it.hasMissedConnection }
+                    .thenBy { it.departure }
+                    .thenBy { it.arrival }
+                    .thenBy { it.transfers },
+            ).take(maxMerged)
+        }
+        val filled = if (selected.size < maxMerged) {
+            val fallbackOther = otherSide.sortedWith(
+                compareBy<Journey> { it.isCancelled || it.hasMissedConnection }.thenBy { it.departure },
+            )
+            selected + fallbackOther.take(maxMerged - selected.size)
+        } else {
+            selected
+        }
+        return filled.sortedWith(compareBy<Journey> { it.departure }.thenBy { it.arrival }.thenBy { it.transfers })
+    }
+
+    private fun mergeSignature(journey: Journey): String {
+        val rides = journey.transitLegs
+        if (rides.isEmpty()) return journey.id
+        return rides.joinToString("|") { leg ->
+            val trainNorm = leg.trainNumber?.let { if (it.length == 6 && it.startsWith("30")) it.drop(2) else it }
+            val vehicleKey = trainNorm ?: leg.lineName.lowercase()
+            "${leg.mode.code}:$vehicleKey:${leg.plannedDeparture}:${leg.plannedArrival}"
+        }
     }
 
     /**
@@ -603,7 +746,13 @@ class LiveTransitRepository(
         val planned = merged.filter { it in motisJourneys }
         if (planned.isEmpty()) return merged
         val index = loadNsStationIndex() ?: return merged
-        val answers = nsApi.answersForTrainsOf(planned, index, ::station)
+        val answers = nsApi.answersForTrainsOf(
+            journeys = planned,
+            index = index,
+            stationLookup = ::station,
+            travelClass = key.travelClass,
+            discount = key.discount,
+        )
         val detailed = merged.mapNotNull { journey -> if (journey in planned) journey.withNsTrains(answers) else journey }
         if (detailed == merged) return merged
         tripsCache[key] = CacheEntry(detailed, System.currentTimeMillis())
@@ -612,23 +761,13 @@ class LiveTransitRepository(
         return detailed
     }
 
-    private fun triggerAsyncDeparturesFetch(cacheKey: String, nsCode: String?, station: Station) {
-        val lockKey = "dep:$cacheKey"
-        if (!inFlightKeys.add(lockKey)) return
-        ioScope.launch {
-            try {
-                fetchDeparturesRemote(cacheKey, nsCode, station)
-            } finally {
-                inFlightKeys.remove(lockKey)
-            }
-        }
+    private fun triggerAsyncDeparturesFetch(board: BoardQuery) {
+        startOrJoin(inFlightBoards, "dep:${board.cacheKey}") { fetchDeparturesRemote(board) }
     }
 
-    private suspend fun fetchDeparturesRemote(
-        cacheKey: String,
-        nsCode: String?,
-        station: Station,
-    ): List<Departure>? {
+    private suspend fun fetchDeparturesRemote(board: BoardQuery): List<Departure>? {
+        val nsCode = board.nsCode
+        val station = board.station
         val nsResult = if (nsCode != null && apiKeyProvider().isNotBlank()) {
             attempt {
                 nsApi.getDepartures(stationCode = nsCode, maxJourneys = 35)
@@ -643,16 +782,20 @@ class LiveTransitRepository(
 
         val answered = nsResult?.isSuccess == true || regionalDeps != null
         val combined = (nsDeps + regionalDeps.orEmpty()).sortedBy { it.actualTime }
-        stationLiveState[cacheKey] = when {
+        stationLiveState[board.statusKey] = when {
             !answered -> DataSourceStatus.OFFLINE
             nsDeps.isNotEmpty() || (nsResult?.isSuccess == true && regionalDeps.isNullOrEmpty()) -> DataSourceStatus.LIVE_NS
             else -> DataSourceStatus.LIVE_OTHER
         }
         if (answered) {
-            departuresCache[cacheKey] = CacheEntry(combined, System.currentTimeMillis())
-            failedAtMs.remove("dep:$cacheKey")
+            if (departuresCache.size > MAX_BOARD_CACHE) {
+                val now = System.currentTimeMillis()
+                departuresCache.entries.removeIf { now - it.value.fetchedAtMs > EVICT_AFTER_MS }
+            }
+            departuresCache[board.cacheKey] = CacheEntry(combined, System.currentTimeMillis())
+            failures.remove("dep:${board.cacheKey}")
         } else {
-            failedAtMs["dep:$cacheKey"] = System.currentTimeMillis()
+            recordFailure("dep:${board.cacheKey}")
         }
         _dataRefreshEvents.update { it + 1 }
         return combined.takeIf { answered }
@@ -663,9 +806,9 @@ class LiveTransitRepository(
         if (station.isCurrentLocation) return nearbyDepartures(station)
         // A built-in train station is only known to NS, so here no regional source can answer at all.
         if (!station.isBusStop && station.stopCode == null) return null
-        val stopCode = runCatching { stopCodeFor(station) }.getOrElse { return null } ?: return emptyList()
+        val stopCode = attempt { stopCodeFor(station) }.getOrElse { return null } ?: return emptyList()
         val fromMotis = transitousApi?.let { api ->
-            runCatching {
+            attempt {
                 api.stoptimes(stopId = stopCode).stopTimes.orEmpty()
                     .mapNotNull { TransitousMappers.mapStoptime(it, station) }
             }
@@ -673,7 +816,7 @@ class LiveTransitRepository(
         val motisDepartures = fromMotis?.getOrNull()
         if (!motisDepartures.isNullOrEmpty()) return motisDepartures
         val fromOvApi = ovApi?.let { api ->
-            runCatching { OvApiService.parseStopDepartures(api.getTpcDepartures(stopCode), station) }
+            attempt { OvApiService.parseStopDepartures(api.getTpcDepartures(stopCode), station) }
         }
         return fromOvApi?.getOrNull() ?: emptyList<Departure>().takeIf { fromMotis?.isSuccess == true }
     }
@@ -685,7 +828,7 @@ class LiveTransitRepository(
     private suspend fun nearbyDepartures(station: Station): List<Departure>? {
         val api = transitousApi ?: return null
         val at = station.location ?: return null
-        return runCatching {
+        return attempt {
             api.nearbyStoptimes("${at.lat},${at.lng}", NEARBY_RADIUS_METERS, NEARBY_COUNT).stopTimes.orEmpty().mapNotNull { dto ->
                 TransitousMappers.mapStoptime(dto, station)?.let { departure ->
                     departure.copy(note = listOfNotNull(dto.place?.name?.trim(), departure.note).joinToString(" · "))
@@ -721,14 +864,7 @@ class LiveTransitRepository(
         val current = cachedDisruptions
         if (current != null && nowMs - current.fetchedAtMs < DISRUPTION_TTL_MS) return
         if (failedRecently(DISRUPTIONS_KEY, nowMs)) return
-        if (!inFlightKeys.add(DISRUPTIONS_KEY)) return
-        ioScope.launch {
-            try {
-                refreshDisruptionsSync()
-            } finally {
-                inFlightKeys.remove(DISRUPTIONS_KEY)
-            }
-        }
+        startOrJoin(inFlightDisruptions, DISRUPTIONS_KEY) { refreshDisruptionsSync() }
     }
 
     /**
@@ -737,14 +873,14 @@ class LiveTransitRepository(
      */
     private suspend fun refreshDisruptionsSync() {
         if (apiKeyProvider().isBlank()) return
-        val answer = runCatching {
+        val answer = attempt {
             nsApi.getDisruptions(isActive = true).mapNotNull(NsApiMappers::mapDisruption)
         }.getOrNull()
         if (answer == null) {
-            failedAtMs[DISRUPTIONS_KEY] = System.currentTimeMillis()
+            recordFailure(DISRUPTIONS_KEY)
             return
         }
-        failedAtMs.remove(DISRUPTIONS_KEY)
+        failures.remove(DISRUPTIONS_KEY)
         cachedDisruptions = CacheEntry(answer, System.currentTimeMillis())
         _dataRefreshEvents.update { it + 1 }
     }
@@ -761,10 +897,25 @@ class LiveTransitRepository(
 
         /** Minimum margin reserved on top of every transfer's walk in Transitous. */
         private const val TRANSITOUS_TRANSFER_MARGIN_MINUTES = 2
+
+        /** Allow direct walks up to 25 min so Transitous does not insert a short bus hop + long walk. */
+        private const val TRANSITOUS_DEFAULT_ACCESS_SECONDS = 1_500
+
+        /** Keep walks short when "Haltes dichtbij" is enabled. */
+        private const val TRANSITOUS_NEARBY_ACCESS_SECONDS = 600
+        private const val TRANSITOUS_FEWEST_TRANSFERS_ITINERARIES = 12
+        private const val MAX_MERGED_JOURNEYS = 14
+        private const val MAX_MERGED_FEWEST_TRANSFERS = 18
         private const val NEARBY_RADIUS_METERS = 400
         private const val NEARBY_COUNT = 40
         private const val DISRUPTION_TTL_MS = 120_000L
         private const val RETRY_AFTER_FAILURE_MS = 15_000L
+        private const val MAX_RETRY_BACKOFF_MS = 60_000L
+        private const val FAILURE_RESET_MS = 5 * 60_000L
+        private const val MAX_BACKOFF_STEPS = 3
+        private const val MAX_LAST_RESULTS = 40
+        private const val MAX_BOARD_CACHE = 30
+        private const val MAX_SEARCHED_STATIONS = 200
         private const val NS_INDEX_TIMEOUT_MS = 4_000L
         private const val STALE_BEFORE_MINUTES = 5L
         private const val STALE_AFTER_MINUTES = 60L

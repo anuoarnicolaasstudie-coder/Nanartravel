@@ -1,10 +1,40 @@
 package nl.nanartravel.app.ui.motion
 
+import androidx.compose.ui.Modifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private object TestUpstreamElement : Modifier.Element
+private object TestFallbackElement : Modifier.Element
+private object TestActiveElement : Modifier.Element
+
 class TactileMathTest {
+    @Test
+    fun `combineTactileModifier preserves upstream modifier chain in low power and lively modes`() {
+        val lowPowerResult = TestUpstreamElement.combineTactileModifier(
+            lively = false,
+            base = TestFallbackElement,
+            active = { then(TestActiveElement) },
+        )
+        val lowPowerElements = lowPowerResult.foldIn(mutableListOf<Modifier.Element>()) { acc, element ->
+            acc += element
+            acc
+        }
+        assertEquals(listOf(TestUpstreamElement, TestFallbackElement), lowPowerElements)
+
+        val livelyResult = TestUpstreamElement.combineTactileModifier(
+            lively = true,
+            base = TestFallbackElement,
+            active = { then(TestActiveElement) },
+        )
+        val livelyElements = livelyResult.foldIn(mutableListOf<Modifier.Element>()) { acc, element ->
+            acc += element
+            acc
+        }
+        assertEquals(listOf(TestUpstreamElement, TestActiveElement), livelyElements)
+    }
+
     @Test
     fun `jelly returns identity when inactive or invalid size`() {
         assertEquals(TactileMath.ZeroJelly, TactileMath.computeJelly(10f, 10f, 100f, 50f, 15f, 1f, 0f))

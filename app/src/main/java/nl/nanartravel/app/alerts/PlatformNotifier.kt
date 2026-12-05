@@ -44,8 +44,14 @@ class PlatformNotifier(
             s.tripLive.channelAlerts,
             NotificationManager.IMPORTANCE_HIGH,
         )
+        // Heads-up ping right before the traveller's alighting stop during a started trip.
+        val alighting = NotificationChannel(
+            TripNotifications.ALIGHTING_CHANNEL_ID,
+            s.tripLive.channelAlightingName,
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply { description = s.tripLive.channelAlightingDesc }
         context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannels(listOf(channel, reminders, trip, missed))
+            .createNotificationChannels(listOf(channel, reminders, trip, missed, alighting))
     }
 
     /** Posts a reminder with a live countdown. It removes itself once the countdown has run out. */

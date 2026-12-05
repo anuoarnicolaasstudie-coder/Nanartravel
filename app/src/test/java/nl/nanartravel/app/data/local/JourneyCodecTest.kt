@@ -81,4 +81,19 @@ class JourneyCodecTest {
         assertEquals("Amsterdam Centraal", arr.destination)
         assertEquals(2, arr.delayMin)
     }
+
+    @Test
+    fun roundTripsConnectionMissedCancelledAndLiveTrainFare() {
+        val base = planner.plan("ut", "ehv", time, TimeMode.DEPART).first()
+        val modified = base.copy(
+            legs = base.legs.mapIndexed { idx, leg ->
+                if (idx == 0) leg.copy(connectionMissed = true, cancelled = true) else leg
+            },
+            liveTrainFareCents = 1850,
+        )
+        val decoded = JourneyCodec.decode(JourneyCodec.encode(modified))!!
+        assertEquals(true, decoded.hasMissedConnection)
+        assertEquals(true, decoded.isCancelled)
+        assertEquals(1850, decoded.liveTrainFareCents)
+    }
 }

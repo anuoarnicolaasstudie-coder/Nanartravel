@@ -133,6 +133,7 @@ data class NsLegStopDto(
     val actualTrack: String? = null,
     val lat: Double? = null,
     val lng: Double? = null,
+    val cancelled: Boolean? = null,
 )
 
 data class NsStopDto(

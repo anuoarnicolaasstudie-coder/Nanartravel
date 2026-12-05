@@ -44,6 +44,12 @@ data class JourneyOptions(
     val accessibleJourney: Boolean = false,
     /** "Haltes dichtbij": keeps the walk to and from the stops short. */
     val stopsNearby: Boolean = false,
+    /** "Minste overstappen": prefers journeys with the fewest transfers for a comparable arrival time. */
+    val fewestTransfers: Boolean = false,
+    /** "Kortste reistijd": filters out routes slower than the shortest planned travel time, keeping delayed/disrupted ones. */
+    val shortestTravelTime: Boolean = false,
+    /** "Minst lopen": minimizes total walking across first mile, transfers, and last mile. */
+    val leastWalking: Boolean = false,
     val extraTransferMinutes: Int = 0,
     val walkingSpeed: WalkingSpeed = WalkingSpeed.NORMAL,
     val viaStation: Station? = null,
@@ -61,6 +67,9 @@ data class JourneyOptions(
             lastMile != Default.lastMile,
             accessibleJourney,
             stopsNearby,
+            fewestTransfers,
+            shortestTravelTime,
+            leastWalking,
             extraTransferMinutes != Default.extraTransferMinutes,
             viaStation != null,
             travelClass != Default.travelClass,

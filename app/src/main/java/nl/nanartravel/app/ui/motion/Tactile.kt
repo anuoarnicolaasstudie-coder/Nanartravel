@@ -53,6 +53,14 @@ fun Modifier.tactile(
         var release: Job? = null
         var hold: Job? = null
         var boosted = false
+        state.animators?.let { a ->
+            a.scale.snapTo(1f)
+            a.lean.snapTo(0f)
+            a.light.snapTo(0f)
+            a.ring.snapTo(0f)
+        }
+        liquidPress?.strength?.snapTo(0f)
+        liquidPress?.clearPosition()
         try {
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
@@ -64,22 +72,20 @@ fun Modifier.tactile(
                         }
                         val a = state.onPressPosition(interaction.pressPosition.x, interaction.pressPosition.y)
                         currentHaptic?.let { h -> envelopeHaptics?.perform(h) ?: haptics.perform(h) }
-                        if (reducedMotion) {
+                        if (!lively) {
                             a.scale.snapTo(pressedScale)
                         } else {
                             launch { a.scale.animateTo(pressedScale, NanarSprings.snappyMicro()) }
-                            if (lively) {
-                                launch { a.lean.animateTo(1f, NanarSprings.snappyMicro()) }
-                                launch { a.ring.snapTo(0f) }
-                                launch { a.light.animateTo(1f, NanarSprings.snappyMicro()) }
-                                liquidPress?.setPosition(interaction.pressPosition.x, interaction.pressPosition.y)
-                                launch { liquidPress?.strength?.animateTo(1f, NanarSprings.snappyMicro()) }
-                                hold = launch {
-                                    delay(HOLD_MS)
-                                    envelopeHaptics?.playHoldSwell()
-                                    launch { liquidPress?.strength?.animateTo(HELD_BULGE, NanarSprings.calm()) }
-                                    a.light.animateTo(PressState.HELD_LIGHT, NanarSprings.calm())
-                                }
+                            launch { a.lean.animateTo(1f, NanarSprings.snappyMicro()) }
+                            launch { a.ring.snapTo(0f) }
+                            launch { a.light.animateTo(1f, NanarSprings.snappyMicro()) }
+                            liquidPress?.setPosition(interaction.pressPosition.x, interaction.pressPosition.y)
+                            launch { liquidPress?.strength?.animateTo(1f, NanarSprings.snappyMicro()) }
+                            hold = launch {
+                                delay(HOLD_MS)
+                                envelopeHaptics?.playHoldSwell()
+                                launch { liquidPress?.strength?.animateTo(HELD_BULGE, NanarSprings.calm()) }
+                                a.light.animateTo(PressState.HELD_LIGHT, NanarSprings.calm())
                             }
                         }
                     }
@@ -87,7 +93,7 @@ fun Modifier.tactile(
                         val a = state.animators ?: return@collect
                         release = launch {
                             hold?.cancel()
-                            if (reducedMotion) {
+                            if (!lively) {
                                 a.scale.snapTo(1f)
                                 if (boosted) {
                                     boosted = false
@@ -118,7 +124,7 @@ fun Modifier.tactile(
                         release = launch {
                             hold?.cancel()
                             a.ring.snapTo(0f)
-                            if (reducedMotion) {
+                            if (!lively) {
                                 a.scale.snapTo(1f)
                                 if (boosted) {
                                     boosted = false
@@ -158,9 +164,19 @@ fun Modifier.tactile(
             jelly(a, size.jelly)
         }
     }
-    return if (lively) followFinger(state, liquidPress).then(base).pressLight(state, lightColor) else base
+    return combineTactileModifier(
+        lively = lively,
+        base = base,
+        active = { followFinger(state, liquidPress).then(base).pressLight(state, lightColor) },
+    )
 }
 
-private const val LAND_TIMEOUT_MS = 80L
+internal fun Modifier.combineTactileModifier(
+    lively: Boolean,
+    base: Modifier,
+    active: Modifier.() -> Modifier,
+): Modifier = if (lively) active() else then(base)
+
+private const val LAND_TIMEOUT_MS = 55L
 private const val HOLD_MS = 320L
 private const val HELD_BULGE = 1.35f

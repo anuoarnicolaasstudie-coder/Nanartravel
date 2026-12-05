@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /**
  * Whether the app should go easy on the battery: the phone's battery saver is on, or the traveller chose
@@ -65,8 +66,18 @@ fun rememberNanarPowerState(manualLowPower: Boolean): NanarPowerState {
                 state.isOsBatterySaver = powerManager?.isPowerSaveMode == true
             }
         }
-        context.registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        context.registerReceiver(
+            receiver,
+            IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            Context.RECEIVER_NOT_EXPORTED,
+        )
+        state.isOsBatterySaver = powerManager?.isPowerSaveMode == true
         onDispose { context.unregisterReceiver(receiver) }
+    }
+
+    LifecycleResumeEffect(powerManager) {
+        state.isOsBatterySaver = powerManager?.isPowerSaveMode == true
+        onPauseOrDispose { }
     }
 
     val lowPower = state.isLowPowerEffective

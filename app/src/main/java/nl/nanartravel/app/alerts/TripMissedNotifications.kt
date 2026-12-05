@@ -45,7 +45,7 @@ internal object TripMissedNotifications {
             .setContentIntent(actions.otherTrips)
             // The suggested ride in the header, as on the live trip.
             .setLargeIcon(
-                miss.alternative?.transitLegs?.firstOrNull()?.let { TripIcons.hero(context, it.mode, TripTracks.colorOf(it)) },
+                miss.alternative?.transitLegs?.firstOrNull()?.let { TripIcons.hero(context, it) },
             )
             .apply {
                 miss.alternative?.let { trip ->

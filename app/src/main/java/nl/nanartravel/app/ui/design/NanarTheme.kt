@@ -83,6 +83,19 @@ data class NanarDesignColors(
     /** Sheet glass tint interpolated from short ([heightFraction] = 0) to full height ([heightFraction] = 1). */
     fun sheetTint(heightFraction: Float): Color =
         lerp(sheetTintShort, sheetTintFull, heightFraction.coerceIn(0f, 1f))
+
+    /** Opaque low-power fallback surface colours matching the active glass theme with zero backdrop bleed. */
+    val chromeFallback: Color get() = chromeTint.copy(alpha = 1f)
+    val dockFallback: Color get() = dockTint.copy(alpha = 1f)
+    val panelFallback: Color get() = panelTint.copy(alpha = 1f)
+    val controlFallback: Color get() = controlTint.copy(alpha = 1f)
+    val sheetFallback: Color get() = sheetTintFull.copy(alpha = 1f)
+    val lensFallback: Color
+        get() = if (isDark) {
+            Color.White.copy(alpha = 0.14f).compositeOver(chromeFallback)
+        } else {
+            textPrimary.copy(alpha = 0.10f).compositeOver(chromeFallback)
+        }
 }
 
 val ObsidianColors = NanarDesignColors(
@@ -129,8 +142,8 @@ val ObsidianColors = NanarDesignColors(
 val PorcelainColors = NanarDesignColors(
     isDark = false,
     canvas = Color(0xFFF2F3F5),
-    card = Color.White.copy(alpha = 0.78f),
-    cardElevated = Color.Black.copy(alpha = 0.05f),
+    card = Color.White.copy(alpha = 0.88f),
+    cardElevated = Color(0xFF0F172A).copy(alpha = 0.065f),
     textPrimary = Color(0xFF0A0A0C),
     textSecondary = Color(0xFF45454D),
     textTertiary = Color(0xFF5A5A63),
@@ -149,14 +162,14 @@ val PorcelainColors = NanarDesignColors(
     delayRed = Color(0xFFB21E29),
     delayRedContainer = Color(0xFFB21E29).copy(alpha = 0.18f),
     onDelayRedContainer = Color(0xFF82121B),
-    chromeTint = Color.White.copy(alpha = 0.72f),
-    dockTint = Color.White.copy(alpha = 0.68f),
-    panelTint = Color.White.copy(alpha = 0.60f),
-    controlTint = Color.White.copy(alpha = 0.44f),
-    sheetTintShort = Color.White.copy(alpha = 0.64f),
-    sheetTintFull = Color.White.copy(alpha = 0.88f),
+    chromeTint = Color(0xFFF4F7FC).copy(alpha = 0.45f),
+    dockTint = Color(0xFFF2F5FB).copy(alpha = 0.40f),
+    panelTint = Color(0xFFF3F6FB).copy(alpha = 0.44f),
+    controlTint = Color(0xFFEEF2F8).copy(alpha = 0.34f),
+    sheetTintShort = Color(0xFFF5F7FB).copy(alpha = 0.52f),
+    sheetTintFull = Color(0xFFF7F8FC).copy(alpha = 0.80f),
     rimLight = Color.White.copy(alpha = 0.95f),
-    hairline = Color.Black.copy(alpha = 0.07f),
+    hairline = Color(0xFF0F172A).copy(alpha = 0.10f),
     scrim = Color.Black.copy(alpha = 0.18f),
     canvasFields = CanvasFieldTokens(
         maxAlpha = 0.22f,
@@ -209,13 +222,24 @@ fun rememberReducedMotion(): Boolean {
             reduced = scale == 0f || !ValueAnimator.areAnimatorsEnabled()
         }
         ValueAnimator.registerDurationScaleChangeListener(listener)
+        reduced = !ValueAnimator.areAnimatorsEnabled() || ValueAnimator.getDurationScale() == 0f
         onDispose { ValueAnimator.unregisterDurationScaleChangeListener(listener) }
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        reduced = !ValueAnimator.areAnimatorsEnabled() || ValueAnimator.getDurationScale() == 0f
+        onPauseOrDispose { }
     }
     return reduced
 }
 
 fun NanarGlassPalette.toDesignColors(): NanarDesignColors {
     val base = if (isDark) ObsidianColors else PorcelainColors
+    val floatingBase = when {
+        style == GlassThemeStyle.OBSIDIAN -> null
+        isDark -> lerp(floatingSurfaceFill.copy(alpha = 1f), surfaceFill.copy(alpha = 1f), 0.35f)
+        else -> lerp(floatingSurfaceFill.copy(alpha = 1f), canvas.copy(alpha = 1f), 0.14f)
+    }
+    val sheetBase = if (style == GlassThemeStyle.OBSIDIAN) null else floatingSurfaceFill.copy(alpha = 1f)
     return base.copy(
         isDark = isDark,
         canvas = canvas,
@@ -224,10 +248,17 @@ fun NanarGlassPalette.toDesignColors(): NanarDesignColors {
         textPrimary = textPrimary,
         textSecondary = textSecondary,
         textTertiary = textTertiary,
+        ink = if (isDark) base.ink else textPrimary,
         signal = uiAccent,
         onSignal = onUiAccent,
         signalContainer = uiAccentContainer,
         onSignalContainer = uiAccent,
+        chromeTint = floatingBase?.copy(alpha = base.chromeTint.alpha) ?: base.chromeTint,
+        dockTint = floatingBase?.copy(alpha = base.dockTint.alpha) ?: base.dockTint,
+        panelTint = floatingBase?.copy(alpha = base.panelTint.alpha) ?: base.panelTint,
+        controlTint = floatingBase?.copy(alpha = base.controlTint.alpha) ?: base.controlTint,
+        sheetTintShort = sheetBase?.copy(alpha = base.sheetTintShort.alpha) ?: base.sheetTintShort,
+        sheetTintFull = sheetBase?.copy(alpha = base.sheetTintFull.alpha) ?: base.sheetTintFull,
         rimLight = specularRimTop,
         hairline = hairline,
         canvasFields = if (ambientGlow != null) {

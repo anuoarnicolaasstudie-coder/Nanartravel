@@ -9,27 +9,51 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.NanarRadii
+import nl.nanartravel.app.ui.motion.ContainerMorphMath
+import nl.nanartravel.app.ui.motion.QuantizedRoundRectClipCache
+import nl.nanartravel.app.ui.motion.SheetMorphMath
 import nl.nanartravel.app.ui.motion.SheetMotion
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
+import nl.nanartravel.app.ui.motion.springFrameRate
 
 /**
- * Full-screen in-window page (used for the live journey map). Uses layout [offset] for entrance
- * and predictive back because an embedded map renders outside Compose and ignores layer transforms.
- * When fully up, [LiquidSheetHost.pageCovers] hides the scene behind so nothing behind it is drawn.
+ * Full-screen in-window page (used for journey details and the live journey map).
+ * Pure Compose pages ([hasPlatformMap] = false) perform a ColorOS / iOS card-to-page container
+ * transform from [origin] and fly straight back into it on close or predictive back. Pages hosting
+ * an external surface like GoogleMap ([hasPlatformMap] = true) use layout [offset] safely.
  */
 @Composable
 fun LiquidPage(
     onDismissRequest: () -> Unit,
     paneTitle: String? = null,
+    origin: Rect? = null,
+    originKey: Any? = null,
+    originCornerRadius: Dp = NanarRadii.Card,
+    sourceHandoff: Boolean = originKey != null,
+    hasPlatformMap: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val host = LocalLiquidSheetHost.current
@@ -40,8 +64,27 @@ fun LiquidPage(
         return
     }
     val inspection = LocalInspectionMode.current
-    val entry = remember { SheetEntry().also { if (inspection) host.entries.add(it) } }
+    val density = LocalDensity.current
+    val originRadiusPx = with(density) { originCornerRadius.toPx() }
+    val entry = remember {
+        SheetEntry().also {
+            it.origin = origin
+            it.originKey = if (origin != null && !origin.isEmpty) originKey else null
+            it.sourceHandoff = sourceHandoff
+            it.originCornerRadiusPx = originRadiusPx
+            it.hasPlatformMap = hasPlatformMap
+            if (inspection) host.entries.add(it)
+        }
+    }
     entry.page = content
+    if (entry.motion?.closing != true) {
+        val validOrigin = origin?.takeIf { !it.isEmpty }
+        entry.origin = validOrigin
+        entry.originKey = if (validOrigin != null) originKey else null
+        entry.sourceHandoff = sourceHandoff && validOrigin != null && originKey != null
+        entry.originCornerRadiusPx = originRadiusPx
+    }
+    entry.hasPlatformMap = hasPlatformMap
     entry.onDismissRequest = onDismissRequest
     entry.paneTitle = paneTitle
     DisposableEffect(host, entry) {
@@ -52,10 +95,19 @@ fun LiquidPage(
 
 @Composable
 internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
+    val c = NanarDesign.colors
     val scope = rememberCoroutineScope()
     val inspection = LocalInspectionMode.current
-    val reducedMotion = NanarDesign.reducedMotion || inspection
-    val motion = remember(reducedMotion) { SheetMotion(scope, reducedMotion = reducedMotion) {} }
+    val lowPower = LocalNanarPowerState.current.isLowPowerEffective
+    val snapMotion = shouldSnapMotion() || inspection
+    val origin = entry.origin
+    val useContainerMorph = !entry.hasPlatformMap && origin != null && !origin.isEmpty && !snapMotion
+    val motion = remember(entry) {
+        SheetMotion(scope, morphs = useContainerMorph, reducedMotion = snapMotion, usePageSprings = true) {}
+    }
+    SideEffect {
+        motion.updateMotionMode(morphs = useContainerMorph, reducedMotion = snapMotion)
+    }
     val gone: () -> Unit = remember(entry) { { entry.onDismissRequest() } }
     val dismiss: () -> Unit = remember(motion, gone) { { motion.close(then = gone) } }
     DisposableEffect(entry, motion) {
@@ -68,18 +120,135 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
     }
     SheetBackHandler(motion, dismiss)
     val content = entry.page ?: return
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .onSizeChanged { motion.measured(it.height.toFloat()) }
-            .offset {
-                val y = if (inspection) 0f else if (motion.opened) motion.offset.value + motion.back * 72.dp.toPx() else 100_000f
-                IntOffset(0, y.roundToInt())
+    val density = LocalDensity.current
+    val clipCache = remember { QuantizedRoundRectClipCache() }
+    val pageSizeRef = remember { PageSizeRef() }
+    val defaultCardRadiusPx = remember(density) { with(density) { NanarRadii.Card.toPx() } }
+    val originRadiusPx = if (entry.originCornerRadiusPx.isNaN()) defaultCardRadiusPx else entry.originCornerRadiusPx
+    val sourceHandoff = entry.originKey != null && entry.sourceHandoff
+    val rimBrush = remember(c.isDark) {
+        val peak = if (c.isDark) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.88f)
+        val mid = if (c.isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.28f)
+        Brush.linearGradient(0f to peak, 0.5f to mid, 1f to peak.copy(alpha = peak.alpha * 0.5f))
+    }
+    val rimStroke = remember(density) { Stroke(with(density) { 1.5.dp.toPx() }) }
+    val frameFor: (Size) -> nl.nanartravel.app.ui.motion.ContainerMorphFrame = { size ->
+        if (useContainerMorph) {
+            ContainerMorphMath.computePage(
+                morph = motion.effectiveMorph,
+                originInRoot = entry.origin,
+                pageSize = size,
+                originCornerRadiusPx = originRadiusPx,
+                closing = motion.closing,
+                sourceHandoff = sourceHandoff,
+                isAnimating = motion.morph.isRunning,
+            )
+        } else {
+            ContainerMorphMath.settled(size, 0f)
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        if (useContainerMorph && !inspection) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = motion.progress
+                        alpha = if (p >= 0.999f && !motion.morph.isRunning) 0f else p * 0.42f
+                    }
+                    .background(c.scrim),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .springFrameRate(!snapMotion && (motion.offset.isRunning || motion.morph.isRunning))
+            .onSizeChanged { size ->
+                val sz = Size(size.width.toFloat(), size.height.toFloat())
+                pageSizeRef.size = sz
+                val startOffset = if (useContainerMorph) sz.height else SheetMorphMath.pageOriginOffsetY(origin, sz.height)
+                motion.measured(startOffset)
             }
-            .graphicsLayer { alpha = if (motion.opened || inspection) 1f else 0f }
-            .background(NanarDesign.colors.canvas)
+            .offset {
+                if (useContainerMorph || inspection) {
+                    IntOffset.Zero
+                } else {
+                    val y = if (motion.opened) motion.offset.value + motion.back * 72.dp.toPx() else 100_000f
+                    IntOffset(0, y.roundToInt())
+                }
+            }
+            .graphicsLayer {
+                if (inspection) {
+                    alpha = 1f
+                    return@graphicsLayer
+                }
+                if (!motion.opened) {
+                    alpha = 0f
+                    return@graphicsLayer
+                }
+                if (useContainerMorph) {
+                    val frame = frameFor(size)
+                    alpha = frame.surfaceAlpha
+                    scaleX = frame.scaleX
+                    scaleY = frame.scaleY
+                    translationX = frame.translationX
+                    translationY = frame.translationY
+                    transformOrigin = if (frame.isSettled) TransformOrigin.Center else TransformOrigin(frame.pivotX, frame.pivotY)
+                    if (!frame.isSettled) {
+                        clip = true
+                        shape = clipCache.forRect(frame.clipRect, frame.cornerRadiusPx)
+                    } else {
+                        clip = false
+                    }
+                } else {
+                    alpha = if (origin != null && !origin.isEmpty) (motion.progress / 0.25f).coerceIn(0f, 1f) else 1f
+                    clip = false
+                }
+            }
+            .background(c.canvas)
             .sheetSemantics(entry.paneTitle, dismiss),
     ) {
-        CompositionLocalProvider(LocalLiquidSheetDismiss provides dismiss) { content() }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (useContainerMorph && pageSizeRef.size.width > 1f) {
+                        val frame = frameFor(pageSizeRef.size)
+                        alpha = frame.contentAlpha
+                        scaleX = frame.contentScale
+                        scaleY = frame.contentScale
+                        transformOrigin = TransformOrigin(frame.pivotX, frame.pivotY)
+                    }
+                },
+        ) {
+            CompositionLocalProvider(
+                LocalLiquidSheetDismiss provides dismiss,
+                LocalLiquidInteractive provides !motion.closing,
+            ) { content() }
+        }
+        if (useContainerMorph && !lowPower) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val frame = frameFor(size)
+                        if (!frame.isSettled && frame.surfaceAlpha > 0.01f) {
+                            drawRoundRect(
+                                brush = rimBrush,
+                                topLeft = frame.clipRect.topLeft,
+                                size = frame.clipRect.size,
+                                cornerRadius = CornerRadius(frame.cornerRadiusPx),
+                                alpha = (0.30f + 0.45f * frame.edgeBloom) * frame.surfaceAlpha,
+                                style = rimStroke,
+                            )
+                        }
+                    },
+            )
+        }
+        }
     }
+}
+
+private class PageSizeRef {
+    var size: Size = Size.Zero
 }

@@ -1,11 +1,16 @@
 package nl.nanartravel.app.ui.departures
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -39,7 +44,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -50,6 +57,9 @@ import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.QuantizedBlurMath
+import nl.nanartravel.app.ui.motion.rememberQuantizedBlurPool
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
 
 /** Loads a train's details when its row is opened. */
@@ -63,9 +73,17 @@ internal fun DepartureDetails2(
     load: TrainDetailsLoader,
     modifier: Modifier = Modifier,
 ) {
-    val reduced = NanarDesign.reducedMotion
+    val still = shouldSnapMotion()
+    val inPreview = LocalInspectionMode.current
+    val blurPool = rememberQuantizedBlurPool(maxBlurDp = 5f)
+    val unveil = remember(departure.tripId) { Animatable(if (expanded) 1f else 0f) }
     var cachedDetails by remember(departure.tripId) { mutableStateOf<TrainDetails?>(null) }
     var isLoadingDetails by remember(departure.tripId) { mutableStateOf(false) }
+
+    LaunchedEffect(expanded, departure.tripId, still) {
+        val target = if (expanded) 1f else 0f
+        if (still) unveil.snapTo(target) else unveil.animateTo(target, NanarSprings.fluidMorph())
+    }
 
     LaunchedEffect(expanded, departure.tripId) {
         if (expanded && cachedDetails == null) {
@@ -77,12 +95,34 @@ internal fun DepartureDetails2(
 
     AnimatedVisibility(
         visible = expanded,
-        enter = expandVertically(NanarSprings.fluidMorph(reduced), Alignment.Top) +
-            fadeIn(if (reduced) snap() else NanarSprings.calm()),
-        exit = shrinkVertically(NanarSprings.fluidMorph(reduced), Alignment.Top) +
-            fadeOut(if (reduced) snap() else NanarSprings.calm()),
+        enter = expandVertically(NanarSprings.fluidMorph(still), Alignment.Top) +
+            fadeIn(NanarSprings.calm(still)),
+        exit = shrinkVertically(NanarSprings.fluidMorph(still), Alignment.Top) +
+            fadeOut(NanarSprings.calm(still)),
     ) {
-        DepartureExpandedDetailsContent2(cachedDetails, isLoadingDetails, modifier)
+        AnimatedContent(
+            targetState = cachedDetails to isLoadingDetails,
+            transitionSpec = {
+                val transform = if (still) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    (slideInVertically(NanarSprings.fluidMorph()) { it / 6 } + fadeIn(NanarSprings.calm())) togetherWith
+                        fadeOut(NanarSprings.calm())
+                }
+                transform using SizeTransform(clip = false) { _, _ -> NanarSprings.fluidMorph(still) }
+            },
+            modifier = Modifier.graphicsLayer {
+                renderEffect = if (!still && !inPreview) {
+                    val blurDp = QuantizedBlurMath.openingBlurDp(unveil.value, maxBlurDp = 5f)
+                    blurPool.effectFor(blurDp, density)
+                } else {
+                    null
+                }
+            },
+            label = "departureDetailsLoaded",
+        ) { (details, loading) ->
+            DepartureExpandedDetailsContent2(details, loading, modifier)
+        }
     }
 }
 
@@ -94,6 +134,8 @@ private fun DepartureExpandedDetailsContent2(
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val typo = MaterialTheme.typography
+    val stopTimeStyle = remember(typo) { typo.bodySmall.merge(TextStyle(fontFeatureSettings = "tnum")) }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (details == null) {
             if (isLoading) {
@@ -115,7 +157,7 @@ private fun DepartureExpandedDetailsContent2(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = stop.plannedTime.plusMinutes(stop.delayMin.toLong()).hhmm(),
-                        style = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFeatureSettings = "tnum")),
+                        style = stopTimeStyle,
                         color = if (stop.delayMin > 0) c.delayRed else c.textSecondary,
                     )
                     Text(
@@ -133,13 +175,15 @@ private fun DepartureExpandedDetailsContent2(
 @Composable
 private fun TrainStrip2(
     details: TrainDetails,
-    accentColor: Color = NanarDesign.colors.signal,
     modifier: Modifier = Modifier,
+    accentColor: Color = NanarDesign.colors.signal,
 ) {
     val count = details.carriages ?: return
     val c = NanarDesign.colors
     val s = currentStrings
-    val units = details.units.ifEmpty { List(count) { CarriageUnit(facilities = details.facilities) } }
+    val units = remember(details, count) {
+        details.units.ifEmpty { List(count) { CarriageUnit(facilities = details.facilities) } }
+    }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -178,10 +222,12 @@ private fun TrainStrip2(
                 }
             }
         }
-        val summary = listOfNotNull(
-            s.carriagesLabel(count, details.lengthMeters),
-            details.facilities.mapNotNull { s.facilityLabels[it] }.takeIf { it.isNotEmpty() }?.joinToString(", "),
-        ).joinToString(" · ")
+        val summary = remember(details, count, s) {
+            listOfNotNull(
+                s.carriagesLabel(count, details.lengthMeters),
+                details.facilities.mapNotNull { s.facilityLabels[it] }.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            ).joinToString(" · ")
+        }
         Text(summary, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         if (details.shortened) {
             Text(s.shorterTrain, style = MaterialTheme.typography.bodySmall, color = c.amber, fontWeight = FontWeight.Bold)

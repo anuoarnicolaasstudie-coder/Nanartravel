@@ -95,4 +95,79 @@ class SavedPlacesTest {
         reopened.removeExtraPlace("gym-1")
         assertEquals(listOf("school-1"), SavedPlaces(store).extraPlaces.value.map { it.id })
     }
+
+    @Test
+    fun customNamesPersistAndFallbackToShortNameWhenBlank() {
+        val store = MemoryStore()
+        val places = SavedPlaces(store)
+        val rondom = Station(
+            id = "addr-rondom-1",
+            name = "de Rondom 1, Eindhoven",
+            shortName = "de Rondom 1",
+            location = GeoPoint(51.448, 5.490),
+            isAddress = true,
+        )
+        val gym = Station(
+            id = "addr-gym-1",
+            name = "Sportlaan 10, Sittard",
+            shortName = "Sportlaan 10",
+            location = GeoPoint(51.002, 5.869),
+            isAddress = true,
+        )
+
+        places.addExtraPlace(rondom, customName = "  School  ")
+        places.addExtraPlace(gym, customName = "   ")
+
+        val reopened = SavedPlaces(store)
+        assertEquals("School", reopened.displayNameFor(rondom))
+        assertEquals("School", rondom.displayName(reopened.placeLabels.value))
+        assertEquals("Sportlaan 10", reopened.displayNameFor(gym))
+        assertNull(reopened.placeLabels.value[gym.id])
+    }
+
+    @Test
+    fun renameUpdateAndRemoveKeepPlaceLabelsClean() {
+        val store = MemoryStore()
+        val places = SavedPlaces(store)
+        val rondom = Station("addr-1", "de Rondom 1, Eindhoven", "de Rondom 1", location = GeoPoint(51.448, 5.490), isAddress = true)
+        val campus = Station("addr-2", "Rachelsmolen 1, Eindhoven", "Rachelsmolen 1", location = GeoPoint(51.451, 5.481), isAddress = true)
+
+        places.addExtraPlace(rondom, customName = "School")
+        places.renamePlace(rondom.id, "Fontys")
+        assertEquals("Fontys", SavedPlaces(store).displayNameFor(rondom))
+
+        // Renaming to blank removes the custom label and falls back to shortName.
+        places.renamePlace(rondom.id, "  ")
+        assertEquals("de Rondom 1", SavedPlaces(store).displayNameFor(rondom))
+
+        // Replacing the place moves the custom name to the new station and drops the old key.
+        places.renamePlace(rondom.id, "School")
+        places.updateExtraPlace(0, campus, customName = "Campus")
+        val afterUpdate = SavedPlaces(store)
+        assertNull(afterUpdate.placeLabels.value[rondom.id])
+        assertEquals("Campus", afterUpdate.displayNameFor(campus))
+
+        // Removing the place cleans up its stored custom label.
+        afterUpdate.removeExtraPlace(campus.id)
+        assertEquals(emptyMap<String, String>(), SavedPlaces(store).placeLabels.value)
+    }
+
+    @Test
+    fun legacyStoredJsonWithoutLabelsLoadsCleanlyAndIgnoresCorruptLabels() {
+        val store = MemoryStore()
+        val legacyPlace = Station("legacy-1", "de Rondom 1, Eindhoven", "de Rondom 1", location = GeoPoint(51.448, 5.490), isAddress = true)
+        // Simulate legacy storage written before place_labels existed.
+        store.values["extra"] = nl.nanartravel.app.data.local.JourneyCodec.encodeStation(legacyPlace)
+
+        val reopened = SavedPlaces(store)
+        assertEquals(listOf("legacy-1"), reopened.extraPlaces.value.map { it.id })
+        assertEquals(emptyMap<String, String>(), reopened.placeLabels.value)
+        assertEquals("de Rondom 1", reopened.displayNameFor(legacyPlace))
+
+        // Corrupt labels JSON falls back safely to empty map without losing saved places.
+        store.values["place_labels"] = "{not valid json"
+        val recovered = SavedPlaces(store)
+        assertEquals(listOf("legacy-1"), recovered.extraPlaces.value.map { it.id })
+        assertEquals(emptyMap<String, String>(), recovered.placeLabels.value)
+    }
 }

@@ -33,6 +33,7 @@ internal object LiquidShader {
         uniform float2 lensSpec;
         uniform float2 lumaRange;
         uniform float4 barTint;
+        uniform float lightMode;
 
         float sdRoundedBox(float2 p, float2 b, float4 r) {
             r.xy = (p.x > 0.0) ? r.xy : r.zw;
@@ -75,7 +76,7 @@ internal object LiquidShader {
             float rimPx = max(curve * minHalf, 1.0);
             float t = clamp(1.0 + d / rimPx, 0.0, 1.0);
             float2 n = float2(0.0);
-            float bendPx = rimPx * 0.5;
+            float bendPx = rimPx * (lightMode >= 0.5 ? 0.65 : 0.5);
             float2 off = rel * refraction * (1.0 - t * t);
             if (t > 0.0) {
                 n = sdNormal(rel, b, radii);
@@ -95,14 +96,26 @@ internal object LiquidShader {
             }
 
             half4 base = content.eval(p - off);
-            half rCh = content.eval(p - off * (1.0 + dispersion)).r;
-            half bCh = content.eval(p - off * (1.0 - dispersion)).b;
+            float disp = dispersion * (lightMode >= 0.5 ? 1.35 : 1.0);
+            half rCh = content.eval(p - off * (1.0 + disp)).r;
+            half bCh = content.eval(p - off * (1.0 - disp)).b;
             half3 col = gradeBackdrop(half3(rCh, base.g, bCh), float(base.a));
 
-            if (t > 0.55) {
-                float facing = 0.25 + 0.75 * max(0.0, dot(n, -lightDir));
-                float rimGlow = edge * smoothstep(0.55, 1.0, t) * facing;
-                col += half3(rimGlow) * base.a;
+            if (lightMode < 0.5) {
+                if (t > 0.55) {
+                    float facing = 0.25 + 0.75 * max(0.0, dot(n, -lightDir));
+                    float rimGlow = edge * smoothstep(0.55, 1.0, t) * facing;
+                    col += half3(rimGlow) * base.a;
+                }
+            } else if (t > 0.15) {
+                float shadowSide = 0.30 + 0.70 * max(0.0, dot(n, lightDir));
+                float bevelBand = smoothstep(0.15, 0.80, t) * (1.0 - 0.55 * smoothstep(0.80, 1.0, t));
+                float absorb = clamp(edge * 2.4, 0.14, 0.34) * bevelBand * shadowSide;
+                col = mix(col, col * half3(0.52, 0.57, 0.68), half(absorb));
+
+                float lightSide = 0.25 + 0.75 * max(0.0, dot(n, -lightDir));
+                float spec = clamp(edge * 2.4, 0.16, 0.45) * smoothstep(0.70, 1.0, t) * lightSide;
+                col = mix(col, half3(base.a), half(spec));
             }
 
             half outA = base.a;
@@ -125,17 +138,35 @@ internal object LiquidShader {
                     float2 lensPos = clamp(p - relLens * 0.06 - off, minB, maxB);
                     half4 lensSample = content.eval(lensPos);
                     half3 lensCol = gradeBackdrop(lensSample.rgb, float(lensSample.a));
-                    lensCol = mix(lensCol, half3(lensSample.a), half(lensSpec.y));
+                    if (lightMode < 0.5) {
+                        lensCol = mix(lensCol, half3(lensSample.a), half(lensSpec.y));
 
-                    float lensRimPx = max(rLens * 0.35, 1.0);
-                    float tLens = clamp(1.0 + dLens / lensRimPx, 0.0, 1.0);
-                    float2 nLens = sdNormal(relLens, bLens, float4(rLens));
-                    float lensFacing = 0.25 + 0.75 * max(0.0, dot(nLens, -lightDir));
-                    float lensRim = 0.22 * smoothstep(0.5, 1.0, tLens) * lensFacing;
-                    lensCol = clamp(lensCol + half3(lensRim) * lensSample.a, half3(0.0), half3(lensSample.a));
+                        float lensRimPx = max(rLens * 0.35, 1.0);
+                        float tLens = clamp(1.0 + dLens / lensRimPx, 0.0, 1.0);
+                        float2 nLens = sdNormal(relLens, bLens, float4(rLens));
+                        float lensFacing = 0.25 + 0.75 * max(0.0, dot(nLens, -lightDir));
+                        float lensRim = 0.22 * smoothstep(0.5, 1.0, tLens) * lensFacing;
+                        lensCol = clamp(lensCol + half3(lensRim) * lensSample.a, half3(0.0), half3(lensSample.a));
 
-                    col = mix(col, lensCol, half(inLens));
-                    outA = mix(outA, lensSample.a, half(inLens));
+                        col = mix(col, lensCol, half(inLens));
+                        outA = mix(outA, lensSample.a, half(inLens));
+                    } else {
+                        if (barTint.a > 0.001) {
+                            lensCol = mix(lensCol, half3(barTint.rgb), half(barTint.a * 0.55));
+                        }
+                        float shadeAmt = clamp(lensSpec.y * 1.15, 0.0, 0.80);
+                        lensCol = mix(lensCol, lensCol * half3(0.84, 0.86, 0.90), half(shadeAmt));
+                        float lensRimPx = max(rLens * 0.35, 1.0);
+                        float tLens = clamp(1.0 + dLens / lensRimPx, 0.0, 1.0);
+                        float2 nLens = sdNormal(relLens, bLens, float4(rLens));
+                        float lensFacing = 0.25 + 0.75 * max(0.0, dot(nLens, -lightDir));
+                        float lensRim = 0.48 * smoothstep(0.55, 1.0, tLens) * lensFacing;
+                        lensCol = mix(lensCol, half3(lensSample.a), half(lensRim));
+                        float pillEdge = 0.10 * smoothstep(0.82, 1.0, tLens);
+                        lensCol = mix(lensCol, lensCol * half3(0.55, 0.60, 0.70), half(pillEdge));
+                        col = mix(col, lensCol, half(inLens));
+                        outA = mix(outA, max(lensSample.a, half(barTint.a)), half(inLens));
+                    }
                 }
             }
 
@@ -168,6 +199,7 @@ internal object LiquidShader {
         lensLift: Float = 0f,
         lumaRange: ClosedFloatingPointRange<Float> = 0f..1f,
         barTint: Color = Color.Transparent,
+        isDark: Boolean = true,
     ): RenderEffect {
         val shader = compiled ?: RuntimeShader(SOURCE).also { compiled = it }
         shader.setFloatUniform("rect", rect[0], rect[1], rect[2], rect[3])
@@ -186,6 +218,7 @@ internal object LiquidShader {
         shader.setFloatUniform("lensSpec", lensAmt, lensLift)
         shader.setFloatUniform("lumaRange", lumaRange.start, lumaRange.endInclusive)
         shader.setFloatUniform("barTint", barTint.red, barTint.green, barTint.blue, barTint.alpha)
+        shader.setFloatUniform("lightMode", if (isDark) 0f else 1f)
         val optics = RenderEffect.createRuntimeShaderEffect(shader, "content")
         return if (blur == null) optics else RenderEffect.createChainEffect(optics, blur)
     }

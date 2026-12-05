@@ -147,6 +147,9 @@ class NsStationLinkTest {
             minTransferTime: Int?,
             additionalTransferTime: Int?,
             pedestrianProfile: String?,
+            maxPreTransitTime: Int?,
+            maxPostTransitTime: Int?,
+            numItineraries: Int?,
         ) = TransitousPlanResponse()
 
         override suspend fun stoptimes(stopId: String, time: String?, count: Int) = TransitousStoptimesResponse()

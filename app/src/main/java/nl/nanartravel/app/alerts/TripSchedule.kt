@@ -13,6 +13,8 @@ enum class TrackingNeed {
     WALK,
     /** A ride has just left: a few minutes of fixes settle whether the traveller is on it. */
     BOARDING_CHECK,
+    /** Approaching the alighting stop of an active transit leg: brief GPS for get-off alerts. */
+    ALIGHTING_APPROACH,
 }
 
 /**
@@ -34,14 +36,27 @@ object TripSchedule {
         untilNextEvent.dividedBy(2).coerceIn(MIN_REFRESH, MAX_REFRESH)
 
     /**
-     * The next moment to wake the phone for this trip: its step ends, a ride has just gone (see [rideToCheck]), or
-     * the live times are due.
+     * The next moment to wake the phone for this trip: its step ends, a ride has just gone (see [rideToCheck]),
+     * an alighting reminder is due, or the live times are due.
      */
-    fun nextWake(journey: Journey, step: TripStep, now: LocalDateTime): LocalDateTime {
+    fun nextWake(
+        journey: Journey,
+        step: TripStep,
+        now: LocalDateTime,
+        alightingRemindersEnabled: Boolean = false,
+        tripKey: String = journey.id,
+        alertedAlighting: Set<String> = emptySet(),
+    ): LocalDateTime {
         val untilEvent = step.nextEventAt?.let { Duration.between(now, it) } ?: MAX_REFRESH
+        val alightingWake = if (alightingRemindersEnabled) {
+            AlightingReminders.nextWake(journey, now, tripKey, alertedAlighting)
+        } else {
+            null
+        }
         val moments = listOfNotNull(
             step.nextEventAt?.plusSeconds(5),
             journey.transitLegs.map(::checkStart).filter { it.isAfter(now) }.minOrNull(),
+            alightingWake,
             now.plus(refreshDelay(untilEvent)),
         )
         return maxOf(moments.min(), now.plusSeconds(15))
@@ -54,8 +69,24 @@ object TripSchedule {
             leg.tripId !in settled && !now.isBefore(from) && now.isBefore(from.plusSeconds(CHECK_WINDOW_SECONDS))
         }
 
-    fun need(journey: Journey, step: TripStep, now: LocalDateTime, screenOn: Boolean, settled: Set<String>): TrackingNeed {
+    fun need(
+        journey: Journey,
+        step: TripStep,
+        now: LocalDateTime,
+        screenOn: Boolean,
+        settled: Set<String>,
+        alightingRemindersEnabled: Boolean = false,
+        tripKey: String = journey.id,
+        alertedAlighting: Set<String> = emptySet(),
+        missedRideTripId: String? = null,
+    ): TrackingNeed {
         if (rideToCheck(journey, now, settled) != null) return TrackingNeed.BOARDING_CHECK
+        if (
+            alightingRemindersEnabled &&
+            AlightingReminders.needsApproachGps(journey, now, tripKey, alertedAlighting, missedRideTripId)
+        ) {
+            return TrackingNeed.ALIGHTING_APPROACH
+        }
         val leg = step.leg ?: return TrackingNeed.NONE
         val walking = when (step.kind) {
             // Started early: nobody is walking yet.

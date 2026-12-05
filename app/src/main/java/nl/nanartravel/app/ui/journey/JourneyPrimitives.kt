@@ -57,6 +57,7 @@ import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonStyle
 import nl.nanartravel.app.ui.map.openGoogleMapsNavigation
 import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 
 @Composable
 internal fun JourneyIconDisc(
@@ -100,7 +101,7 @@ internal fun JourneyRollingText(
     modifier: Modifier = Modifier,
     fontWeight: FontWeight? = null,
 ) {
-    val reduced = NanarDesign.reducedMotion
+    val reduced = shouldSnapMotion()
     val segments = remember(text) { splitRollingSegments(text) }
     val tabular = remember(style) { style.merge(TextStyle(fontFeatureSettings = "tnum")) }
     Row(

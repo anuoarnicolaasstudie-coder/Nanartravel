@@ -7,9 +7,7 @@ import java.util.concurrent.TimeUnit
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.Station
 import okhttp3.Interceptor
-import okhttp3.OkHttpClient
 import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Path
 
@@ -35,37 +33,41 @@ interface OvApiService {
                     .build()
                 chain.proceed(request)
             }
-            val client = OkHttpClient.Builder()
+            val client = NsApiService.sharedHttpClient.newBuilder()
                 .addInterceptor(headerInterceptor)
                 .connectTimeout(5, TimeUnit.SECONDS)
                 .readTimeout(6, TimeUnit.SECONDS)
+                .callTimeout(10, TimeUnit.SECONDS)
                 .build()
 
             return Retrofit.Builder()
                 .baseUrl(BASE_URL)
                 .client(client)
-                .addConverterFactory(GsonConverterFactory.create())
+                .addConverterFactory(NsApiService.sharedGsonConverter)
                 .build()
                 .create(OvApiService::class.java)
         }
+
+        private fun JsonObject.stringOrNull(key: String): String? =
+            get(key)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }
 
         fun parseStopDepartures(root: JsonObject, station: Station): List<Departure> {
             val results = mutableListOf<Departure>()
             for ((_, stopElem) in root.entrySet()) {
                 val obj = stopElem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
-                val passes = obj.getAsJsonObject("Passes") ?: continue
+                val passes = obj.get("Passes")?.takeIf { it.isJsonObject }?.asJsonObject ?: continue
                 for ((passKey, passElem) in passes.entrySet()) {
                     val pass = passElem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
-                    val targetDep = pass.get("TargetDepartureTime")?.asString
-                    val expectedDep = pass.get("ExpectedDepartureTime")?.asString ?: targetDep
+                    val targetDep = pass.stringOrNull("TargetDepartureTime")
+                    val expectedDep = pass.stringOrNull("ExpectedDepartureTime") ?: targetDep
                     val planned = NsApiMappers.parseDateTime(targetDep) ?: continue
                     val actual = NsApiMappers.parseDateTime(expectedDep) ?: planned
                     val delay = Duration.between(planned, actual).toMinutes().toInt().coerceAtLeast(0)
-                    val lineNum = pass.get("LinePublicNumber")?.asString?.trim().orEmpty()
-                    val dest = pass.get("DestinationName50")?.asString?.trim().orEmpty()
-                    val transportType = pass.get("TransportType")?.asString
-                    val operatorCode = pass.get("DataOwnerCode")?.asString
-                    val sideCode = pass.get(" TimingPointWheelChairAccessible")?.asString ?: "A"
+                    val lineNum = pass.stringOrNull("LinePublicNumber").orEmpty()
+                    val dest = pass.stringOrNull("DestinationName50").orEmpty()
+                    val transportType = pass.stringOrNull("TransportType")
+                    val operatorCode = pass.stringOrNull("DataOwnerCode")
+                    val sideCode = pass.stringOrNull("SideCode")?.takeUnless { it == "-" } ?: "—"
                     val mode = NsApiMappers.mapMode(transportType, null, transportType)
                     val operator = NsApiMappers.mapOperator(operatorCode, operatorCode)
                     val badge = lineNum.ifEmpty { mode.code }
@@ -80,10 +82,10 @@ interface OvApiService {
                         lineName = "${mode.code} $badge".trim(),
                         destination = dest,
                         via = null,
-                        platform = sideCode.take(3).ifEmpty { "A" },
-                        plannedPlatform = sideCode.take(3).ifEmpty { "A" },
+                        platform = sideCode.take(4),
+                        plannedPlatform = sideCode.take(4),
                         crowd = null,
-                        cancelled = pass.get("TripStopStatus")?.takeIf { it.isJsonPrimitive }?.asString == "CANCEL",
+                        cancelled = pass.stringOrNull("TripStopStatus") == "CANCEL",
                     )
                 }
             }

@@ -1,5 +1,6 @@
 package nl.nanartravel.app.ui.planner
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,55 +17,64 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.time.Duration
+import nl.nanartravel.app.data.model.CrowdLevel
+import nl.nanartravel.app.data.model.Disruption
+import nl.nanartravel.app.data.model.DisruptionType
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.Operator
+import nl.nanartravel.app.data.model.onBrandColorFor
+import nl.nanartravel.app.data.repository.RouteRecommendation
 import nl.nanartravel.app.data.repository.SavedRoute
+import nl.nanartravel.app.data.repository.displayName
 import nl.nanartravel.app.ui.design.Capsule
-import nl.nanartravel.app.ui.design.ChipShape
+import nl.nanartravel.app.ui.design.DutchTransitBrand
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.Squircle
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.duration
 import nl.nanartravel.app.ui.i18n.euro
+import nl.nanartravel.app.ui.i18n.history
+import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.i18n.lineName
+import nl.nanartravel.app.ui.i18n.platformLabel
 import nl.nanartravel.app.ui.kit.CrowdIndicator
-import nl.nanartravel.app.ui.kit.DelayChip
 import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonSize
 import nl.nanartravel.app.ui.kit.LiquidButtonStyle
 import nl.nanartravel.app.ui.kit.LiquidCard
 import nl.nanartravel.app.ui.kit.LiquidChip
 import nl.nanartravel.app.ui.kit.LiquidScreenMargin
-import nl.nanartravel.app.ui.kit.OperatorBadge
-import nl.nanartravel.app.ui.kit.PlatformBadge
-import nl.nanartravel.app.ui.kit.StatusBadge
+import nl.nanartravel.app.ui.kit.LiquidSkeleton
+import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.kit.modeIcon
 import nl.nanartravel.app.ui.kit.squircleSurface
+import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
 
 @Composable
@@ -75,21 +85,98 @@ internal fun SavedRoutePillsRow2(
     onSelectRoute: (SavedRoute) -> Unit,
 ) {
     val c = NanarDesign.colors
+    val scroll = rememberScrollState()
     Row(
         modifier = Modifier
             .plannerFullBleed(LiquidScreenMargin)
-            .horizontalScroll(rememberScrollState())
+            .plannerFadingScrollEdges(scroll, width = 18.dp)
+            .horizontalScroll(scroll)
             .padding(horizontal = LiquidScreenMargin),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         savedRoutes.forEach { route ->
+            val onPickRoute = remember(route, onSelectRoute) { { onSelectRoute(route) } }
             LiquidChip(
                 text = route.label,
                 selected = route.from.id == currentFromId && route.to.id == currentToId,
-                onClick = { onSelectRoute(route) },
+                onClick = onPickRoute,
                 leadingIcon = if (route.pinned) Icons.Rounded.PushPin else null,
                 leadingIconTint = c.amber,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun FrequentRouteRecommendationCard(
+    recommendation: RouteRecommendation,
+    placeLabels: Map<String, String>,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = NanarDesign.colors
+    val h = currentStrings.history
+    val fromLabel = recommendation.from.displayName(placeLabels)
+    val toLabel = recommendation.to.displayName(placeLabels)
+    LiquidCard(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(Capsule)
+                    .background(c.signalContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = c.signal,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = h.recommendationEyebrow,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.signal,
+                )
+                Text(
+                    text = h.recommendationPrompt(fromLabel, toLabel, recommendation.count),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.textPrimary,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LiquidButton(
+                text = h.recommendationDismiss,
+                onClick = onDismiss,
+                style = LiquidButtonStyle.Glass,
+                size = LiquidButtonSize.S,
+                liquidState = null,
+                modifier = Modifier.weight(1f),
+            )
+            LiquidButton(
+                text = h.addShort,
+                onClick = onAccept,
+                style = LiquidButtonStyle.Ink,
+                size = LiquidButtonSize.S,
+                liquidState = null,
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -152,6 +239,42 @@ internal fun ResultsPagerButton2(
     }
 }
 
+private val CompactBadgeShape = Squircle(8.dp)
+private val CompactAlertShape = Squircle(10.dp)
+private val CompactCardPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+
+@Composable
+internal fun CompactJourneySkeletonCard(modifier: Modifier = Modifier) {
+    LiquidCard(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = CompactCardPadding,
+        clipContent = false,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LiquidSkeleton(Modifier.width(116.dp).height(18.dp))
+            LiquidSkeleton(Modifier.width(52.dp).height(14.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LiquidSkeleton(Modifier.width(48.dp).height(19.dp), accent = true)
+                LiquidSkeleton(Modifier.width(42.dp).height(19.dp))
+            }
+            LiquidSkeleton(Modifier.width(48.dp).height(15.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        LiquidSkeleton(Modifier.width(124.dp).height(12.dp))
+    }
+}
+
 @Composable
 internal fun JourneyOptionCard2(
     journey: Journey,
@@ -160,211 +283,353 @@ internal fun JourneyOptionCard2(
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
-    val firstLeg = journey.transitLegs.firstOrNull() ?: journey.legs.first()
-    val depDelay = firstLeg.departureDelayMin
-    val maxCrowd = remember(journey) { journey.transitLegs.mapNotNull { it.crowd }.maxByOrNull { it.persons } }
+    val typo = MaterialTheme.typography
+    val timeStyle = remember(typo) { typo.titleMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum") }
+    val durationStyle = remember(typo) { typo.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum") }
+    val fareStyle = remember(typo) { typo.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum") }
+
+    val summary = remember(journey, s) {
+        val firstTransit = journey.transitLegs.firstOrNull()
+        val depDelay = firstTransit?.departureDelayMin ?: journey.legs.first().departureDelayMin
+        val dep = journey.departure.hhmm()
+        val arr = journey.arrival.hhmm()
+        CompactCardModel(
+            firstTransit = firstTransit,
+            depDelay = depDelay,
+            timeRange = "$dep → $arr",
+            timeRangeDesc = "$dep ${s.toWord} $arr",
+            durationCompact = compactDuration(journey.durationMin, s.hourUnit),
+            durationFull = s.duration(journey.durationMin),
+            fareText = journey.fareCents?.let { s.euro(it) + if (journey.fareIsEstimate) "*" else "" },
+            maxCrowd = journey.transitLegs.mapNotNull { it.crowd }.maxByOrNull { it.persons },
+        )
+    }
+    val still = shouldSnapMotion()
+    val timeColor by animateColorAsState(
+        targetValue = when {
+            journey.isCancelled -> c.textTertiary
+            summary.depDelay > MINOR_DELAY_MINUTES -> c.delayRed
+            summary.depDelay > 0 -> c.amber
+            else -> c.textPrimary
+        },
+        animationSpec = NanarSprings.calm(still),
+        label = "cardTimeColor",
+    )
 
     LiquidCard(
         onClick = onClick,
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = CompactCardPadding,
         clipContent = false,
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            FlowRow(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (depDelay > 0) {
-                    Text(
-                        text = journey.plannedDeparture.hhmm(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.textTertiary,
-                        textDecoration = TextDecoration.LineThrough,
-                    )
-                }
                 Text(
-                    text = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = if (depDelay > 0) c.delayRed else c.textPrimary,
+                    text = summary.timeRange,
+                    style = timeStyle,
+                    color = timeColor,
+                    textDecoration = if (journey.isCancelled) TextDecoration.LineThrough else null,
                     maxLines = 1,
                     softWrap = false,
+                    modifier = Modifier.semantics { contentDescription = summary.timeRangeDesc },
                 )
-                DelayChip(delayMin = journey.maxDelayMin, changeKey = journey.id)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(s.duration(journey.durationMin), style = MaterialTheme.typography.labelLarge, color = c.textPrimary, maxLines = 1, softWrap = false)
-                if (journey.fareCents != null) {
-                    Text(
-                        text = s.euro(journey.fareCents) + if (journey.fareIsEstimate) "*" else "",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = c.textPrimary,
-                        maxLines = 1,
-                        softWrap = false,
+                when {
+                    journey.isCancelled -> CompactStatusPill(text = s.cancelledLabel, severe = true)
+                    journey.maxDelayMin > 0 -> CompactStatusPill(
+                        text = "+${journey.maxDelayMin} min",
+                        severe = journey.maxDelayMin > MINOR_DELAY_MINUTES,
                     )
                 }
-                CrowdIndicator(level = maxCrowd)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = summary.durationFull },
+            ) {
+                Icon(Icons.Rounded.Schedule, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(13.dp))
+                Text(text = summary.durationCompact, style = durationStyle, color = c.textSecondary, maxLines = 1, softWrap = false)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        JourneyFlowRow2(journey)
-        Spacer(Modifier.height(10.dp))
-        JourneySummaryRow2(journey)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompactJourneyLegsStrip(journey = journey, modifier = Modifier.weight(1f))
+            if (summary.fareText != null) {
+                Text(text = summary.fareText, style = fareStyle, color = c.textPrimary, maxLines = 1, softWrap = false)
+            }
+        }
+        if (journey.transitLegs.isNotEmpty()) {
+            Spacer(Modifier.height(5.dp))
+            CompactJourneyMetaRow(journey = journey, firstTransit = summary.firstTransit, maxCrowd = summary.maxCrowd)
+        }
         if (journey.hasMissedConnection) {
-            Spacer(Modifier.height(8.dp))
-            StatusBadge(text = s.missedConnection, ok = false, severe = true)
+            Spacer(Modifier.height(6.dp))
+            CompactAlertLine(
+                icon = Icons.Rounded.WarningAmber,
+                text = s.missedConnection,
+                severe = true,
+            )
         }
         if (journey.disruptions.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            InlineTripDisruptionCard2(disruption = journey.disruptions.first(), compact = true)
+            Spacer(Modifier.height(6.dp))
+            CompactDisruptionLine(disruption = journey.disruptions.first())
         }
     }
 }
 
-@Composable
-private fun JourneyFlowRow2(journey: Journey, modifier: Modifier = Modifier) {
-    val c = NanarDesign.colors
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        JourneyRibbon2(journey)
-        if (journey.legs.size == 1) {
-            val leg = journey.legs[0]
-            if (leg.isTransit) RideStep2(leg) else OnFootStep2(leg)
-        } else {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                journey.legs.forEachIndexed { index, leg ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (index > 0) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
-                        }
-                        if (leg.isTransit) RideStep2(leg) else OnFootStep2(leg)
-                    }
-                }
-            }
-        }
-    }
-}
+private data class CompactCardModel(
+    val firstTransit: JourneyLeg?,
+    val depDelay: Int,
+    val timeRange: String,
+    val timeRangeDesc: String,
+    val durationCompact: String,
+    val durationFull: String,
+    val fareText: String?,
+    val maxCrowd: CrowdLevel?,
+)
 
 @Composable
-private fun JourneyRibbon2(journey: Journey) {
-    if (journey.legs.isEmpty()) return
+private fun CompactStatusPill(text: String, severe: Boolean) {
     val c = NanarDesign.colors
-    val segments = remember(journey, c.signal, c.textTertiary) {
-        buildList {
-            journey.legs.forEachIndexed { index, leg ->
-                if (index > 0) {
-                    val waitMin = Duration.between(journey.legs[index - 1].actualArrival, leg.actualDeparture).toMinutes()
-                    if (waitMin >= 2) add(waitMin.toFloat() to c.textTertiary.copy(alpha = 0.22f))
-                }
-                val segColor = if (leg.isTransit) leg.brandColor?.let(::Color) ?: c.signal else c.textTertiary.copy(alpha = 0.42f)
-                add(leg.durationMin.coerceAtLeast(2).toFloat() to segColor)
-            }
-        }
-    }
-    Spacer(
+    val still = shouldSnapMotion()
+    val typo = MaterialTheme.typography
+    val pillStyle = remember(typo) { typo.labelSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum") }
+    val bg by animateColorAsState(if (severe) c.delayRedContainer else c.amberContainer, NanarSprings.calm(still), label = "pillBg")
+    val fg by animateColorAsState(if (severe) c.onDelayRedContainer else c.onAmberContainer, NanarSprings.calm(still), label = "pillFg")
+    Text(
+        text = text,
+        style = pillStyle,
+        color = fg,
+        maxLines = 1,
+        softWrap = false,
         modifier = Modifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .drawWithCache {
-                var totalWeight = 0f
-                for (i in segments.indices) totalWeight += segments[i].first
-                val gap = 3.dp.toPx()
-                val usableW = (size.width - (segments.size - 1).coerceAtLeast(0) * gap).coerceAtLeast(0f)
-                val radius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
-                onDrawBehind {
-                    if (totalWeight <= 0f) return@onDrawBehind
-                    var x = 0f
-                    for (i in segments.indices) {
-                        val segW = usableW * (segments[i].first / totalWeight)
-                        drawRoundRect(
-                            color = segments[i].second,
-                            topLeft = Offset(x, 0f),
-                            size = Size(segW, size.height),
-                            cornerRadius = radius,
-                        )
-                        x += segW + gap
-                    }
-                }
-            },
+            .squircleSurface(bg, c.hairline, CompactBadgeShape)
+            .padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }
 
 @Composable
-private fun RideStep2(leg: JourneyLeg) {
+private fun CompactJourneyLegsStrip(journey: Journey, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
-    val line = currentStrings.lineName(leg)
-    val op = leg.operator ?: Operator.OTHER.takeIf { leg.routeColor != null }
-    if (op != null) {
-        OperatorBadge(operator = op, mode = leg.mode, label = line, routeColor = leg.routeColor)
-    } else {
-        Row(
-            modifier = Modifier
-                .squircleSurface(c.cardElevated, c.hairline, ChipShape)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(modeIcon(leg.mode), contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(14.dp))
-            Text(line, style = MaterialTheme.typography.labelMedium, color = c.textPrimary, maxLines = 1)
+    val dense = journey.legs.size >= 3
+    if (journey.legs.size == 1) {
+        val leg = journey.legs[0]
+        Box(modifier = modifier) {
+            if (leg.isTransit) CompactRideBadge(leg, dense = false) else CompactOnFootStep(leg)
         }
-    }
-}
-
-@Composable
-private fun OnFootStep2(leg: JourneyLeg) {
-    val c = NanarDesign.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        Icon(modeIcon(leg.mode), contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(15.dp))
-        Text("${leg.durationMin} min", style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1, softWrap = false)
-    }
-}
-
-@Composable
-private fun JourneySummaryRow2(journey: Journey) {
-    val c = NanarDesign.colors
-    val s = currentStrings
-    val first = journey.transitLegs.firstOrNull()
-    val last = journey.transitLegs.lastOrNull()
-    val departure = first?.departurePlatform
-    val arrival = last?.arrivalPlatform
-
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (departure != null || arrival != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (departure != null) {
-                    if (arrival == null) Text(s.fromLabel, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1)
-                    PlatformBadge(first.mode, departure, first.plannedDeparturePlatform, changeKey = journey.id)
+    } else {
+        FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            journey.legs.forEachIndexed { index, leg ->
+                if (index > 0) {
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = c.textTertiary,
+                    )
                 }
-                if (arrival != null) {
-                    if (departure == null) {
-                        Text(s.arrivalLabel, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1)
-                    } else {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = s.toWord, tint = c.textSecondary, modifier = Modifier.size(14.dp))
-                    }
-                    PlatformBadge(last.mode, arrival, last.plannedArrivalPlatform, changeKey = journey.id)
-                }
+                if (leg.isTransit) CompactRideBadge(leg, dense = dense) else CompactOnFootStep(leg)
             }
         }
+    }
+}
+
+@Composable
+private fun CompactRideBadge(leg: JourneyLeg, dense: Boolean) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    val rawLine = s.lineName(leg)
+    val label = remember(leg, rawLine, dense) { compactLineLabel(leg, rawLine, dense) }
+    val op = leg.operator ?: Operator.OTHER.takeIf { leg.routeColor != null }
+    val (bg, fg) = when {
+        leg.cancelled -> c.delayRedContainer to c.onDelayRedContainer
+        op == null -> c.cardElevated to c.textPrimary
+        op == Operator.NS || leg.mode.isTrain && (leg.routeColor == null || leg.routeColor == DutchTransitBrand.NS_YELLOW_ARGB) ->
+            DutchTransitBrand.NsYellow.copy(alpha = 0.92f) to DutchTransitBrand.NsNavy
+        leg.routeColor == DutchTransitBrand.REGIONAL_BUS_BLUE_ARGB ->
+            DutchTransitBrand.RegionalBusBlue.copy(alpha = 0.92f) to DutchTransitBrand.White
+        leg.routeColor == DutchTransitBrand.REGIONAL_BUS_GREEN_ARGB ->
+            DutchTransitBrand.RegionalBusGreen.copy(alpha = 0.92f) to DutchTransitBrand.White
+        else -> {
+            val rawBg = Color(leg.routeColor ?: op.brandColor)
+            val rawFg = Color(leg.routeColor?.let(::onBrandColorFor) ?: op.onBrandColor)
+            rawBg.copy(alpha = 0.92f) to rawFg
+        }
+    }
+    Row(
+        modifier = Modifier
+            .squircleSurface(bg, c.hairline, CompactBadgeShape)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .semantics(mergeDescendants = true) { contentDescription = rawLine },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(modeIcon(leg.mode), contentDescription = null, tint = fg, modifier = Modifier.size(12.dp))
         Text(
-            text = if (journey.transfers == 0) {
-                s.directConnection
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            textDecoration = if (leg.cancelled) TextDecoration.LineThrough else null,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun CompactOnFootStep(leg: JourneyLeg) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    val typo = MaterialTheme.typography
+    val walkStyle = remember(typo) { typo.labelSmall.copy(fontFeatureSettings = "tnum") }
+    val a11y = remember(leg.durationMin, leg.mode, s) { "${leg.durationMin} min ${s.label(leg.mode)}" }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = a11y },
+    ) {
+        Icon(modeIcon(leg.mode), contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(13.dp))
+        if (leg.durationMin > 0) {
+            Text(text = "${leg.durationMin} min", style = walkStyle, color = c.textSecondary, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun CompactJourneyMetaRow(
+    journey: Journey,
+    firstTransit: JourneyLeg?,
+    maxCrowd: CrowdLevel?,
+) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    val depPlatform = firstTransit?.departurePlatform
+    val platformChanged = firstTransit?.departurePlatformChanged == true
+    val transferText = remember(journey, s) {
+        when (journey.transfers) {
+            0 -> s.directShort
+            1 -> s.transfersCount(1, journey.transitLegs.firstOrNull()?.to?.shortName)
+            else -> s.transfersShort(journey.transfers)
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (depPlatform != null) {
+                val label = s.platformLabel(firstTransit.mode, depPlatform)
+                if (platformChanged) {
+                    val planned = firstTransit.plannedDeparturePlatform.orEmpty()
+                    val a11y = s.platformChangedFrom(label, planned)
+                    Row(
+                        modifier = Modifier
+                            .squircleSurface(c.amberContainer, c.hairline, CompactBadgeShape)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .semantics(mergeDescendants = true) { contentDescription = a11y },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = c.amber, modifier = Modifier.size(11.dp))
+                        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = c.onAmberContainer, maxLines = 1, softWrap = false)
+                        if (planned.isNotEmpty()) {
+                            Text(
+                                text = planned,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onAmberContainer.copy(alpha = 0.7f),
+                                textDecoration = TextDecoration.LineThrough,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                    Text("·", style = MaterialTheme.typography.labelSmall, color = c.textTertiary)
+                    Text(
+                        text = transferText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text(
+                        text = "$label · $transferText",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             } else {
-                s.transfersCount(journey.transfers, journey.transitLegs.first().to.shortName)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = c.textSecondary,
+                Text(
+                    text = transferText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        CrowdIndicator(level = maxCrowd)
+    }
+}
+
+@Composable
+private fun CompactDisruptionLine(disruption: Disruption) {
+    val s = currentStrings
+    val icon = if (disruption.type == DisruptionType.MAINTENANCE) Icons.Rounded.Build else Icons.Rounded.WarningAmber
+    CompactAlertLine(
+        icon = icon,
+        text = "${s.label(disruption.type)} · ${disruption.impactedSection.trimEnd('.')}",
+        severe = disruption.type.isSevere,
+    )
+}
+
+@Composable
+private fun CompactAlertLine(icon: ImageVector, text: String, severe: Boolean) {
+    val c = NanarDesign.colors
+    val bg = if (severe) c.delayRedContainer else c.amberContainer
+    val fg = if (severe) c.onDelayRedContainer else c.onAmberContainer
+    val iconTint = if (severe) c.delayRed else c.amber
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bg, CompactAlertShape)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(13.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

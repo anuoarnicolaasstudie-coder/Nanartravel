@@ -31,7 +31,8 @@ class GlassPaletteTest {
     }
 
     @Test
-    fun `all 5 themes resolve correctly in dark and light modes`() {
+    fun `all 11 themes resolve correctly in dark and light modes`() {
+        assertEquals(11, GlassThemeStyle.entries.size)
         for (style in GlassThemeStyle.entries) {
             val dark = resolveGlassPalette(style, isDark = true)
             val light = resolveGlassPalette(style, isDark = false)

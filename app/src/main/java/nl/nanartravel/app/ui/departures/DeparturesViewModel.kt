@@ -5,13 +5,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDateTime
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.location.LocationTracker
@@ -22,6 +26,8 @@ import nl.nanartravel.app.data.local.JourneyCodec
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.repository.SettingsRepository
 import nl.nanartravel.app.data.repository.TransitRepository
+import nl.nanartravel.app.ui.i18n.AppLanguage
+import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.util.HhMm
 import nl.nanartravel.app.util.minuteTickerFlow
 
@@ -50,26 +56,86 @@ data class DeparturesUiState(
     val isRefreshing: Boolean = false,
 )
 
+private val Station.awaitsPosition: Boolean get() = isCurrentLocation && location == null
+
+private fun Station.withNearMeLabel(label: String): Station {
+    if (!isCurrentLocation) return this
+    val address = name.substringAfter(" • ", "")
+    return if (address.isEmpty()) {
+        copy(name = label, shortName = label)
+    } else {
+        copy(name = "$label • $address", shortName = shortName.ifBlank { address })
+    }
+}
+
 class DeparturesViewModel(
     private val transit: TransitRepository,
     private val nowProvider: () -> LocalDateTime = LocalDateTime::now,
     private val settings: SettingsRepository? = null,
     private val locationTracker: LocationTracker? = null,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
-    /** The board opened last, also when it was a searched stop, else the first built-in one. */
-    private val defaultStation = settings?.boardStationJson?.value
+    private val nearMeLabel: String
+        get() = stringsFor(settings?.language?.value ?: AppLanguage.NL).nearMe
+
+    /** Fallback when location is unavailable or denied: last opened station, else the first built-in one. */
+    private val fallbackStation: Station = settings?.boardStationJson?.value
         ?.let(JourneyCodec::decodeStation)
         ?.let { stored -> transit.station(stored.id) ?: stored.also(transit::registerDynamicStation) }
         ?: transit.boardStations.first()
-    private val selectedStation = MutableStateFlow(defaultStation)
+
+    private val startNearMe: Boolean = locationTracker != null && locationTracker.hasPermission()
+
+    private val initialStation: Station = if (startNearMe) {
+        locationTracker?.currentStation?.value?.takeIf { it.location != null }
+            ?.withNearMeLabel(nearMeLabel)
+            ?.also(transit::registerDynamicStation)
+            ?: Station(Station.CURRENT_LOCATION_ID, nearMeLabel, nearMeLabel, isCurrentLocation = true)
+    } else {
+        fallbackStation
+    }
+
+    private val selectedStation = MutableStateFlow(initialStation)
     private val boardMode = MutableStateFlow(BoardMode.DEPARTURES)
     private val selectedMode = MutableStateFlow<TransitMode?>(null)
     private val isRefreshing = MutableStateFlow(false)
     private val searchResults = MutableStateFlow<List<Station>>(emptyList())
     private val isSearching = MutableStateFlow(false)
     private var searchJob: Job? = null
+    private var locatingJob: Job? = null
+    private var userSelectedStation: Boolean = false
     private val showDisruptionsFlow = settings?.disruptionWarningsEnabled ?: flowOf(true)
+
+    init {
+        if (startNearMe) {
+            locateNearMe(label = nearMeLabel, fallback = fallbackStation, onUnavailable = {})
+        }
+        locationTracker?.let { tracker ->
+            viewModelScope.launch {
+                tracker.currentStation.collect { live ->
+                    if (live == null || live.location == null || userSelectedStation) return@collect
+                    val current = selectedStation.value
+                    if (!current.isCurrentLocation || current.awaitsPosition || !live.isNear(current)) {
+                        val near = live.withNearMeLabel(nearMeLabel)
+                        transit.registerDynamicStation(near)
+                        selectedStation.value = near
+                    }
+                }
+            }
+        }
+        settings?.let { source ->
+            viewModelScope.launch {
+                source.language.drop(1).collect {
+                    if (selectedStation.value.isCurrentLocation) {
+                        val relabeled = selectedStation.value.withNearMeLabel(nearMeLabel)
+                        transit.registerDynamicStation(relabeled)
+                        selectedStation.value = relabeled
+                    }
+                }
+            }
+        }
+    }
 
     @Volatile
     private var cachedBoardKey: Any? = null
@@ -85,8 +151,11 @@ class DeparturesViewModel(
         transit.dataRefreshEvents,
         combine(isRefreshing, searchResults, isSearching) { r, s, busy -> Triple(r, s, busy) },
     ) { (station, mode, showDisruptions), modeFilter, now, refreshSeq, (refreshing, results, searching) ->
-        val boardKey = listOf(station.id, mode, now.withSecond(0).withNano(0), refreshSeq)
-        val all = if (boardKey == cachedBoardKey) {
+        val awaitsPosition = station.awaitsPosition
+        val boardKey = listOf(station.id, station.location, mode, now.withSecond(0).withNano(0), refreshSeq)
+        val all = if (awaitsPosition) {
+            emptyList()
+        } else if (boardKey == cachedBoardKey) {
             cachedAllDepartures
         } else {
             (if (mode == BoardMode.ARRIVALS) {
@@ -123,30 +192,49 @@ class DeparturesViewModel(
             platformChangeCount = all.count { it.platformChanged },
             delayedCount = all.count { it.delayMin > 0 && !it.cancelled },
             cancelledCount = all.count { it.cancelled },
-            dataSource = transit.dataSourceForStation(station.id),
+            dataSource = if (awaitsPosition) {
+                nl.nanartravel.app.data.repository.DataSourceStatus.LOADING
+            } else {
+                transit.dataSourceForStation(station.id)
+            },
             activeDisruptions = disruptions,
             allDisruptions = if (showDisruptions) transit.activeDisruptionDetails() else emptyList(),
             isRefreshing = refreshing,
         )
-    }.stateIn(
+    }.flowOn(computeDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = run {
             val now = nowProvider()
-            val all = transit.departures(defaultStation.id, now, limit = 28)
+            val initStation = selectedStation.value
+            val awaits = initStation.awaitsPosition
+            val all = if (awaits) emptyList() else transit.departures(initStation.id, now, limit = 28)
             DeparturesUiState(
                 boardStations = transit.boardStations,
                 allStations = transit.stations,
-                selectedStation = defaultStation,
+                selectedStation = initStation,
                 liveClockText = now.format(HhMm),
                 departures = all,
                 platformChangeCount = all.count { it.platformChanged },
-                delayedCount = all.count { it.delayMin > 0 },
+                delayedCount = all.count { it.delayMin > 0 && !it.cancelled },
+                cancelledCount = all.count { it.cancelled },
+                dataSource = if (awaits) {
+                    nl.nanartravel.app.data.repository.DataSourceStatus.LOADING
+                } else {
+                    transit.dataSourceForStation(initStation.id)
+                },
             )
         },
     )
 
     fun selectStation(station: Station) {
+        if (!station.isCurrentLocation) {
+            userSelectedStation = true
+            locatingJob?.cancel()
+        }
+        if (station.isCurrentLocation || station.isBusStop) {
+            boardMode.value = BoardMode.DEPARTURES
+        }
         transit.registerDynamicStation(station)
         selectedStation.value = station
         // Remembered for the next start and for the Departures widget. "Near me" moves with the traveller.
@@ -155,10 +243,53 @@ class DeparturesViewModel(
 
     /** "Near me": the board of every stop around the GPS position. [onUnavailable] runs without a position. */
     fun showNearMe(label: String, onUnavailable: () -> Unit) {
-        viewModelScope.launch {
-            val here = locationTracker?.refreshLocation(label)
-            if (here == null) onUnavailable() else selectStation(here)
+        val fallback = selectedStation.value.takeUnless { it.isCurrentLocation } ?: fallbackStation
+        userSelectedStation = false
+        locateNearMe(label = label, fallback = fallback, onUnavailable = onUnavailable)
+    }
+
+    private fun locateNearMe(label: String, fallback: Station, onUnavailable: () -> Unit) {
+        val tracker = locationTracker
+        if (tracker == null) {
+            onUnavailable()
+            return
         }
+        locatingJob?.cancel()
+        val cached = tracker.currentStation.value?.takeIf { it.location != null }?.withNearMeLabel(label)
+        if (cached != null) {
+            transit.registerDynamicStation(cached)
+            selectedStation.value = cached
+        } else if (!selectedStation.value.isCurrentLocation) {
+            selectedStation.value = Station(Station.CURRENT_LOCATION_ID, label, label, isCurrentLocation = true)
+        }
+        boardMode.value = BoardMode.DEPARTURES
+        locatingJob = viewModelScope.launch {
+            val quick = cached ?: tracker.lastKnown(label)?.withNearMeLabel(label)
+            if (quick != null && !userSelectedStation && selectedStation.value.isCurrentLocation) {
+                transit.registerDynamicStation(quick)
+                selectedStation.value = quick
+            }
+            val fresh = tracker.freshLocation(label)?.withNearMeLabel(label)
+            when {
+                fresh != null && !userSelectedStation && selectedStation.value.isCurrentLocation -> {
+                    val merged = if (fresh.isNear(quick)) fresh.copy(location = quick?.location) else fresh
+                    transit.registerDynamicStation(merged)
+                    selectedStation.value = merged
+                }
+                fresh == null && quick == null -> {
+                    if (!userSelectedStation && selectedStation.value.awaitsPosition) {
+                        selectedStation.value = fallback
+                    }
+                    onUnavailable()
+                }
+            }
+        }
+    }
+
+    private fun Station.isNear(other: Station?): Boolean {
+        val here = location ?: return false
+        val there = other?.location ?: return false
+        return here.distanceMetersTo(there) <= SAME_PLACE_METERS
     }
 
     fun setModeFilter(mode: TransitMode?) {
@@ -173,7 +304,24 @@ class DeparturesViewModel(
         viewModelScope.launch {
             isRefreshing.value = true
             try {
+                if (selectedStation.value.isCurrentLocation) {
+                    locationTracker?.refreshLocation(nearMeLabel)?.withNearMeLabel(nearMeLabel)?.let { fresh ->
+                        if (selectedStation.value.isCurrentLocation) {
+                            transit.registerDynamicStation(fresh)
+                            selectedStation.value = fresh
+                        }
+                    }
+                }
                 transit.forceRefresh()
+                val current = selectedStation.value
+                if (!current.awaitsPosition) {
+                    val now = nowProvider()
+                    if (boardMode.value == BoardMode.ARRIVALS) {
+                        transit.fetchArrivals(current.id, now, limit = 28)
+                    } else {
+                        transit.fetchDepartures(current.id, now, limit = 28)
+                    }
+                }
             } finally {
                 isRefreshing.value = false
             }
@@ -195,6 +343,7 @@ class DeparturesViewModel(
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 250L
         const val MIN_SEARCH_LENGTH = 2
+        const val SAME_PLACE_METERS = 100.0
     }
 
     class Factory(

@@ -32,6 +32,10 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.planning.withAccessLegs
+import nl.nanartravel.app.data.repository.RecordRouteResult
+import nl.nanartravel.app.data.repository.RouteHistoryRepository
+import nl.nanartravel.app.data.repository.RouteHistoryState
+import nl.nanartravel.app.data.repository.RouteRecommendation
 import nl.nanartravel.app.data.repository.SavedPlaces
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.SavedRouteRepository
@@ -99,7 +103,9 @@ data class PlannerUiState(
     val homePlace: Station? = null,
     val workPlace: Station? = null,
     val extraPlaces: List<Station> = emptyList(),
+    val placeLabels: Map<String, String> = emptyMap(),
     val recentPlaces: List<Station> = emptyList(),
+    val frequentRouteRecommendation: RouteRecommendation? = null,
 )
 
 /** The "Storingen & werkzaamheden" setting hides the warnings on a journey too. */
@@ -124,6 +130,7 @@ class PlannerViewModel(
     private val locationTracker: LocationTracker? = null,
     private val settings: SettingsRepository? = null,
     private val places: SavedPlaces? = null,
+    private val routeHistory: RouteHistoryRepository? = null,
     /** Where the screen's state is worked out. Tests pass their own, so a change shows without waiting. */
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** The "Start bij huidige locatie" setting. */
@@ -156,7 +163,8 @@ class PlannerViewModel(
         val currentLocationStation: Station? = null,
     )
 
-    private val initialStartsAtGps: Boolean = settings != null && startAtLocationEnabled()
+    private val initialStartsAtGps: Boolean =
+        settings != null && startAtLocationEnabled() && locationTracker?.hasPermission() == true
 
     private val queryParams = MutableStateFlow(
         QueryParams(
@@ -175,6 +183,8 @@ class PlannerViewModel(
     )
 
     private var searchJob: Job? = null
+    private var searchActionSeq: Long = 0L
+    private var lastRecordedAtSearchSeq: Long = -1L
 
     private val locationLabel: String
         get() = stringsFor(settings?.language?.value ?: AppLanguage.NL).currentLocation
@@ -244,21 +254,28 @@ class PlannerViewModel(
         val work: Station?,
         val recent: List<Station>,
         val extra: List<Station>,
+        val labels: Map<String, String>,
     )
+
+    private val historyStateFlow = routeHistory?.state ?: flowOf(RouteHistoryState())
 
     val uiState: StateFlow<PlannerUiState> = combine(
         queryParams.combine(showDisruptionsFlow) { params, show -> params to show },
-        savedRepo.routes,
+        savedRepo.routes.combine(historyStateFlow) { saved, history -> saved to history },
         clockFlow,
         transit.dataRefreshEvents,
-        places?.let { p -> combine(p.home, p.work, p.recent, p.extraPlaces, ::PlaceBundle) }
-            ?: flowOf(PlaceBundle(null, null, emptyList(), emptyList())),
-    ) { (params, showDisruptions), savedRoutes, now, refreshSeq, (home, work, recent, extraPlaces) ->
+        places?.let { p -> combine(p.home, p.work, p.recent, p.extraPlaces, p.placeLabels, ::PlaceBundle) }
+            ?: flowOf(PlaceBundle(null, null, emptyList(), emptyList(), emptyMap())),
+    ) { (params, showDisruptions), (savedRoutes, _), now, refreshSeq, (home, work, recent, extraPlaces, placeLabels) ->
+        val nowMinute = now.withSecond(0).withNano(0)
         val effectiveTime = (params.customDateTime ?: now).withSecond(0).withNano(0)
         val planKey = listOf(
             params.from.id,
+            params.from.location,
             params.to.id,
+            params.to.location,
             effectiveTime,
+            nowMinute,
             params.timeMode,
             params.options,
             params.earlierPages,
@@ -287,16 +304,15 @@ class PlannerViewModel(
 
         val primaryRoute = savedRoutes.firstOrNull { it.pinned } ?: savedRoutes.firstOrNull()
         val commuteKey = if (primaryRoute != null) {
-            listOf(primaryRoute.id, primaryRoute.from.id, primaryRoute.to.id, now.withSecond(0).withNano(0), params.options, refreshSeq)
+            listOf(primaryRoute.id, primaryRoute.from.id, primaryRoute.to.id, nowMinute, params.options, refreshSeq)
         } else {
             null
         }
-        // Door to door: from an address the countdown is to leaving the door, not to the train.
+        // Door to door: full planner pipeline skips missed connections and prunes wasteful hops on the hero card too.
         val rawCommuteJourney = when {
             primaryRoute == null -> null
             commuteKey == cachedCommuteKey -> cachedCommuteJourney
-            else -> transit.nextJourney(primaryRoute.from.id, primaryRoute.to.id, now)
-                ?.withAccessLegs(params.options)
+            else -> planner.next(primaryRoute.from.id, primaryRoute.to.id, now, params.options)
                 .also {
                     cachedCommuteKey = commuteKey
                     cachedCommuteJourney = it
@@ -320,10 +336,18 @@ class PlannerViewModel(
         val routeDisruptions = (journeys + listOfNotNull(commuteJourney)).flatMap { it.disruptions }.distinctBy { it.id }
         val routeDisruption = routeDisruptions.firstOrNull()?.title
 
-        // Prefers fresh data, but stays open on the snapshot once the journey has left the results.
-        val selected = params.selectedJourney?.let { shown -> journeys.find { it.id == shown.id } ?: shown }
+        // Prefers fresh data from results or hero commute, keeping the snapshot once the journey has left the list.
+        val selected = params.selectedJourney?.let { shown ->
+            journeys.find { it.id == shown.id }
+                ?: commuteJourney?.takeIf { it.id == shown.id }
+                ?: shown
+        }
 
-        val isLoadingNow = !isIncomplete && sourceStatus == nl.nanartravel.app.data.repository.DataSourceStatus.LOADING
+        val isLoadingNow = !isIncomplete && (
+            isLocating ||
+                sourceStatus == nl.nanartravel.app.data.repository.DataSourceStatus.LOADING ||
+                (journeys.isEmpty() && transit.isLoadingJourneys(params.from.id, params.to.id, effectiveTime, params.timeMode, params.options))
+            )
         val allDisruptions = if (!showDisruptions) {
             emptyList()
         } else if (cachedDisruptionsKey == refreshSeq) {
@@ -367,7 +391,9 @@ class PlannerViewModel(
             homePlace = home,
             workPlace = work,
             extraPlaces = extraPlaces,
+            placeLabels = placeLabels,
             recentPlaces = recent.filterNot { it.id == params.from.id || it.id == params.to.id },
+            frequentRouteRecommendation = routeHistory?.recommendRoute(savedRoutes),
         )
     }
         // Every page of earlier or later journeys is another search to prepare, which is too much for the main
@@ -411,37 +437,47 @@ class PlannerViewModel(
     }
 
     fun swapStations() {
-        updateSearch { if (it.from.isBlank || it.to.isBlank) it else it.copy(from = it.to, to = it.from) }
+        val before = queryParams.value
+        if (before.from.isBlank || before.to.isBlank) return
+        updateSearch { it.copy(from = it.to, to = it.from) }
+        val after = queryParams.value
+        if (after.from.id != before.from.id || after.to.id != before.to.id) {
+            recordUserSearch(after.from, after.to)
+        }
     }
 
     /** Saves Home or Work. The station picker also selects it, so this only stores it. */
-    fun setPlace(slot: PlaceSlot, station: Station) {
+    fun setPlace(slot: PlaceSlot, station: Station, customName: String? = null) {
         val saved = station.asSavedPlaceStation(slot.name)
         transit.registerDynamicStation(saved)
         when (slot) {
-            PlaceSlot.HOME -> places?.saveHomePlace(saved.toSavedPlace())
-            PlaceSlot.WORK -> places?.saveWorkPlace(saved.toSavedPlace())
+            PlaceSlot.HOME -> places?.saveHomePlace(saved.toSavedPlace().copy(customName = customName))
+            PlaceSlot.WORK -> places?.saveWorkPlace(saved.toSavedPlace().copy(customName = customName))
         }
     }
 
-    fun addExtraPlace(station: Station) {
+    fun addExtraPlace(station: Station, customName: String? = null) {
         val saved = if (station.isCurrentLocation) {
             station.asSavedPlaceStation("extra_${System.currentTimeMillis()}")
         } else {
             station
         }
         transit.registerDynamicStation(saved)
-        places?.addExtraPlace(saved)
+        places?.addExtraPlace(saved, customName)
     }
 
-    fun updateExtraPlace(index: Int, station: Station) {
+    fun updateExtraPlace(index: Int, station: Station, customName: String? = null) {
         val saved = if (station.isCurrentLocation) {
             station.asSavedPlaceStation("extra_${System.currentTimeMillis()}")
         } else {
             station
         }
         transit.registerDynamicStation(saved)
-        places?.updateExtraPlace(index, saved)
+        places?.updateExtraPlace(index, saved, customName)
+    }
+
+    fun renamePlace(stationId: String, customName: String?) {
+        places?.renamePlace(stationId, customName)
     }
 
     fun removeExtraPlace(stationId: String) {
@@ -451,6 +487,7 @@ class PlannerViewModel(
     fun selectFromStation(station: Station) {
         transit.registerDynamicStation(station)
         places?.remember(station)
+        val before = queryParams.value
         updateSearch { current ->
             if (!current.to.isBlank && station.id == current.to.id) {
                 current.copy(from = station, to = current.from)
@@ -458,17 +495,26 @@ class PlannerViewModel(
                 current.copy(from = station)
             }
         }
+        val after = queryParams.value
+        if (after.from.id != before.from.id || after.to.id != before.to.id) {
+            recordUserSearch(after.from, after.to)
+        }
     }
 
     fun selectToStation(station: Station) {
         transit.registerDynamicStation(station)
         places?.remember(station)
+        val before = queryParams.value
         updateSearch { current ->
             if (!current.from.isBlank && !current.to.isBlank && station.id == current.from.id) {
                 current.copy(to = station, from = current.to)
             } else {
                 current.copy(to = station)
             }
+        }
+        val after = queryParams.value
+        if (after.from.id != before.from.id || after.to.id != before.to.id) {
+            recordUserSearch(after.from, after.to)
         }
     }
 
@@ -477,10 +523,27 @@ class PlannerViewModel(
         transit.registerDynamicStation(from)
         transit.registerDynamicStation(to)
         updateSearch { it.copy(from = from, to = to, customDateTime = null) }
+        recordUserSearch(from, to)
     }
 
     fun selectSavedRoute(route: SavedRoute) {
         updateSearch { it.copy(from = route.from, to = route.to) }
+        recordUserSearch(route.from, route.to)
+    }
+
+    private fun recordUserSearch(from: Station, to: Station) {
+        val seq = ++searchActionSeq
+        recordRouteIfReady(from, to, seq)
+    }
+
+    private fun recordRouteIfReady(from: Station, to: Station, seq: Long) {
+        val history = routeHistory ?: return
+        if (from.isBlank || to.isBlank || from.id == to.id || from.awaitsPosition || to.awaitsPosition) return
+        if (lastRecordedAtSearchSeq == seq) return
+        val result = history.recordRoute(from, to)
+        if (result == RecordRouteResult.RECORDED || result == RecordRouteResult.UPDATED) {
+            lastRecordedAtSearchSeq = seq
+        }
     }
 
     fun setTimeMode(mode: TimeMode) {
@@ -515,10 +578,29 @@ class PlannerViewModel(
 
     fun openJourneyDetails(journey: Journey) {
         queryParams.update { it.copy(selectedJourney = journey.withAccessLegs(it.options)) }
+        recordRouteIfReady(journey.from, journey.to, searchActionSeq)
     }
 
     fun dismissJourneyDetails() {
         queryParams.update { it.copy(selectedJourney = null) }
+    }
+
+    fun acceptFrequentRouteRecommendation() {
+        val rec = uiState.value.frequentRouteRecommendation
+            ?: routeHistory?.recommendRoute(uiState.value.savedRoutes)
+            ?: return
+        transit.registerDynamicStation(rec.from)
+        transit.registerDynamicStation(rec.to)
+        viewModelScope.launch {
+            savedRepo.save(rec.from.id, rec.to.id, pinned = true)
+        }
+    }
+
+    fun dismissFrequentRouteRecommendation() {
+        val rec = uiState.value.frequentRouteRecommendation
+            ?: routeHistory?.recommendRoute(uiState.value.savedRoutes)
+            ?: return
+        routeHistory?.dismissRecommendation(rec.key)
     }
 
     fun toggleSaveCurrentRoute() {
@@ -554,6 +636,11 @@ class PlannerViewModel(
                     }
                 }
                 transit.forceRefresh()
+                val params = queryParams.value
+                if (!params.from.isBlank && !params.to.isBlank && !params.from.awaitsPosition && !params.to.awaitsPosition) {
+                    val effectiveTime = (params.customDateTime ?: nowProvider()).withSecond(0).withNano(0)
+                    transit.fetchJourneys(params.from.id, params.to.id, effectiveTime, params.timeMode, params.options)
+                }
             } finally {
                 queryParams.update { it.copy(isRefreshing = false) }
             }
@@ -575,7 +662,7 @@ class PlannerViewModel(
     }
 
     /** Resolves GPS and stores the resulting address as Home or Work. */
-    fun useCurrentLocationForPlace(slot: PlaceSlot, onUnavailable: () -> Unit = {}) {
+    fun useCurrentLocationForPlace(slot: PlaceSlot, customName: String? = null, onUnavailable: () -> Unit = {}) {
         val labelPrefix = locationLabel
         viewModelScope.launch {
             val resolved = locationTracker?.refreshLocation(labelPrefix)
@@ -583,12 +670,16 @@ class PlannerViewModel(
                 onUnavailable()
                 return@launch
             }
-            setPlace(slot, resolved)
+            setPlace(slot, resolved, customName)
         }
     }
 
     /** Resolves GPS and adds or updates a saved extra place. */
-    fun useCurrentLocationForExtraPlace(editIndex: Int? = null, onUnavailable: () -> Unit = {}) {
+    fun useCurrentLocationForExtraPlace(
+        editIndex: Int? = null,
+        customName: String? = null,
+        onUnavailable: () -> Unit = {},
+    ) {
         val labelPrefix = locationLabel
         viewModelScope.launch {
             val resolved = locationTracker?.refreshLocation(labelPrefix)
@@ -596,7 +687,7 @@ class PlannerViewModel(
                 onUnavailable()
                 return@launch
             }
-            if (editIndex != null) updateExtraPlace(editIndex, resolved) else addExtraPlace(resolved)
+            if (editIndex != null) updateExtraPlace(editIndex, resolved, customName) else addExtraPlace(resolved, customName)
         }
     }
 
@@ -680,6 +771,10 @@ class PlannerViewModel(
                 currentLocationStation = position,
             )
         }
+        if (searchActionSeq > 0L) {
+            val current = queryParams.value
+            recordRouteIfReady(current.from, current.to, searchActionSeq)
+        }
     }
 
     private fun Station.isNear(other: Station?): Boolean {
@@ -689,19 +784,29 @@ class PlannerViewModel(
     }
 
     /**
-     * Back on screen after [awayMs]. After a long time it is a new start: from here, leaving now. After a short
-     * one a search from the GPS position only finds out where that is by now.
+     * Back on screen after [awayMs]. After a long time it is a new start: from here, leaving now. After a shorter
+     * break, refreshes GPS if used and triggers a cache-respecting live check for the displayed route.
      */
     fun onAppResumed(awayMs: Long) {
         val params = queryParams.value
-        val tracker = locationTracker?.takeIf { it.hasPermission() } ?: return
-        if (awayMs >= NEW_START_AFTER_MS && params.selectedJourney == null && startAtLocationEnabled()) {
+        val tracker = locationTracker?.takeIf { it.hasPermission() }
+        if (tracker != null && awayMs >= NEW_START_AFTER_MS && params.selectedJourney == null && startAtLocationEnabled()) {
             updateSearch { it.copy(customDateTime = null, timeMode = TimeMode.DEPART) }
             startAtCurrentLocation(again = true)
-        } else if (awayMs >= STALE_POSITION_AFTER_MS && (params.from.isCurrentLocation || params.to.isCurrentLocation)) {
-            if (locatingJob?.isActive == true) return
-            val label = locationLabel
-            locatingJob = viewModelScope.launch { tracker.refreshLocation(label)?.let(::applyPosition) }
+            return
+        }
+        if (tracker != null && awayMs >= STALE_POSITION_AFTER_MS && (params.from.isCurrentLocation || params.to.isCurrentLocation)) {
+            if (locatingJob?.isActive != true) {
+                val label = locationLabel
+                locatingJob = viewModelScope.launch { tracker.refreshLocation(label)?.let(::applyPosition) }
+            }
+        }
+        if (awayMs >= STALE_RESULTS_AFTER_MS && !params.from.isBlank && !params.to.isBlank &&
+            !params.from.awaitsPosition && !params.to.awaitsPosition
+        ) {
+            val effectiveTime = (params.customDateTime ?: nowProvider()).withSecond(0).withNano(0)
+            // Respects repository TTLs (45s NS / 175s Transitous) so coming back keeps live times fresh without spam.
+            transit.planJourneys(params.from.id, params.to.id, effectiveTime, params.timeMode, params.options)
         }
     }
 
@@ -724,6 +829,7 @@ class PlannerViewModel(
         const val SAME_PLACE_METERS = 100.0
         const val NEW_START_AFTER_MS = 30 * 60_000L
         const val STALE_POSITION_AFTER_MS = 2 * 60_000L
+        const val STALE_RESULTS_AFTER_MS = 60_000L
     }
 
     class Factory(
@@ -732,6 +838,7 @@ class PlannerViewModel(
         private val locationTracker: LocationTracker? = null,
         private val settings: SettingsRepository? = null,
         private val places: SavedPlaces? = null,
+        private val routeHistory: RouteHistoryRepository? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -741,6 +848,7 @@ class PlannerViewModel(
                 locationTracker = locationTracker,
                 settings = settings,
                 places = places,
+                routeHistory = routeHistory,
             ) as T
     }
 }

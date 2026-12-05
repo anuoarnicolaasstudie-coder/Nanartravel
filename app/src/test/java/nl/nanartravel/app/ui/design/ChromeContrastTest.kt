@@ -49,4 +49,64 @@ class ChromeContrastTest {
             }
         }
     }
+
+    @Test
+    fun chromeTextKeepsWcag4_5AcrossAllGlassThemeStyles() {
+        val backdrops = listOf(
+            "NS yellow" to Color(0xFFFFC917),
+            "Red" to Color(0xFFE0241B),
+            "White" to Color.White,
+            "Black" to Color.Black,
+        )
+        for (style in GlassThemeStyle.entries) {
+            for (isDark in listOf(true, false)) {
+                val colors = resolveGlassPalette(style, isDark).toDesignColors()
+                val label = "${style.name}-${if (isDark) "Dark" else "Light"}"
+                for ((bgName, backdrop) in backdrops) {
+                    val composited = compositeChromeColor(backdrop, colors)
+                    val primaryRatio = contrastRatio(colors.textPrimary, composited)
+                    val secondaryRatio = contrastRatio(colors.textSecondary, composited)
+                    assertTrue(
+                        "$label textPrimary on $bgName ($composited) ratio ${"%.2f".format(primaryRatio)} < 4.5",
+                        primaryRatio >= 4.5,
+                    )
+                    assertTrue(
+                        "$label textSecondary on $bgName ($composited) ratio ${"%.2f".format(secondaryRatio)} < 4.5",
+                        secondaryRatio >= 4.5,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun lowPowerOpaqueFallbacksMeetWcag4_5AndMatchThemeAcrossAllStyles() {
+        val obsidianDark = resolveGlassPalette(GlassThemeStyle.OBSIDIAN, isDark = true).toDesignColors()
+        for (style in GlassThemeStyle.entries) {
+            for (isDark in listOf(true, false)) {
+                val c = resolveGlassPalette(style, isDark).toDesignColors()
+                val label = "${style.name}-${if (isDark) "Dark" else "Light"}"
+                val surfaces = listOf(
+                    "chromeFallback" to c.chromeFallback,
+                    "dockFallback" to c.dockFallback,
+                    "panelFallback" to c.panelFallback,
+                    "sheetFallback" to c.sheetFallback,
+                    "lensFallback" to c.lensFallback,
+                )
+                for ((name, surface) in surfaces) {
+                    assertTrue("$label $name must be opaque (alpha=${surface.alpha})", surface.alpha >= 0.999f)
+                    val primaryRatio = contrastRatio(c.textPrimary, surface)
+                    val secondaryRatio = contrastRatio(c.textSecondary, surface)
+                    assertTrue("$label textPrimary on $name ratio ${"%.2f".format(primaryRatio)} < 4.5", primaryRatio >= 4.5)
+                    assertTrue("$label textSecondary on $name ratio ${"%.2f".format(secondaryRatio)} < 4.5", secondaryRatio >= 4.5)
+                }
+                if (isDark && style != GlassThemeStyle.OBSIDIAN) {
+                    assertTrue(
+                        "$label dockFallback should reflect theme hue instead of Obsidian grey",
+                        c.dockFallback != obsidianDark.dockFallback,
+                    )
+                }
+            }
+        }
+    }
 }

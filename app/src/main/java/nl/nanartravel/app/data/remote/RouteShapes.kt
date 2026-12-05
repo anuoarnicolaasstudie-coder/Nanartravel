@@ -1,6 +1,13 @@
 package nl.nanartravel.app.data.remote
 
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.Station
@@ -24,7 +31,8 @@ object RouteShapes {
         var lat = 0L
         var lng = 0L
         while (index < encoded.length) {
-            val deltas = LongArray(2)
+            var dLat = 0L
+            var dLng = 0L
             for (i in 0..1) {
                 var shift = 0
                 var result = 0L
@@ -34,10 +42,11 @@ object RouteShapes {
                     shift += 5
                     if (chunk < 0x20) break
                 }
-                deltas[i] = if (result and 1L != 0L) (result shr 1).inv() else result shr 1
+                val delta = if (result and 1L != 0L) (result shr 1).inv() else result shr 1
+                if (i == 0) dLat = delta else dLng = delta
             }
-            lat += deltas[0]
-            lng += deltas[1]
+            lat += dLat
+            lng += dLng
             points += GeoPoint(lat / factor, lng / factor)
         }
         points
@@ -72,20 +81,43 @@ object RouteShapes {
  * Finds the track of an NS train that came without one, and remembers it: the rails do not move. Two requests per
  * train, and only when a journey is opened.
  */
-class NsTrackShapeLoader(private val trainInfo: NsTrainInfoService) {
+class NsTrackShapeLoader(
+    private val trainInfo: NsTrainInfoService,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+) {
     private val known = ConcurrentHashMap<String, List<GeoPoint>>()
+    private val inFlight = ConcurrentHashMap<String, Deferred<List<GeoPoint>?>>()
 
     /** Null when NS has no answer. The map then keeps its straight lines between the stops. */
     suspend fun shapeOf(leg: JourneyLeg): List<GeoPoint>? {
         val train = leg.trainNumber ?: return null
         val key = "$train|${leg.from.id}|${leg.to.id}"
         known[key]?.let { return it }
+        inFlight[key]?.let { return it.await() }
+        val created = scope.async(start = CoroutineStart.LAZY) { loadShape(key, train, leg) }
+        created.invokeOnCompletion { inFlight.remove(key, created) }
+        val winner = inFlight.putIfAbsent(key, created)
+        if (winner != null) {
+            created.cancel()
+            return winner.await()
+        }
+        created.start()
+        return created.await()
+    }
+
+    private suspend fun loadShape(key: String, train: String, leg: JourneyLeg): List<GeoPoint>? {
         // NS numbers some trains with a 30 in front in its trip advice, and knows them without it elsewhere.
         val stops = stopsOf(train)
             ?: train.takeIf { it.length == 6 && it.startsWith("30") }?.let { stopsOf(it.drop(2)) }
             ?: return null
         val codes = RouteShapes.stationCodesBetween(stops, leg.from, leg.to) ?: return null
-        val shape = runCatching { trainInfo.getTrack(codes.joinToString(",")) }.getOrNull()
+        val shape = try {
+            trainInfo.getTrack(codes.joinToString(","))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
             ?.let(RouteShapes::pointsOf)
             ?.takeIf { it.size >= 2 && it.startsNear(leg.from) && it.endsNear(leg.to) }
             ?: return null
@@ -93,8 +125,13 @@ class NsTrackShapeLoader(private val trainInfo: NsTrainInfoService) {
         return shape
     }
 
-    private suspend fun stopsOf(train: String): List<NsJourneyStopDto>? =
-        runCatching { trainInfo.getJourney(train) }.getOrNull()?.payload?.stops?.takeIf { it.isNotEmpty() }
+    private suspend fun stopsOf(train: String): List<NsJourneyStopDto>? = try {
+        trainInfo.getJourney(train).payload?.stops?.takeIf { it.isNotEmpty() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
     private fun List<GeoPoint>.startsNear(station: Station) = isNear(first(), station)
     private fun List<GeoPoint>.endsNear(station: Station) = isNear(last(), station)

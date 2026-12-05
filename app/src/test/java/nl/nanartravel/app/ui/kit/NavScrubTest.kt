@@ -91,4 +91,24 @@ class NavScrubTest {
         assertEquals(100f, rtlRev.left, 0.001f)
         assertEquals(rtlFwd.width, rtlRev.width, 0.001f)
     }
+
+    @Test
+    fun lensSpecComputesExactSegmentBoundsAcrossResolutionChanges() {
+        val inset = 15f
+        val spec = nl.nanartravel.app.ui.liquid.LiquidLensSpec(
+            rect = { barSize ->
+                val innerW = (barSize.width - 2f * inset).coerceAtLeast(0f)
+                val innerH = (barSize.height - 2f * inset).coerceAtLeast(0f)
+                lensRectFor(1f, 0f, innerW / 4f, innerH, tabCount = 4, insetPx = inset)
+            },
+            lift = 0.12f,
+        )
+        val wqhd = spec.rect(androidx.compose.ui.geometry.Size(1430f, 248f))
+        assertEquals(inset + (1430f - 30f) / 4f, wqhd.left, 0.01f)
+        assertEquals((1430f - 30f) / 4f, wqhd.width, 0.01f)
+
+        val fhd = spec.rect(androidx.compose.ui.geometry.Size(1030f, 186f))
+        assertEquals(inset + (1030f - 30f) / 4f, fhd.left, 0.01f)
+        assertEquals((1030f - 30f) / 4f, fhd.width, 0.01f)
+    }
 }

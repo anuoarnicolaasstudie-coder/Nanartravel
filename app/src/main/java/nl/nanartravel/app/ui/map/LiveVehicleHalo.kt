@@ -10,6 +10,8 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.Circle
 import kotlin.math.PI
 import kotlin.math.sin
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
+import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.motion.LocalAmbientClock
 
 private const val BREATH_MS = 2400
@@ -25,12 +27,15 @@ private const val HALO_METRES = 28.0
 @Composable
 internal fun LiveVehicleHalo(position: LatLng, color: Color) {
     val clock = LocalAmbientClock.current
-    DisposableEffect(clock) {
-        val done = clock.subscribe()
-        onDispose { done() }
+    val still = LocalNanarPowerState.current.isLowPowerEffective || NanarDesign.reducedMotion
+    if (!still) {
+        DisposableEffect(clock) {
+            val done = clock.subscribe()
+            onDispose { done() }
+        }
     }
-    val step by remember(clock) {
-        derivedStateOf { if (clock.running) (clock.phase(BREATH_MS) * BREATH_STEPS).toInt() else 0 }
+    val step by remember(clock, still) {
+        derivedStateOf { if (!still && clock.running) (clock.phase(BREATH_MS) * BREATH_STEPS).toInt() else 0 }
     }
     val breath = (sin(step.toDouble() / BREATH_STEPS * 2 * PI) + 1.0) / 2.0
     Circle(

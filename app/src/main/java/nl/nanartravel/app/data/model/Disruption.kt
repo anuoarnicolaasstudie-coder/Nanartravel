@@ -30,13 +30,13 @@ data class AffectedSection(
         }
     }
 
-    fun touches(station: Station): Boolean = positionOf(station.id, station.name) in stretchStart..stretchEnd
+    fun touches(station: Station): Boolean = positionOf(station.nsCode ?: station.id, station.name) in stretchStart..stretchEnd
 
     /** A train: true when it covers part of the stretch. */
     fun isTravelledBy(leg: JourneyLeg): Boolean = covers(
-        listOf(positionOf(leg.from.id, leg.from.name)) +
+        listOf(positionOf(leg.from.nsCode ?: leg.from.id, leg.from.name)) +
             leg.intermediateStops.map { positionOf(null, it) } +
-            positionOf(leg.to.id, leg.to.name),
+            positionOf(leg.to.nsCode ?: leg.to.id, leg.to.name),
     )
 
     /**

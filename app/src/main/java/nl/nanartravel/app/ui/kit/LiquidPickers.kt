@@ -59,6 +59,7 @@ import nl.nanartravel.app.ui.motion.LocalEnvelopeHaptics
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.perform
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 
 /**
  * Pull-to-refresh wrapper with a stretching liquid glass droplet indicator that fires
@@ -111,13 +112,21 @@ private fun DropletRefreshIndicator(
     modifier: Modifier = Modifier,
 ) {
     val colors = NanarDesign.colors
+    val snap = shouldSnapMotion()
     val frac = if (isRefreshing) 1f else state.distanceFraction.coerceIn(0f, 1.35f)
     if (frac <= 0.02f && !isRefreshing) return
 
-    val targetHeight = if (isRefreshing) 44.dp else (24f + 26f * frac).dp
+    val pullStretch = if (isRefreshing) 0f else (frac - 0.35f).coerceIn(0f, 1f)
+    val targetWidth = if (isRefreshing) 44.dp else (44f - 6f * pullStretch).dp
+    val targetHeight = if (isRefreshing) 44.dp else (26f + 26f * frac).dp
+    val dropletWidth by animateDpAsState(
+        targetValue = targetWidth,
+        animationSpec = NanarSprings.liquidBubble(snap),
+        label = "refreshDropletWidth",
+    )
     val dropletHeight by animateDpAsState(
         targetValue = targetHeight,
-        animationSpec = NanarSprings.bouncy(),
+        animationSpec = NanarSprings.liquidBubble(snap),
         label = "refreshDropletHeight",
     )
     val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
@@ -126,14 +135,20 @@ private fun DropletRefreshIndicator(
     Box(
         modifier = modifier
             .offset(y = dropY)
-            .width(44.dp)
+            .width(dropletWidth)
             .height(dropletHeight)
-            .graphicsLayer { alpha = frac.coerceIn(0f, 1f) }
+            .graphicsLayer {
+                val vis = frac.coerceIn(0f, 1f)
+                alpha = vis
+                val s = if (snap) 1f else 0.76f + 0.24f * vis
+                scaleX = s
+                scaleY = s
+            }
             .liquid(null) {
                 material(LiquidMaterial.Panel)
                 shape = Capsule
                 tint = colors.panelTint
-                fallbackTint = colors.panelTint.copy(alpha = 0.94f)
+                fallbackTint = colors.panelFallback
             },
         contentAlignment = Alignment.Center,
     ) {

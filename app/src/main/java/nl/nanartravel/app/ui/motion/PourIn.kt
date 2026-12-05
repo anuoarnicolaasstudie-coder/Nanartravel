@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.LocalReducedMotion
 
 private const val POUR_STEP_MS = 38L
@@ -36,7 +37,8 @@ val LocalAllowPourIn = staticCompositionLocalOf<() -> Boolean> { { true } }
  */
 @Composable
 fun Modifier.pourIn(index: Int): Modifier {
-    if (LocalInspectionMode.current || LocalReducedMotion.current || index >= POUR_ROWS) return this
+    val lowPower = LocalNanarPowerState.current.isLowPowerEffective
+    if (LocalInspectionMode.current || LocalReducedMotion.current || lowPower || index >= POUR_ROWS) return this
     val allowPour = LocalAllowPourIn.current
     val settled = remember { booleanArrayOf(!Snapshot.withoutReadObservation { allowPour() }) }
     if (settled[0]) return this
@@ -74,7 +76,7 @@ fun Modifier.changeRipple(
     corner: Float = 0.5f,
     fireOnFirst: Boolean = false,
 ): Modifier {
-    if (LocalReducedMotion.current) return this
+    if (LocalReducedMotion.current || LocalNanarPowerState.current.isLowPowerEffective) return this
     val ring = remember { Animatable(1f) }
     val first = remember { booleanArrayOf(!fireOnFirst) }
     LaunchedEffect(key) {

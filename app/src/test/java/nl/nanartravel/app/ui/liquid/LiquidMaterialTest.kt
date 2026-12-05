@@ -104,4 +104,45 @@ class LiquidMaterialTest {
         scope.reset()
         assertTrue(scope.innerShadow)
     }
+
+    @Test
+    fun scopeResetRestoresDropShadowFlag() {
+        val scope = LiquidScope()
+        assertTrue(scope.dropShadow)
+        scope.dropShadow = false
+        scope.reset()
+        assertTrue(scope.dropShadow)
+    }
+
+    @Test
+    fun scopeResetRestoresShadowAndRimAlphas() {
+        val scope = LiquidScope()
+        assertEquals(1f, scope.shadowAlpha, 0.0001f)
+        assertEquals(1f, scope.rimAlpha, 0.0001f)
+        scope.shadowAlpha = 0.2f
+        scope.rimAlpha = 0f
+        scope.reset()
+        assertEquals(1f, scope.shadowAlpha, 0.0001f)
+        assertEquals(1f, scope.rimAlpha, 0.0001f)
+    }
+
+    @Test
+    fun resolveFallbackTintEnforcesOpaqueSurfacesWithNoBackdropBleed() {
+        val scope = LiquidScope()
+        scope.tint = Color(0xFF0A1F22).copy(alpha = 0.60f)
+        scope.fallbackTint = Color(0xFF0A1F22).copy(alpha = 0.94f)
+        val resolved = resolveFallbackTint(scope)
+        assertEquals(1f, resolved.alpha, 0.0001f)
+        assertEquals(Color(0xFF0A1F22), resolved)
+
+        scope.reset()
+        scope.tint = Color(0xFF1C1C21).copy(alpha = 0.50f)
+        val fromTint = resolveFallbackTint(scope)
+        assertEquals(1f, fromTint.alpha, 0.0001f)
+        assertEquals(Color(0xFF1C1C21), fromTint)
+
+        scope.reset()
+        scope.tint = Color.Transparent
+        assertEquals(Color.Transparent, resolveFallbackTint(scope))
+    }
 }

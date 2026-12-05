@@ -13,7 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,19 +33,26 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import nl.nanartravel.app.AppContainer
+import nl.nanartravel.app.BuildConfig
+import nl.nanartravel.app.alerts.ActiveTripNavigation
+import nl.nanartravel.app.alerts.PlatformAlert
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.planning.withAccessLegs
 import nl.nanartravel.app.ui.StartAtCurrentLocationEffect
 import nl.nanartravel.app.ui.departures.DeparturesViewModel
+import nl.nanartravel.app.ui.journey.JourneyDetailSheet
 import nl.nanartravel.app.ui.design.LivingCanvas
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
-import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.design.rememberNanarPowerState
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.ui.kit.LiquidBanner
 import nl.nanartravel.app.ui.kit.LiquidNavBar
+import nl.nanartravel.app.ui.kit.LiquidSheetHost
 import nl.nanartravel.app.ui.kit.LiquidSheetScene
 import nl.nanartravel.app.ui.kit.LiquidSnackbar
+import nl.nanartravel.app.ui.kit.LiquidSnackbarState
 import nl.nanartravel.app.ui.kit.LiquidTab
 import nl.nanartravel.app.ui.kit.LocalDockHeightSink
 import nl.nanartravel.app.ui.kit.LocalLiquidSnackbar
@@ -54,6 +60,7 @@ import nl.nanartravel.app.ui.kit.liquidNavBarClearance
 import nl.nanartravel.app.ui.kit.rememberLiquidSnackbarState
 import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.liquid.LiquidLight
+import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.liquid.LocalGlassIntensity
 import nl.nanartravel.app.ui.liquid.LocalLiquidLight
 import nl.nanartravel.app.ui.liquid.rememberLiquidState
@@ -63,10 +70,17 @@ import nl.nanartravel.app.ui.motion.LocalEnvelopeHaptics
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.rememberAmbientClock
 import nl.nanartravel.app.ui.motion.rememberEnvelopeHaptics
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.planner.PlannerViewModel
 import nl.nanartravel.app.ui.saved.SavedViewModel
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
+import nl.nanartravel.app.ui.updates.UpdateSummaryLogic
+import nl.nanartravel.app.ui.updates.UpdateSummarySheet
+
+private class AddButtonOriginRef {
+    var rect: Rect? = null
+}
 
 @Composable
 fun AppShell(
@@ -75,6 +89,8 @@ fun AppShell(
     onCycleTheme: () -> Unit,
     openTripId: Long? = null,
     onTripOpened: () -> Unit = {},
+    openActiveTrip: Boolean = false,
+    onActiveTripOpened: () -> Unit = {},
     openTab: AppTab? = null,
     onTabOpened: () -> Unit = {},
     openRouteId: Long? = null,
@@ -111,6 +127,8 @@ fun AppShell(
                 dockHeightPx = dockHeightPx,
                 openTripId = openTripId,
                 onTripOpened = onTripOpened,
+                openActiveTrip = openActiveTrip,
+                onActiveTripOpened = onActiveTripOpened,
                 openTab = openTab,
                 onTabOpened = onTabOpened,
                 openRouteId = openRouteId,
@@ -130,6 +148,8 @@ private fun AppShellContent(
     dockHeightPx: MutableIntState,
     openTripId: Long?,
     onTripOpened: () -> Unit,
+    openActiveTrip: Boolean,
+    onActiveTripOpened: () -> Unit,
     openTab: AppTab?,
     onTabOpened: () -> Unit,
     openRouteId: Long?,
@@ -144,6 +164,7 @@ private fun AppShellContent(
             locationTracker = container.locationTracker,
             settings = container.settings,
             places = container.savedPlaces,
+            routeHistory = container.routeHistory,
         ),
     )
     val departuresVm: DeparturesViewModel = viewModel(
@@ -154,7 +175,11 @@ private fun AppShellContent(
         ),
     )
     val savedVm: SavedViewModel = viewModel(
-        factory = SavedViewModel.Factory(container.transit, container.savedRoutes),
+        factory = SavedViewModel.Factory(
+            transit = container.transit,
+            savedRepo = container.savedRoutes,
+            routeHistory = container.routeHistory,
+        ),
     )
     val tripsVm: ScheduledTripsViewModel = viewModel(
         factory = ScheduledTripsViewModel.Factory(container.scheduledTrips, container.notifier) {
@@ -164,7 +189,8 @@ private fun AppShellContent(
 
     var currentTab by rememberSaveable { mutableStateOf(LiquidTab.PLANNER) }
     var showAddRouteSheet by rememberSaveable { mutableStateOf(false) }
-    var addButtonOrigin by remember { mutableStateOf<Rect?>(null) }
+    var showActiveTripSheet by rememberSaveable { mutableStateOf(false) }
+    val addButtonOriginRef = remember { AddButtonOriginRef() }
 
     val scheduledTrips by tripsVm.trips.collectAsStateWithLifecycle()
     val activeTrip by container.activeTrip.active.collectAsStateWithLifecycle()
@@ -177,12 +203,32 @@ private fun AppShellContent(
     val permissions = rememberShellPermissionActions(container, tripsVm)
     val tripControls = rememberJourneyTripControls(container, tripsVm, scheduledTrips, activeTrip, permissions)
 
+    val hasDeepLink = ActiveTripNavigation.arrivedWithIntentTarget(
+        openTripId = openTripId,
+        openActiveTrip = openActiveTrip,
+        openRouteId = openRouteId,
+        hasOpenPlan = openPlan != null,
+        isNonPlannerTab = openTab != null && openTab != AppTab.PLANNER,
+    )
     StartAtCurrentLocationEffect(
         container = container,
         plannerVm = plannerVm,
-        arrivedWithDestination = openTripId != null || openRouteId != null || openPlan != null ||
-            (openTab != null && openTab != AppTab.PLANNER),
+        arrivedWithDestination = hasDeepLink,
     )
+    val initialLastSeenVersion = remember { container.settings.lastSeenUpdateVersionCode }
+    var showUpdateSummary by rememberSaveable {
+        mutableStateOf(UpdateSummaryLogic.shouldAutoShow(initialLastSeenVersion, BuildConfig.VERSION_CODE, hasDeepLink))
+    }
+
+    LaunchedEffect(openActiveTrip) {
+        val resolution = ActiveTripNavigation.resolve(openActiveTrip, container.activeTrip.active.value)
+        if (resolution.dismissPlannerSheet) plannerVm.dismissJourneyDetails()
+        if (resolution.openSheet) showActiveTripSheet = true
+        if (resolution.consumeRequest) onActiveTripOpened()
+    }
+    LaunchedEffect(activeTrip) {
+        if (activeTrip == null) showActiveTripSheet = false
+    }
 
     LaunchedEffect(openTab) {
         val tab = openTab ?: return@LaunchedEffect
@@ -208,14 +254,115 @@ private fun AppShellContent(
     }
 
     val requestedTrip = openTripId?.let { id -> scheduledTrips.firstOrNull { it.id == id } }
-    val tabLiquidStates = LiquidTab.entries.associateWith { tab ->
-        key(tab) { rememberLiquidState() }
+    val plannerLiquid = rememberLiquidState()
+    val departuresLiquid = rememberLiquidState()
+    val savedLiquid = rememberLiquidState()
+    val settingsLiquid = rememberLiquidState()
+    val tabLiquidStates = remember(plannerLiquid, departuresLiquid, savedLiquid, settingsLiquid) {
+        mapOf(
+            LiquidTab.PLANNER to plannerLiquid,
+            LiquidTab.DEPARTURES to departuresLiquid,
+            LiquidTab.SAVED to savedLiquid,
+            LiquidTab.SETTINGS to settingsLiquid,
+        )
     }
+    val activeTabLiquid = tabLiquidStates[currentTab]
+    val shellBack = rememberShellBack(currentTab) { currentTab = LiquidTab.PLANNER }
+    val snackbarState = LocalLiquidSnackbar.current ?: rememberLiquidSnackbarState()
+    val sheetHost = remember { LiquidSheetHost() }
+    val onDismissAddRoute = remember { { showAddRouteSheet = false } }
+    val onSelectTab = remember { { tab: LiquidTab -> currentTab = tab } }
+    val onOpenAddRoute = remember(sheetHost) {
+        {
+            if (!sheetHost.reopenOrigin("saved_add_route")) {
+                showAddRouteSheet = true
+            }
+        }
+    }
+    val onAddBounds = remember(addButtonOriginRef) { { rect: Rect -> addButtonOriginRef.rect = rect } }
+
+    LiquidSheetScene(host = sheetHost, activeTabLiquid = activeTabLiquid) {
+        Box(modifier = Modifier.fillMaxSize().nanarScreenCanvas()) {
+                ShellTabHost(
+                    currentTab = currentTab,
+                    tabLiquidStates = tabLiquidStates,
+                    shellBack = shellBack,
+                    container = container,
+                    themeMode = themeMode,
+                    onCycleTheme = onCycleTheme,
+                    plannerVm = plannerVm,
+                    departuresVm = departuresVm,
+                    savedVm = savedVm,
+                    tripsVm = tripsVm,
+                    tripControls = tripControls,
+                    permissions = permissions,
+                    showAddRouteSheet = showAddRouteSheet,
+                    onDismissAddRouteSheet = onDismissAddRoute,
+                    addButtonOrigin = if (showAddRouteSheet) addButtonOriginRef.rect else null,
+                    requestedTrip = requestedTrip,
+                    onTripOpened = onTripOpened,
+                    onSelectTab = onSelectTab,
+                )
+
+                BottomChromeLayer(
+                    currentTab = currentTab,
+                    tabLiquidStates = tabLiquidStates,
+                    dockHeightPx = dockHeightPx,
+                    activeAlert = activeAlert,
+                    onDismissAlert = container.alertWatcher::dismiss,
+                    snackbarState = snackbarState,
+                    savedAlertCount = savedAlertCount,
+                    onSelectTab = onSelectTab,
+                    onAddRoute = onOpenAddRoute,
+                    onAddBoundsChanged = onAddBounds,
+                )
+
+                ActiveTripNavigation.sheetJourney(showActiveTripSheet, activeTrip)?.let { runningJourney ->
+                    JourneyDetailSheet(
+                        journey = remember(runningJourney) { runningJourney.withAccessLegs() },
+                        onDismiss = { showActiveTripSheet = false },
+                        tripControls = tripControls,
+                        onReplanFrom = { station ->
+                            plannerVm.selectFromStation(station)
+                            plannerVm.resetToNow(TimeMode.DEPART)
+                            currentTab = LiquidTab.PLANNER
+                            showActiveTripSheet = false
+                        },
+                    )
+                }
+
+                if (showUpdateSummary && !showActiveTripSheet) {
+                    UpdateSummarySheet(
+                        lastSeenVersionCode = initialLastSeenVersion,
+                        currentVersionCode = BuildConfig.VERSION_CODE,
+                        onDismiss = {
+                            container.settings.markUpdateVersionSeen(BuildConfig.VERSION_CODE)
+                            showUpdateSummary = false
+                        },
+                    )
+                }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.BottomChromeLayer(
+    currentTab: LiquidTab,
+    tabLiquidStates: Map<LiquidTab, LiquidState>,
+    dockHeightPx: MutableIntState,
+    activeAlert: PlatformAlert?,
+    onDismissAlert: () -> Unit,
+    snackbarState: LiquidSnackbarState,
+    savedAlertCount: Int,
+    onSelectTab: (LiquidTab) -> Unit,
+    onAddRoute: () -> Unit,
+    onAddBoundsChanged: (Rect) -> Unit,
+) {
     val activeTabLiquid = tabLiquidStates[currentTab]
     var previousTab by remember { mutableStateOf(currentTab) }
     var activeTargetTab by remember { mutableStateOf(currentTab) }
     val tabBlend = remember { Animatable(1f) }
-    val reducedMotion = NanarDesign.reducedMotion
+    val reducedMotion = shouldSnapMotion()
     LaunchedEffect(currentTab, reducedMotion) {
         if (currentTab != previousTab) {
             if (activeTargetTab != previousTab && tabBlend.value > 0.5f) {
@@ -232,66 +379,39 @@ private fun AppShellContent(
     }
     val blendValue = if (activeTargetTab != currentTab) 0f else tabBlend.value
     val blendState = tabLiquidStates[previousTab]?.takeIf { previousTab != currentTab && blendValue < 0.999f }
-    val shellBack = rememberShellBack(currentTab) { currentTab = LiquidTab.PLANNER }
-    val snackbarState = LocalLiquidSnackbar.current ?: rememberLiquidSnackbarState()
 
-    LiquidSheetScene(activeTabLiquid = activeTabLiquid) {
-        Box(modifier = Modifier.fillMaxSize().nanarScreenCanvas()) {
-                ShellTabHost(
-                    currentTab = currentTab,
-                    tabLiquidStates = tabLiquidStates,
-                    shellBack = shellBack,
-                    container = container,
-                    themeMode = themeMode,
-                    onCycleTheme = onCycleTheme,
-                    plannerVm = plannerVm,
-                    departuresVm = departuresVm,
-                    savedVm = savedVm,
-                    tripsVm = tripsVm,
-                    tripControls = tripControls,
-                    permissions = permissions,
-                    showAddRouteSheet = showAddRouteSheet,
-                    onDismissAddRouteSheet = { showAddRouteSheet = false },
-                    addButtonOrigin = addButtonOrigin,
-                    requestedTrip = requestedTrip,
-                    onTripOpened = onTripOpened,
-                    onSelectTab = { currentTab = it },
-                )
-
-                BottomOverlayHost(
-                    currentTab = currentTab,
-                    dockHeightPx = dockHeightPx,
-                    overlayVisible = activeAlert != null || snackbarState.current != null,
-                ) {
-                    LiquidBanner(
-                        alert = activeAlert,
-                        onDismiss = container.alertWatcher::dismiss,
-                        liquidState = activeTabLiquid,
-                        blendState = blendState,
-                        blend = blendValue,
-                    )
-                    LiquidSnackbar(
-                        state = snackbarState,
-                        liquidState = activeTabLiquid,
-                        blendState = blendState,
-                        blend = blendValue,
-                    )
-                }
-
-                LiquidNavBar(
-                    currentTab = currentTab,
-                    savedAlertCount = savedAlertCount,
-                    onSelectTab = { currentTab = it },
-                    liquidState = activeTabLiquid,
-                    showAddRoute = currentTab == LiquidTab.SAVED,
-                    onAddRoute = { showAddRouteSheet = true },
-                    onAddBoundsChanged = { addButtonOrigin = it },
-                    blendState = blendState,
-                    blend = blendValue,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-        }
+    BottomOverlayHost(
+        currentTab = currentTab,
+        dockHeightPx = dockHeightPx,
+        overlayVisible = activeAlert != null || snackbarState.current != null,
+    ) {
+        LiquidBanner(
+            alert = activeAlert,
+            onDismiss = onDismissAlert,
+            liquidState = activeTabLiquid,
+            blendState = blendState,
+            blend = blendValue,
+        )
+        LiquidSnackbar(
+            state = snackbarState,
+            liquidState = activeTabLiquid,
+            blendState = blendState,
+            blend = blendValue,
+        )
     }
+
+    LiquidNavBar(
+        currentTab = currentTab,
+        savedAlertCount = savedAlertCount,
+        onSelectTab = onSelectTab,
+        liquidState = activeTabLiquid,
+        showAddRoute = currentTab == LiquidTab.SAVED,
+        onAddRoute = onAddRoute,
+        onAddBoundsChanged = onAddBoundsChanged,
+        blendState = blendState,
+        blend = blendValue,
+        modifier = Modifier.align(Alignment.BottomCenter),
+    )
 }
 
 @Composable
@@ -305,6 +425,7 @@ private fun BoxScope.BottomOverlayHost(
     val hasDock = currentTab == LiquidTab.PLANNER || currentTab == LiquidTab.DEPARTURES
     val gapPx = with(LocalDensity.current) { 8.dp.roundToPx() }
     val dockLiftPx = remember { Animatable(0f) }
+    val reducedMotion = shouldSnapMotion()
     var trackDock by remember { mutableStateOf(overlayVisible) }
     LaunchedEffect(overlayVisible) {
         if (overlayVisible) {
@@ -314,13 +435,13 @@ private fun BoxScope.BottomOverlayHost(
             trackDock = false
         }
     }
-    LaunchedEffect(trackDock, hasDock, gapPx) {
+    LaunchedEffect(trackDock, hasDock, gapPx, reducedMotion) {
         if (!trackDock) return@LaunchedEffect
         val initial = (if (hasDock) dockHeightPx.intValue + gapPx else 0).toFloat()
         dockLiftPx.snapTo(initial)
         snapshotFlow { if (hasDock) dockHeightPx.intValue + gapPx else 0 }
             .distinctUntilChanged()
-            .collectLatest { target -> dockLiftPx.animateTo(target.toFloat(), NanarSprings.calm()) }
+            .collectLatest { target -> dockLiftPx.animateTo(target.toFloat(), NanarSprings.calm(reducedMotion)) }
     }
     Column(
         modifier = Modifier

@@ -1,6 +1,19 @@
 package nl.nanartravel.app.ui.planner
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,9 +49,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,29 +62,37 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.model.AccessMode
 import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.repository.displayName
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
+import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.LiquidChip
 import nl.nanartravel.app.ui.kit.LiquidDock
 import nl.nanartravel.app.ui.kit.LiquidIconButton
+import nl.nanartravel.app.ui.kit.MorphSourceMode
+import nl.nanartravel.app.ui.kit.captureBounds
 import nl.nanartravel.app.ui.kit.modeIcon
+import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.TactileSize
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.motion.tactile
 
 @Composable
@@ -87,14 +111,15 @@ internal fun PlannerSearchDock(
     homePlace: Station?,
     workPlace: Station?,
     extraPlaces: List<Station> = emptyList(),
-    onPickFrom: () -> Unit,
-    onPickTo: () -> Unit,
+    placeLabels: Map<String, String> = emptyMap(),
+    onPickFrom: (Rect?) -> Unit,
+    onPickTo: (Rect?) -> Unit,
     onUseCurrentLocation: () -> Unit,
-    onQuickSelectPlace: (PlaceSlot) -> Unit,
+    onQuickSelectPlace: (PlaceSlot, Rect?) -> Unit,
     onQuickSelectExtraPlace: (Station) -> Unit = {},
     onSwap: () -> Unit,
-    onOpenTimeSheet: () -> Unit,
-    onOpenOptions: () -> Unit,
+    onOpenTimeSheet: (Rect?) -> Unit,
+    onOpenOptions: (Rect?) -> Unit,
     onStepMinutes: (Long) -> Unit,
     onToggleSave: () -> Unit,
     modifier: Modifier = Modifier,
@@ -108,13 +133,18 @@ internal fun PlannerSearchDock(
         modifier = modifier,
         compactContent = {
             val ls = currentLiquidStrings
-            val toLabel = if (toStation.isBlank) ls.destinationPlaceholder else toStation.shortName
+            val still = shouldSnapMotion()
+            val routeSummary = remember(fromStation, toStation, placeLabels, ls.destinationPlaceholder) {
+                val fromLabel = fromStation.displayName(placeLabels)
+                val toLabel = if (toStation.isBlank) ls.destinationPlaceholder else toStation.displayName(placeLabels)
+                "$fromLabel → $toLabel"
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "${fromStation.shortName} → $toLabel",
+                    text = routeSummary,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = c.textPrimary,
@@ -122,14 +152,20 @@ internal fun PlannerSearchDock(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 220.dp),
                 )
-                Text("· $departureLabel", style = MaterialTheme.typography.labelLarge, color = c.signal, maxLines = 1)
+                AnimatedContent(
+                    targetState = departureLabel,
+                    transitionSpec = { fadeIn(NanarSprings.calm(still)) togetherWith fadeOut(NanarSprings.calm(still)) },
+                    label = "compactDepLabel",
+                ) { shown ->
+                    Text("· $shown", style = MaterialTheme.typography.labelLarge, color = c.signal, maxLines = 1)
+                }
                 Icon(Icons.Rounded.ExpandLess, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
             }
         },
         expandedContent = {
             ExpandedSearchContent(
                 fromStation, toStation, timeLabel, isCustomTime, options, isSaved, homePlace, workPlace,
-                extraPlaces, onPickFrom, onPickTo, onUseCurrentLocation, onQuickSelectPlace,
+                extraPlaces, placeLabels, onPickFrom, onPickTo, onUseCurrentLocation, onQuickSelectPlace,
                 onQuickSelectExtraPlace, onSwap, onOpenTimeSheet, onOpenOptions, onStepMinutes, onToggleSave,
             )
         },
@@ -147,25 +183,54 @@ private fun ExpandedSearchContent(
     homePlace: Station?,
     workPlace: Station?,
     extraPlaces: List<Station> = emptyList(),
-    onPickFrom: () -> Unit,
-    onPickTo: () -> Unit,
+    placeLabels: Map<String, String> = emptyMap(),
+    onPickFrom: (Rect?) -> Unit,
+    onPickTo: (Rect?) -> Unit,
     onUseCurrentLocation: () -> Unit,
-    onQuickSelectPlace: (PlaceSlot) -> Unit,
+    onQuickSelectPlace: (PlaceSlot, Rect?) -> Unit,
     onQuickSelectExtraPlace: (Station) -> Unit = {},
     onSwap: () -> Unit,
-    onOpenTimeSheet: () -> Unit,
-    onOpenOptions: () -> Unit,
+    onOpenTimeSheet: (Rect?) -> Unit,
+    onOpenOptions: (Rect?) -> Unit,
     onStepMinutes: (Long) -> Unit,
     onToggleSave: () -> Unit,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
-    var swapCount by remember { mutableIntStateOf(0) }
-    val rotation by animateFloatAsState(
-        targetValue = swapCount * 180f,
-        animationSpec = NanarSprings.bouncy(NanarDesign.reducedMotion),
-        label = "swapRotation",
-    )
+    val still = shouldSnapMotion()
+    val swapRotation = remember { Animatable(0f) }
+    var swapTrigger by remember { mutableIntStateOf(0) }
+    var swapTurns by remember { mutableIntStateOf(0) }
+    LaunchedEffect(swapTrigger) {
+        if (swapTrigger == 0) return@LaunchedEffect
+        if (still) {
+            swapTurns = 0
+            swapRotation.snapTo(0f)
+        } else {
+            swapTurns++
+            swapRotation.animateTo(swapTurns * 180f, NanarSprings.bouncy())
+            swapTurns = 0
+            swapRotation.snapTo(0f)
+        }
+    }
+    val savePop = remember { Animatable(1f) }
+    var seenSaved by remember { mutableStateOf(isSaved) }
+    LaunchedEffect(isSaved, still) {
+        if (seenSaved != isSaved) {
+            seenSaved = isSaved
+            if (still) {
+                savePop.snapTo(1f)
+            } else {
+                savePop.snapTo(if (isSaved) 1.24f else 0.86f)
+                savePop.animateTo(1f, NanarSprings.bouncy())
+            }
+        }
+    }
+    val saveBg by animateColorAsState(if (isSaved) c.amberContainer else c.cardElevated, NanarSprings.calm(still), label = "dockSaveBg")
+    val saveTint by animateColorAsState(if (isSaved) c.amber else c.textSecondary, NanarSprings.calm(still), label = "dockSaveTint")
+    val fromBounds = remember { BoundsCapture() }
+    val toBounds = remember { BoundsCapture() }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -173,42 +238,102 @@ private fun ExpandedSearchContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                StationFieldRow2(s.fromLabel, fromStation, c.signal, onPickFrom)
+                StationFieldRow2(
+                    label = s.fromLabel,
+                    station = fromStation,
+                    dotColor = c.signal,
+                    onClick = { onPickFrom(fromBounds.boundsInRoot()) },
+                    customLabel = placeLabels[fromStation.id],
+                    slideDir = 1,
+                    modifier = Modifier.captureBounds(fromBounds).morphSource("planner_from", MorphSourceMode.Recess),
+                )
                 HorizontalDivider(modifier = Modifier.padding(start = 20.dp), color = c.hairline, thickness = 0.75.dp)
                 StationFieldRow2(
                     label = s.toLabel,
                     station = toStation,
                     dotColor = c.amber,
-                    onClick = onPickTo,
+                    onClick = { onPickTo(toBounds.boundsInRoot()) },
                     placeholder = currentLiquidStrings.destinationPlaceholder,
+                    customLabel = placeLabels[toStation.id],
+                    slideDir = -1,
+                    modifier = Modifier.captureBounds(toBounds).morphSource("planner_to", MorphSourceMode.Recess),
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LiquidIconButton(
                     icon = Icons.Rounded.SwapVert,
                     contentDescription = s.swapLabel,
-                    onClick = { swapCount++; onSwap() },
+                    onClick = {
+                        swapTrigger++
+                        onSwap()
+                    },
                     tint = c.signal,
                     modifier = Modifier
                         .background(c.signalContainer, Capsule)
-                        .graphicsLayer { rotationZ = rotation },
+                        .graphicsLayer { rotationZ = swapRotation.value },
                 )
-                LiquidIconButton(
-                    icon = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = if (isSaved) s.routeSavedLabel else s.saveRouteLabel,
+                DockSaveRouteButton(
+                    isSaved = isSaved,
+                    bg = saveBg,
+                    tint = saveTint,
+                    scale = { savePop.value },
+                    still = still,
                     onClick = onToggleSave,
-                    tint = if (isSaved) c.amber else c.textSecondary,
-                    modifier = Modifier.background(if (isSaved) c.amberContainer else c.cardElevated, Capsule),
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
         QuickPlacesRow2(
-            fromStation, toStation, options, homePlace, workPlace, extraPlaces,
+            fromStation, toStation, options, homePlace, workPlace, extraPlaces, placeLabels,
             onUseCurrentLocation, onQuickSelectPlace, onQuickSelectExtraPlace, onOpenOptions,
         )
         Spacer(Modifier.height(8.dp))
         TimeStepperRow2(timeLabel, isCustomTime, onStepMinutes, onOpenTimeSheet)
+    }
+}
+
+@Composable
+private fun DockSaveRouteButton(
+    isSaved: Boolean,
+    bg: Color,
+    tint: Color,
+    scale: () -> Float,
+    still: Boolean,
+    onClick: () -> Unit,
+) {
+    val s = currentStrings
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(48.dp)
+            .tactile(interactionSource, TactileSize.Control, NanarHaptic.Press)
+            .clip(Capsule)
+            .background(bg, Capsule)
+            .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedContent(
+            targetState = isSaved,
+            transitionSpec = {
+                if (still) fadeIn(snap()) togetherWith fadeOut(snap())
+                else (scaleIn(NanarSprings.bouncy(), initialScale = 0.65f) + fadeIn(NanarSprings.calm())) togetherWith
+                    (scaleOut(NanarSprings.snappyMicro(), targetScale = 0.72f) + fadeOut(NanarSprings.calm()))
+            },
+            label = "dockBookmarkIcon",
+            modifier = Modifier.graphicsLayer {
+                val sc = scale()
+                scaleX = sc
+                scaleY = sc
+            },
+        ) { saved ->
+            Icon(
+                imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                contentDescription = if (saved) s.routeSavedLabel else s.saveRouteLabel,
+                tint = tint,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
@@ -218,12 +343,23 @@ private fun StationFieldRow2(
     station: Station,
     dotColor: Color,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     placeholder: String = "",
+    customLabel: String? = null,
+    slideDir: Int = 1,
 ) {
     val c = NanarDesign.colors
+    val still = shouldSnapMotion()
     val interactionSource = remember { MutableInteractionSource() }
+    val displayText = when {
+        station.isBlank -> placeholder
+        !customLabel.isNullOrBlank() && !customLabel.equals(station.shortName, ignoreCase = true) ->
+            "$customLabel · ${station.shortName}"
+        !customLabel.isNullOrBlank() -> customLabel
+        else -> station.name
+    }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .tactile(interactionSource, TactileSize.Card, NanarHaptic.Press)
             .clip(ChipShape)
@@ -235,13 +371,26 @@ private fun StationFieldRow2(
         Box(modifier = Modifier.size(9.dp).background(dotColor, Capsule))
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            Text(
-                text = if (station.isBlank) placeholder else station.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (station.isBlank) c.textTertiary else c.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            AnimatedContent(
+                targetState = displayText to station.isBlank,
+                transitionSpec = {
+                    if (still) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (slideInVertically(NanarSprings.fluidMorph()) { (it / 3) * slideDir } + fadeIn(NanarSprings.calm())) togetherWith
+                            (slideOutVertically(NanarSprings.fluidMorph()) { -(it / 3) * slideDir } + fadeOut(NanarSprings.calm()))
+                    }
+                },
+                label = "stationFieldText",
+            ) { (text, isBlank) ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (isBlank) c.textTertiary else c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (station.isCurrentLocation && station.location == null) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = c.signal, strokeWidth = 2.dp)
@@ -264,24 +413,28 @@ private fun QuickPlacesRow2(
     homePlace: Station?,
     workPlace: Station?,
     extraPlaces: List<Station>,
+    placeLabels: Map<String, String>,
     onUseCurrentLocation: () -> Unit,
-    onQuickSelectPlace: (PlaceSlot) -> Unit,
+    onQuickSelectPlace: (PlaceSlot, Rect?) -> Unit,
     onQuickSelectExtraPlace: (Station) -> Unit,
-    onOpenOptions: () -> Unit,
+    onOpenOptions: (Rect?) -> Unit,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
     val chipScroll = rememberScrollState()
+    val homeBounds = remember { BoundsCapture() }
+    val workBounds = remember { BoundsCapture() }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val placeCap = Modifier.widthIn(max = 160.dp)
         Row(
             modifier = Modifier
                 .weight(1f)
                 .padding(end = 8.dp)
-                .plannerFadingScrollEdges(chipScroll)
+                .plannerFadingScrollEdges(chipScroll, width = 18.dp)
                 .horizontalScroll(chipScroll),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -295,26 +448,29 @@ private fun QuickPlacesRow2(
             )
             val homeSelected = homePlace != null && (fromStation.id == homePlace.id || toStation.id == homePlace.id)
             LiquidChip(
-                text = homePlace?.shortName ?: s.homeLabel,
+                text = homePlace?.displayName(placeLabels) ?: s.homeLabel,
                 selected = homeSelected,
-                onClick = { onQuickSelectPlace(PlaceSlot.HOME) },
+                onClick = { onQuickSelectPlace(PlaceSlot.HOME, homeBounds.boundsInRoot()) },
+                modifier = placeCap.captureBounds(homeBounds).morphSource("planner_home_chip"),
                 leadingIcon = Icons.Rounded.Home,
                 leadingIconTint = if (homeSelected) c.onInk else c.signal,
             )
             val workSelected = workPlace != null && (fromStation.id == workPlace.id || toStation.id == workPlace.id)
             LiquidChip(
-                text = workPlace?.shortName ?: s.workLabel,
+                text = workPlace?.displayName(placeLabels) ?: s.workLabel,
                 selected = workSelected,
-                onClick = { onQuickSelectPlace(PlaceSlot.WORK) },
+                onClick = { onQuickSelectPlace(PlaceSlot.WORK, workBounds.boundsInRoot()) },
+                modifier = placeCap.captureBounds(workBounds).morphSource("planner_work_chip"),
                 leadingIcon = Icons.Rounded.Work,
                 leadingIconTint = if (workSelected) c.onInk else c.signal,
             )
             extraPlaces.forEach { place ->
                 val selected = fromStation.id == place.id || toStation.id == place.id
                 LiquidChip(
-                    text = place.shortName,
+                    text = place.displayName(placeLabels),
                     selected = selected,
                     onClick = { onQuickSelectExtraPlace(place) },
+                    modifier = placeCap,
                     leadingIcon = Icons.Rounded.Place,
                     leadingIconTint = if (selected) c.onInk else c.signal,
                 )
@@ -329,23 +485,34 @@ private fun OptionsPill2(
     firstMile: AccessMode,
     lastMile: AccessMode,
     changedCount: Int,
-    onOpenOptions: () -> Unit,
+    onOpenOptions: (Rect?) -> Unit,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val still = shouldSnapMotion()
     val interactionSource = remember { MutableInteractionSource() }
-    val bg = if (changedCount > 0) c.amberContainer else c.cardElevated
-    val fg = if (changedCount > 0) c.onAmberContainer else c.textPrimary
+    val pillBounds = remember { BoundsCapture() }
+    val active = changedCount > 0
+    val bg by animateColorAsState(if (active) c.amberContainer else c.cardElevated, NanarSprings.calm(still), label = "optBg")
+    val fg by animateColorAsState(if (active) c.onAmberContainer else c.textPrimary, NanarSprings.calm(still), label = "optFg")
+    val borderColor by animateColorAsState(
+        if (active) c.amber.copy(alpha = 0.42f) else c.hairline,
+        NanarSprings.calm(still),
+        label = "optBorder",
+    )
+    val onOpen = remember(onOpenOptions, pillBounds) { { onOpenOptions(pillBounds.boundsInRoot()) } }
     Box(
         modifier = Modifier
+            .captureBounds(pillBounds)
+            .morphSource("planner_options")
             .minimumInteractiveComponentSize()
             .height(40.dp)
             .tactile(interactionSource, TactileSize.Control, NanarHaptic.Press)
             .clip(Capsule)
             .background(bg, Capsule)
-            .border(0.75.dp, c.hairline, Capsule)
+            .border(0.75.dp, borderColor, Capsule)
             .semantics { contentDescription = s.optionsTitle }
-            .clickable(interactionSource, indication = null, role = Role.Button, onClick = onOpenOptions),
+            .clickable(interactionSource, indication = null, role = Role.Button, onClick = onOpen),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -354,15 +521,40 @@ private fun OptionsPill2(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Icon(Icons.Rounded.Tune, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-            Text(
-                text = if (changedCount > 0) "${s.optionsTitle} · $changedCount" else s.optionsTitle,
-                style = MaterialTheme.typography.labelLarge,
-                color = fg,
-                maxLines = 1,
-                softWrap = false,
-            )
-            listOf(firstMile, lastMile).filter { it != AccessMode.WALK }.distinct().forEach { mode ->
-                Icon(modeIcon(mode.legMode), contentDescription = s.label(mode), tint = fg, modifier = Modifier.size(15.dp))
+            AnimatedContent(
+                targetState = if (active) "${s.optionsTitle} · $changedCount" else s.optionsTitle,
+                transitionSpec = {
+                    if (still) fadeIn(snap()) togetherWith fadeOut(snap())
+                    else (slideInVertically(NanarSprings.fluidMorph()) { it / 3 } + fadeIn(NanarSprings.calm())) togetherWith
+                        (slideOutVertically(NanarSprings.fluidMorph()) { -it / 3 } + fadeOut(NanarSprings.calm()))
+                },
+                label = "optCountText",
+            ) { labelText ->
+                Text(
+                    text = labelText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = fg,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            AnimatedVisibility(
+                visible = firstMile != AccessMode.WALK,
+                enter = fadeIn(NanarSprings.calm(still)) + scaleIn(NanarSprings.iconPop(still), initialScale = 0.5f) +
+                    expandHorizontally(NanarSprings.fluidMorph(still)),
+                exit = fadeOut(NanarSprings.calm(still)) + scaleOut(NanarSprings.fluidMorph(still), targetScale = 0.5f) +
+                    shrinkHorizontally(NanarSprings.fluidMorph(still)),
+            ) {
+                Icon(modeIcon(firstMile.legMode), contentDescription = s.label(firstMile), tint = fg, modifier = Modifier.size(15.dp))
+            }
+            AnimatedVisibility(
+                visible = lastMile != AccessMode.WALK && lastMile != firstMile,
+                enter = fadeIn(NanarSprings.calm(still)) + scaleIn(NanarSprings.iconPop(still), initialScale = 0.5f) +
+                    expandHorizontally(NanarSprings.fluidMorph(still)),
+                exit = fadeOut(NanarSprings.calm(still)) + scaleOut(NanarSprings.fluidMorph(still), targetScale = 0.5f) +
+                    shrinkHorizontally(NanarSprings.fluidMorph(still)),
+            ) {
+                Icon(modeIcon(lastMile.legMode), contentDescription = s.label(lastMile), tint = fg, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -373,12 +565,38 @@ private fun TimeStepperRow2(
     timeLabel: String,
     isCustomTime: Boolean,
     onStepMinutes: (Long) -> Unit,
-    onOpenTimeSheet: () -> Unit,
+    onOpenTimeSheet: (Rect?) -> Unit,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val still = shouldSnapMotion()
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
-    val bg = if (isCustomTime) c.amberContainer else c.cardElevated
+    val timeBounds = remember { BoundsCapture() }
+    val pulseScale = remember { Animatable(1f) }
+    val nudgeX = remember { Animatable(0f) }
+    val bg by animateColorAsState(if (isCustomTime) c.amberContainer else c.cardElevated, NanarSprings.calm(still), label = "timeBg")
+    val iconTint by animateColorAsState(if (isCustomTime) c.amber else c.signal, NanarSprings.calm(still), label = "timeIcon")
+    val textColor by animateColorAsState(if (isCustomTime) c.onAmberContainer else c.textPrimary, NanarSprings.calm(still), label = "timeText")
+    val nudgePx = with(density) { 4.dp.toPx() }
+    val triggerStep: (Long) -> Unit = remember(onStepMinutes, still, nudgePx) {
+        { delta ->
+            onStepMinutes(delta)
+            if (!still) {
+                scope.launch {
+                    pulseScale.snapTo(1.045f)
+                    pulseScale.animateTo(1f, NanarSprings.bouncy())
+                }
+                scope.launch {
+                    nudgeX.snapTo(if (delta > 0) nudgePx else -nudgePx)
+                    nudgeX.animateTo(0f, NanarSprings.bouncy())
+                }
+            }
+        }
+    }
+    val stepEarlier = remember(triggerStep) { { triggerStep(-15) } }
+    val stepLater = remember(triggerStep) { { triggerStep(15) } }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -386,17 +604,24 @@ private fun TimeStepperRow2(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        TimeStepCapsule2(label = "−15 min", semanticsLabel = s.fifteenMinutesEarlier) { onStepMinutes(-15) }
+        TimeStepCapsule2(label = "−15 min", semanticsLabel = s.fifteenMinutesEarlier, onClick = stepEarlier)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .captureBounds(timeBounds)
+                .morphSource("planner_time")
+                .graphicsLayer {
+                    scaleX = pulseScale.value
+                    scaleY = pulseScale.value
+                    translationX = nudgeX.value
+                }
                 .tactile(interactionSource, TactileSize.Control, NanarHaptic.Press)
                 .clip(Capsule)
                 .background(bg, Capsule)
                 .border(0.75.dp, c.hairline, Capsule)
                 .semantics { contentDescription = s.chooseDateTime }
-                .clickable(interactionSource, indication = null, role = Role.Button, onClick = onOpenTimeSheet),
+                .clickable(interactionSource, indication = null, role = Role.Button) { onOpenTimeSheet(timeBounds.boundsInRoot()) },
             contentAlignment = Alignment.Center,
         ) {
             Row(
@@ -407,19 +632,19 @@ private fun TimeStepperRow2(
                 Icon(
                     imageVector = Icons.Rounded.Schedule,
                     contentDescription = null,
-                    tint = if (isCustomTime) c.amber else c.signal,
+                    tint = iconTint,
                     modifier = Modifier.size(16.dp),
                 )
                 RollingDigitsText(
                     text = timeLabel,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (isCustomTime) c.onAmberContainer else c.textPrimary,
+                    color = textColor,
                     modifier = Modifier.weight(1f, fill = false),
                 )
             }
         }
-        TimeStepCapsule2(label = "+15 min", semanticsLabel = s.fifteenMinutesLater) { onStepMinutes(15) }
+        TimeStepCapsule2(label = "+15 min", semanticsLabel = s.fifteenMinutesLater, onClick = stepLater)
     }
 }
 

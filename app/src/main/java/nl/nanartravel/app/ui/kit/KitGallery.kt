@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import java.time.LocalDateTime
@@ -42,20 +45,31 @@ import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.LivingCanvas
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarDesignTheme
+import nl.nanartravel.app.ui.design.NanarPowerState
 import nl.nanartravel.app.ui.liquid.liquefiable
 import nl.nanartravel.app.ui.liquid.rememberLiquidState
 
 @Composable
 private fun GalleryFrame(
     themeMode: ThemeMode,
+    glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
+    lowPower: Boolean = false,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    NanarDesignTheme(themeMode = themeMode) {
-        LivingCanvas(Modifier.fillMaxSize()) {
-            content()
+    val powerState = remember(lowPower) {
+        NanarPowerState(isOsBatterySaverInitial = lowPower, isManualLowPowerInitial = lowPower)
+    }
+    NanarDesignTheme(themeMode = themeMode, glassThemeStyle = glassThemeStyle, reducedMotion = reducedMotion) {
+        CompositionLocalProvider(LocalNanarPowerState provides powerState) {
+            LivingCanvas(Modifier.fillMaxSize()) {
+                content()
+            }
         }
     }
 }
@@ -450,4 +464,145 @@ fun KitGalleryDockMorphLightPreview() {
 @Composable
 fun KitGalleryDockMorphDarkPreview() {
     GalleryFrame(ThemeMode.DARK) { DockMorphShowcase() }
+}
+
+@Composable
+private fun LowPowerChromeShowcase() {
+    val tabLiquid = rememberLiquidState()
+    Box(Modifier.fillMaxSize()) {
+        LiquidViewingLayout(
+            title = "Departures",
+            compactTitle = "Departures · Near me",
+            tabLiquid = tabLiquid,
+            viewingContent = {
+                StatusBadge("10 departures cancelled", ok = false, severe = true)
+            },
+            bottomDock = { collapsed, expand ->
+                LiquidDock(
+                    collapsed = collapsed,
+                    onExpand = expand,
+                    liquidState = tabLiquid,
+                    compactContent = {
+                        Text("Near me", style = MaterialTheme.typography.labelLarge, color = NanarDesign.colors.textPrimary)
+                    },
+                    expandedContent = {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LiquidChip("Search station, bus...", onClick = {}, leadingIcon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
+                            LiquidChip("Near me", onClick = {}, selected = true)
+                        }
+                    },
+                )
+            },
+        ) {
+            items(6) { idx ->
+                LiquidCard(onClick = {}) {
+                    Text("21:${31 + idx}  Utrecht CS · Bus 341", style = MaterialTheme.typography.titleMedium, color = NanarDesign.colors.textPrimary)
+                    Text("Cancelled · Ina Boudier-Bakkerlaan", style = MaterialTheme.typography.bodySmall, color = NanarDesign.colors.delayRed)
+                }
+            }
+        }
+        LiquidNavBar(
+            currentTab = LiquidTab.DEPARTURES,
+            savedAlertCount = 2,
+            onSelectTab = {},
+            liquidState = tabLiquid,
+            showAddRoute = false,
+            onAddRoute = {},
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+@Preview(name = "Kit Low Power Petrol — Dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+fun KitGalleryLowPowerPetrolDarkPreview() {
+    GalleryFrame(ThemeMode.DARK, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
+        LowPowerChromeShowcase()
+    }
+}
+
+@Preview(name = "Kit Low Power Petrol — Light", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+fun KitGalleryLowPowerPetrolLightPreview() {
+    GalleryFrame(ThemeMode.LIGHT, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
+        LowPowerChromeShowcase()
+    }
+}
+
+@Composable
+private fun PopoverShowcase() {
+    val backdrop = rememberLiquidState()
+    var open by remember { mutableStateOf(true) }
+    val bellCapture = remember { BoundsCapture() }
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .liquefiable(backdrop)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LargeTitle(title = "Reisdetails")
+            repeat(3) {
+                LiquidCard {
+                    Text("14:32 -> 16:31 • IC 3954", style = MaterialTheme.typography.titleMedium, color = NanarDesign.colors.textPrimary)
+                    Text("Utrecht Centraal -> Van Vollenhovenlaan", style = MaterialTheme.typography.bodySmall, color = NanarDesign.colors.textSecondary)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LiquidButton("Start trip", onClick = {}, modifier = Modifier.weight(1f), liquidState = backdrop)
+            ControlCapsule(liquidState = backdrop) {
+                LiquidIconButton(Icons.Rounded.Refresh, "Refresh", onClick = {})
+                LiquidIconButton(Icons.Rounded.Bookmark, "Save", onClick = {})
+                LiquidIconButton(
+                    Icons.Rounded.Notifications,
+                    "Reminder",
+                    onClick = { open = !open },
+                    modifier = Modifier.captureBounds(bellCapture),
+                )
+            }
+        }
+        val density = LocalDensity.current
+        val previewAnchor = with(density) { Rect(350.dp.toPx(), 840.dp.toPx(), 398.dp.toPx(), 888.dp.toPx()) }
+        LiquidPopover(
+            visible = open,
+            anchorBounds = bellCapture.boundsInRoot() ?: previewAnchor,
+            onDismissRequest = { open = false },
+            liquidState = backdrop,
+            paneTitle = "Departure reminder",
+        ) {
+            Text("Departure reminder", style = MaterialTheme.typography.titleSmall, color = NanarDesign.colors.textPrimary)
+            Spacer(Modifier.height(6.dp))
+            LiquidSegmented(
+                options = listOf("Off", "5 min", "10 min", "15 min"),
+                selected = "10 min",
+                label = { it },
+                onSelect = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Kit LiquidPopover — Dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+fun KitGalleryPopoverDarkPreview() {
+    GalleryFrame(ThemeMode.DARK, GlassThemeStyle.PETROL) { PopoverShowcase() }
+}
+
+@Preview(name = "Kit LiquidPopover Low Power — Dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+fun KitGalleryPopoverLowPowerDarkPreview() {
+    GalleryFrame(ThemeMode.DARK, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) { PopoverShowcase() }
 }

@@ -1,9 +1,16 @@
 package nl.nanartravel.app.ui.map
 
 import androidx.compose.runtime.Immutable
+import kotlin.math.PI
+import kotlin.math.atan
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.min
+import kotlin.math.tan
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
+import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.TransitMode
 
 enum class RouteSegmentStyle { RAIL, BUS, WALK, BIKE }
@@ -59,7 +66,54 @@ data class LiveVehicleMarker(
     val position: GeoPoint,
     val bearing: Float = 0f,
     val lineName: String? = null,
+    val legIndex: Int? = null,
+    val mode: TransitMode? = null,
+    val operator: Operator? = null,
+    val brandColor: Long? = null,
+    val operatorName: String? = null,
+    val trainType: String? = null,
 )
+
+/** Center coordinate and Web Mercator zoom level fitted for a route or leg viewport. */
+@Immutable
+data class OverviewCamera(
+    val center: GeoPoint,
+    val zoom: Float,
+)
+
+/** Computes a Web Mercator center and zoom fitting [points] into a [widthPx]x[heightPx] viewport. */
+fun overviewCameraFor(
+    points: List<GeoPoint>,
+    widthPx: Int,
+    heightPx: Int,
+    paddingPx: Int,
+    density: Float,
+): OverviewCamera {
+    if (points.isEmpty()) return OverviewCamera(GeoPoint(52.1326, 5.2913), 7.5f)
+    val minLat = points.minOf { it.lat.coerceIn(-85.0511, 85.0511) }
+    val maxLat = points.maxOf { it.lat.coerceIn(-85.0511, 85.0511) }
+    val minLng = points.minOf { it.lng }
+    val maxLng = points.maxOf { it.lng }
+    val minY = mercatorY(minLat)
+    val maxY = mercatorY(maxLat)
+    val latFraction = ((maxY - minY) / (2.0 * PI)).coerceAtLeast(0.0)
+    val lngFraction = ((maxLng - minLng) / 360.0).coerceAtLeast(0.0)
+    val midY = (minY + maxY) / 2.0
+    val centerLat = Math.toDegrees(2.0 * atan(exp(midY)) - PI / 2.0)
+    val centerLng = (minLng + maxLng) / 2.0
+    if (latFraction < 1e-7 && lngFraction < 1e-7) {
+        return OverviewCamera(GeoPoint(centerLat, centerLng), 15.5f)
+    }
+    val worldPx = 256.0 * density.coerceAtLeast(1f)
+    val safePad = minOf(paddingPx.coerceAtLeast(0), widthPx.coerceAtLeast(0) / 3, heightPx.coerceAtLeast(0) / 3)
+    val usableW = (widthPx - 2 * safePad).coerceAtLeast(1)
+    val usableH = (heightPx - 2 * safePad).coerceAtLeast(1)
+    val latZoom = if (latFraction > 1e-7) ln(usableH / (worldPx * latFraction)) / ln(2.0) else 17.0
+    val lngZoom = if (lngFraction > 1e-7) ln(usableW / (worldPx * lngFraction)) / ln(2.0) else 17.0
+    return OverviewCamera(GeoPoint(centerLat, centerLng), min(latZoom, lngZoom).toFloat().coerceIn(3f, 17f))
+}
+
+private fun mercatorY(lat: Double): Double = ln(tan(PI / 4.0 + Math.toRadians(lat) / 2.0))
 
 /** One train as the live feed reports it. [heading] is null when the feed leaves it out. */
 @Immutable
@@ -107,8 +161,8 @@ fun liveVehiclesOf(
     now: java.time.LocalDateTime,
     vehicles: Map<String, GeoPoint> = emptyMap(),
     vehicleHeadings: Map<String, Float> = emptyMap(),
-): List<LiveVehicleMarker> = journey.legs.mapNotNull { leg ->
-    if (!leg.isTransit) return@mapNotNull null
+): List<LiveVehicleMarker> = journey.legs.mapIndexedNotNull { index, leg ->
+    if (!leg.isTransit) return@mapIndexedNotNull null
     val start = leg.from.location
     val end = leg.to.location
     val points = leg.shape.takeIf { it.size >= 2 }
@@ -117,18 +171,34 @@ fun liveVehiclesOf(
     if (livePos != null) {
         val explicitHeading = leg.trainNumber.let { vehicleHeadings[it] }
         val fallbackBearing = if (points.size >= 2) headingAlongPath(points, livePos) else 0f
-        return@mapNotNull LiveVehicleMarker(
+        return@mapIndexedNotNull LiveVehicleMarker(
             position = livePos,
             bearing = explicitHeading?.let { ((it % 360f) + 360f) % 360f } ?: fallbackBearing,
             lineName = leg.lineName,
+            legIndex = index,
+            mode = leg.mode,
+            operator = leg.operator,
+            brandColor = leg.brandColor,
+            operatorName = leg.operatorName,
+            trainType = leg.trainType,
         )
     }
-    val progress = legProgressAt(leg, now) ?: return@mapNotNull null
-    if (points.size < 2) return@mapNotNull null
+    val progress = legProgressAt(leg, now) ?: return@mapIndexedNotNull null
+    if (points.size < 2) return@mapIndexedNotNull null
     val pos = pointAlong(points, progress.toDouble())
     val nextPos = pointAlong(points, (progress + 0.05f).toDouble().coerceAtMost(1.0))
     val bearing = if (pos != nextPos) computeCompassBearing(pos, nextPos) else headingAlongPath(points, pos)
-    LiveVehicleMarker(position = pos, bearing = bearing, lineName = leg.lineName)
+    LiveVehicleMarker(
+        position = pos,
+        bearing = bearing,
+        lineName = leg.lineName,
+        legIndex = index,
+        mode = leg.mode,
+        operator = leg.operator,
+        brandColor = leg.brandColor,
+        operatorName = leg.operatorName,
+        trainType = leg.trainType,
+    )
 }
 
 internal fun headingAlongPath(points: List<GeoPoint>, at: GeoPoint): Float {

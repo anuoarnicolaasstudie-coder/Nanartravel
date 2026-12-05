@@ -10,6 +10,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import nl.nanartravel.app.NanartravelApplication
 import nl.nanartravel.app.widget.Widgets
@@ -30,10 +33,16 @@ class TripCheckWorker(context: Context, params: WorkerParameters) : CoroutineWor
         Widgets.updateAll(applicationContext, container)
         if (routes.isEmpty() && soon.isEmpty()) return Result.success()
         container.alertWatcher.check(routes, now)
-        for (trip in soon) {
-            val live = liveVersionOf(trip.journey, container) ?: continue
-            val label = "${trip.journey.from.shortName} → ${trip.journey.to.shortName}"
-            container.alertWatcher.checkJourney(label, live, now)
+        if (soon.isNotEmpty()) {
+            coroutineScope {
+                soon.map { trip ->
+                    async {
+                        val live = liveVersionOf(trip.journey, container) ?: return@async
+                        val label = "${trip.journey.from.shortName} → ${trip.journey.to.shortName}"
+                        container.alertWatcher.checkJourney(label, live, now)
+                    }
+                }.awaitAll()
+            }
         }
         return Result.success()
     }

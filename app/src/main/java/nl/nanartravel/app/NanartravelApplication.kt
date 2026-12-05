@@ -35,9 +35,11 @@ import nl.nanartravel.app.data.remote.NsTrainInfoService
 import nl.nanartravel.app.data.remote.OvApiService
 import nl.nanartravel.app.data.remote.TransitousApiService
 import nl.nanartravel.app.data.repository.LiveTransitRepository
+import nl.nanartravel.app.data.repository.RouteHistoryRepository
 import nl.nanartravel.app.data.repository.SavedPlaces
 import nl.nanartravel.app.data.repository.SavedRouteRepository
 import nl.nanartravel.app.data.repository.SharedPrefsPlaceStore
+import nl.nanartravel.app.data.repository.SharedPrefsRouteHistoryStore
 import nl.nanartravel.app.data.repository.ScheduledTripRepository
 import nl.nanartravel.app.data.repository.SettingsRepository
 import nl.nanartravel.app.data.repository.TransitRepository
@@ -58,13 +60,16 @@ class AppContainer(context: Context) {
     )
     val settings = SettingsRepository(context)
     val savedPlaces = SavedPlaces(SharedPrefsPlaceStore(context))
+    val routeHistory = RouteHistoryRepository(SharedPrefsRouteHistoryStore(context))
     val transit: TransitRepository = LiveTransitRepository(
         nsApi = NsApiService.create(languageProvider = { settings.language.value.code }),
         transitousApi = TransitousApiService.create(),
         ovApi = OvApiService.create(),
     )
     val planner = JourneyPlanner(transit)
-    val trainInfo = NsTrainInfoService.create(languageProvider = { settings.language.value.code })
+    val trainInfo: NsTrainInfoService = nl.nanartravel.app.data.remote.CachingNsTrainInfoService(
+        NsTrainInfoService.create(languageProvider = { settings.language.value.code }),
+    )
     val trackShapes = nl.nanartravel.app.data.remote.NsTrackShapeLoader(trainInfo)
     private val database = Room.databaseBuilder(context, NanartravelDatabase::class.java, "nanartravel.db")
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
@@ -113,6 +118,7 @@ class NanartravelApplication : Application() {
         // Only while the app is on screen: a poll every 30 seconds in the background costs battery and data.
         container.appScope.launch {
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                container.routeHistory.pruneExpired()
                 container.alertWatcher.watch()
             }
         }

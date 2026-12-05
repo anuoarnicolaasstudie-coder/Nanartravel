@@ -21,8 +21,10 @@ import nl.nanartravel.app.ui.i18n.tripLive
  */
 internal object TripNotifications {
     const val CHANNEL_ID = "trip_live"
+    const val ALIGHTING_CHANNEL_ID = "alighting_reminders"
     const val NOTIFICATION_ID = 4_242
     const val ARRIVED_ID = 4_244
+    const val ALIGHTING_ID = 4_245
 
     fun build(context: Context, live: TripLive, s: AppStrings, actions: TripActions): Notification {
         live.missed?.let { return TripMissedNotifications.live(context, it, s, actions) }
@@ -33,12 +35,13 @@ internal object TripNotifications {
             .setProgressPoints(track.points.map { ProgressStyle.Point(it.position).setColor(it.color.toInt()) })
             .setProgress(track.progress)
             .setStyledByProgress(true)
-            .setProgressTrackerIcon(TripIcons.tracker(context, track.mode, track.color))
+            .setProgressTrackerIcon(TripIcons.tracker(context, track))
             .setProgressEndIcon(TripIcons.destination(context))
         // The ride in the header, as a ride app shows its car: the one being travelled, or the next one to catch.
         val ride = live.journey.transitLegs.firstOrNull { it.actualArrival.isAfter(live.now) }
-        val hero = ride?.let { TripIcons.hero(context, it.mode, TripTracks.colorOf(it)) }
+        val hero = ride?.let { TripIcons.hero(context, it) }
         val builder = base(context, s)
+            .setContentIntent(TripIntents.openActiveTrip(context))
             .setLargeIcon(hero)
             .setContentTitle(content.title)
             .setContentText(content.text)
@@ -71,6 +74,27 @@ internal object TripNotifications {
             .setTimeoutAfter(ARRIVED_VISIBLE_MS)
         notify(context, ARRIVED_ID, builder.build())
     }
+
+    /** Heads-up ping reminding the traveller that the next stop is where they need to get off. */
+    fun showAlighting(context: Context, trigger: AlightingTrigger, s: AppStrings) {
+        val text = AlightingReminders.formatText(trigger, s)
+        val hero = TripIcons.hero(context, trigger.leg)
+        val notification = base(context, s, ALIGHTING_CHANNEL_ID)
+            .setContentIntent(TripIntents.openActiveTrip(context))
+            .setLargeIcon(hero)
+            .setContentTitle(text.title)
+            .setContentText(text.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text.text))
+            .setSubText(s.tripLive.channelAlightingName)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        // Cancel any previous leg's ping first so a new leg always rings/vibrates cleanly.
+        cancelAlighting(context)
+        notify(context, ALIGHTING_ID, notification)
+    }
+
+    fun cancelAlighting(context: Context) = NotificationManagerCompat.from(context).cancel(ALIGHTING_ID)
 
     fun base(context: Context, s: AppStrings, channel: String = CHANNEL_ID): NotificationCompat.Builder =
         NotificationCompat.Builder(context, channel)

@@ -167,4 +167,40 @@ class TransitousMappersTest {
         assertEquals(0xFF0066CCL, journey.legs.single().brandColor)
         assertEquals(0xFFFFFFFFL, journey.legs.single().onBrandColor)
     }
+
+    @Test
+    fun distinctSameMinuteItinerariesGetUniqueStableIdsAndStopCancellationDropsTrip() {
+        val altLeg = trainLeg.copy(
+            routeShortName = "Sprinter",
+            endTime = "2026-11-05T07:12:00Z",
+        )
+        val j1 = TransitousMappers.mapItinerary(TransitousItineraryDto(legs = listOf(trainLeg)), ut, ehv) { null }!!
+        val j2 = TransitousMappers.mapItinerary(TransitousItineraryDto(legs = listOf(altLeg)), ut, ehv) { null }!!
+        assertFalse("Distinct routes departing at the same minute must not share IDs", j1.id == j2.id)
+
+        // Same route with live delay keeps the same ID because ID is based on planned times.
+        val delayedLeg = trainLeg.copy(
+            scheduledStartTime = "2026-11-05T06:09:00Z",
+            startTime = "2026-11-05T06:15:00Z",
+            scheduledEndTime = "2026-11-05T06:58:00Z",
+            endTime = "2026-11-05T07:04:00Z",
+        )
+        val j1Delayed = TransitousMappers.mapItinerary(TransitousItineraryDto(legs = listOf(delayedLeg)), ut, ehv) { null }!!
+        assertEquals(j1.id, j1Delayed.id)
+
+        val stopCancelled = trainLeg.copy(from = trainLeg.from!!.copy(cancelled = true))
+        assertNull(TransitousMappers.mapItinerary(TransitousItineraryDto(legs = listOf(stopCancelled)), ut, ehv) { null })
+    }
+
+    @Test
+    fun ovApiParsesSideCodeAndHandlesJsonNullSafely() {
+        val stop = Station("nl-1", "Rijksmuseum", "Rijksmuseum", isBusStop = true)
+        val json = """{"30001":{"Passes":{"a":{"TargetDepartureTime":"2026-11-05T11:42:00",
+            "ExpectedDepartureTime":null,"LinePublicNumber":"2","DestinationName50":"Centraal",
+            "TransportType":"TRAM","DataOwnerCode":"GVB","SideCode":"B","TripStopStatus":"PLANNED"}}}}"""
+        val board = OvApiService.parseStopDepartures(com.google.gson.JsonParser.parseString(json).asJsonObject, stop)
+        assertEquals(1, board.size)
+        assertEquals("B", board.single().platform)
+        assertEquals("Tram 2", board.single().lineName)
+    }
 }

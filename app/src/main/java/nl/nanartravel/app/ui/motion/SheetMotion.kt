@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -19,14 +21,21 @@ import kotlinx.coroutines.launch
 class SheetMotion(
     private val scope: CoroutineScope,
     /** The sheet grows out of a control on the screen (and folds back into it) instead of rising from below. */
-    private val morphs: Boolean = false,
-    private val reducedMotion: Boolean = false,
+    morphs: Boolean = false,
+    reducedMotion: Boolean = false,
+    private val usePageSprings: Boolean = false,
     private val onThreshold: () -> Unit,
 ) {
-    val offset = Animatable(0f)
+    var morphs: Boolean = morphs
+        private set
+
+    var reducedMotion: Boolean = reducedMotion
+        private set
+
+    val offset = Animatable(0f, visibilityThreshold = OFFSET_VISIBILITY_THRESHOLD)
 
     /** 0 folded into its origin to 1 fully the sheet. Always 1 for a sheet without an origin. */
-    val morph = Animatable(if (morphs) 0f else 1f)
+    val morph = Animatable(if (morphs) 0f else 1f, visibilityThreshold = MORPH_VISIBILITY_THRESHOLD)
 
     var height by mutableFloatStateOf(0f)
         private set
@@ -45,7 +54,11 @@ class SheetMotion(
     /** How far a back gesture has pulled the sheet, 0 to 1. */
     var back by mutableFloatStateOf(0f)
 
+    private var closeStartScale by mutableFloatStateOf(1f)
+
     private var pastThreshold = false
+
+    private var activeJob: Job? = null
 
     /** Where the finger has put the sheet. Several moves can arrive before the offset catches up within one frame. */
     private var dragTarget: Float? = null
@@ -54,19 +67,61 @@ class SheetMotion(
     val position: Float
         get() = dragTarget ?: offset.value
 
+    /** Continuous morph progress folding predictive-back pull into the origin trajectory with zero jump. */
+    val effectiveMorph: Float
+        get() = (morph.value * (1f - BACK_MORPH_PULL * back.coerceIn(0f, 1f))).coerceAtLeast(0f)
+
+    /** Visual vertical offset during drag and morph-back close: guaranteed 0px when [effectiveMorph] reaches 0. */
+    val visualOffset: Float
+        get() = if (morphs && closing) offset.value * effectiveMorph.coerceIn(0f, 1f) else offset.value
+
     /** 0 hidden to 1 open: what dims, blurs and shrinks the screen behind. */
     val progress: Float
-        get() = if (!opened || height <= 0f) 0f else (1f - offset.value / height).coerceIn(0f, 1f) * morph.value
+        get() {
+            if (!opened || height <= 0f) return 0f
+            val m = effectiveMorph.coerceIn(0f, 1f)
+            return if (closing && morphs) {
+                (m * closeStartScale).coerceIn(0f, 1f)
+            } else {
+                (1f - offset.value / height).coerceIn(0f, 1f) * m
+            }
+        }
 
-    /** The sheet's size is known: the first time, it rises from below. [hiddenAt] includes the space under it. */
+    /**
+     * Updates [morphs] and [reducedMotion] in place (e.g. when Low Power Mode toggles while open)
+     * without recreating [SheetMotion] or losing [opened]/[height]. Snaps any in-flight open motion
+     * to rest when [reducedMotion] turns on.
+     */
+    fun updateMotionMode(morphs: Boolean, reducedMotion: Boolean) {
+        this.morphs = morphs
+        this.reducedMotion = reducedMotion
+        if (reducedMotion && opened && !closing && dragTarget == null &&
+            (offset.isRunning || morph.isRunning || offset.value != 0f || morph.value != 1f)
+        ) {
+            scope.launch {
+                if (!closing && dragTarget == null) {
+                    offset.snapTo(0f)
+                    morph.snapTo(1f)
+                }
+            }
+        }
+    }
+
+    /** The sheet's size is known: the first time, it rises from below or morphs from its origin. [hiddenAt] includes space under it. */
     fun measured(hiddenAt: Float) {
         val first = height <= 0f
         height = hiddenAt
-        if (!first) return
-        scope.launch {
+        if (!first || closing) return
+        activeJob?.cancel()
+        activeJob = scope.launch {
             if (morphs) {
                 opened = true
-                if (reducedMotion) morph.snapTo(1f) else morph.animateTo(1f, NanarSprings.fluidMorph())
+                if (reducedMotion) {
+                    morph.snapTo(1f)
+                } else {
+                    val spec = if (usePageSprings) NanarSprings.pageMorph<Float>() else NanarSprings.liquidBubble()
+                    morph.animateTo(1f, spec)
+                }
             } else {
                 offset.snapTo(if (reducedMotion) 0f else hiddenAt)
                 opened = true
@@ -99,32 +154,99 @@ class SheetMotion(
         if (closesOnRelease(at, height, velocity)) {
             close(velocity, onClosed)
         } else {
-            scope.launch {
+            activeJob?.cancel()
+            activeJob = scope.launch {
                 if (reducedMotion) offset.snapTo(0f) else offset.animateTo(0f, NanarSprings.settle(), velocity)
             }
         }
     }
 
+    /** Reverses an in-flight close back to resting open, preserving spring velocity and aborting dismiss. */
+    fun reopen(): Boolean {
+        if (!closing || closed || !opened) return false
+        closing = false
+        val startBack = back.coerceIn(0f, 1f)
+        activeJob?.cancel()
+        activeJob = scope.launch {
+            if (morphs) {
+                if (startBack > 0.001f) {
+                    val handoff = (morph.value * (1f - BACK_MORPH_PULL * startBack)).coerceIn(0f, 1f)
+                    morph.snapTo(handoff)
+                }
+                back = 0f
+                if (reducedMotion) {
+                    offset.snapTo(0f)
+                    morph.snapTo(1f)
+                } else {
+                    val openSpec = if (usePageSprings) NanarSprings.pageMorph<Float>() else NanarSprings.liquidBubble()
+                    coroutineScope {
+                        if (offset.value != 0f) launch { offset.animateTo(0f, NanarSprings.settle()) }
+                        morph.animateTo(1f, openSpec)
+                    }
+                }
+            } else {
+                back = 0f
+                if (reducedMotion) offset.snapTo(0f) else offset.animateTo(0f, NanarSprings.settle())
+            }
+        }
+        return true
+    }
+
     /**
-     * Slides the sheet away, carrying [velocity], then runs [then]. A sheet with an origin that is resting (closed by
-     * a button, back or a tap outside) folds back into it instead. A second call while closing does nothing.
+     * Dismisses the sheet, then runs [then]. Any origin-morphing sheet or page ALWAYS folds back into its
+     * origin — including after dragging/flinging down or completing a predictive back swipe — carrying the
+     * gesture's velocity cleanly without snapping. A second call while closing does nothing.
      */
     fun close(velocity: Float = 0f, then: () -> Unit = {}) {
         if (closing) return
         closing = true
-        val foldBack = morphs && velocity == 0f && position == 0f
+        val startOffset = position
+        val startBack = back.coerceIn(0f, 1f)
+        val foldBack = morphs
+        if (foldBack && height > 0f) {
+            closeStartScale = (1f - startOffset / height).coerceIn(0.05f, 1f)
+        }
         dragTarget = null
-        scope.launch {
+        activeJob?.cancel()
+        activeJob = scope.launch {
             if (foldBack) {
-                if (reducedMotion) morph.snapTo(0f) else morph.animateTo(0f, NanarSprings.fluidMorph())
+                if (reducedMotion) {
+                    back = 0f
+                    offset.snapTo(0f)
+                    morph.snapTo(0f)
+                } else {
+                    if (startBack > 0.001f) {
+                        val handoff = (morph.value * (1f - BACK_MORPH_PULL * startBack)).coerceIn(0f, 1f)
+                        morph.snapTo(handoff)
+                        back = 0f
+                    }
+                    val closeSpec = if (usePageSprings) NanarSprings.pageMorphClose<Float>() else NanarSprings.liquidBubbleClose()
+                    val morphBoost = -(velocity / height.coerceAtLeast(400f)).coerceIn(0f, 3.2f)
+                    val startVel = if (velocity > 0f) minOf(morph.velocity, morphBoost) else morph.velocity
+                    coroutineScope {
+                        val offsetJob = if (startOffset != 0f || velocity != 0f) {
+                            val arcVel = (velocity * 0.14f).coerceIn(-400f, 550f)
+                            launch { offset.animateTo(0f, closeSpec, initialVelocity = arcVel) }
+                        } else {
+                            null
+                        }
+                        morph.animateTo(0f, closeSpec, initialVelocity = startVel)
+                        offsetJob?.cancel()
+                        if (offset.value != 0f) offset.snapTo(0f)
+                    }
+                }
             } else {
-                if (reducedMotion) offset.snapTo(height)
-                else offset.animateTo(height, NanarSprings.settle(), velocity.coerceAtLeast(0f))
+                if (reducedMotion) {
+                    back = 0f
+                    offset.snapTo(height)
+                } else {
+                    val startVel = if (velocity > 0f) maxOf(offset.velocity, velocity) else offset.velocity
+                    offset.animateTo(height, NanarSprings.settle(), startVel)
+                }
             }
-        }.invokeOnCompletion {
-                closed = true
-                then()
-            }
+            closed = true
+            then()
+        }
     }
 
     internal companion object {
@@ -132,6 +254,9 @@ class SheetMotion(
         const val FLING_CLOSE = 1600f
         const val RUBBER = 0.3f
         const val MAX_OVERPULL = 0.06f
+        const val BACK_MORPH_PULL = 0.16f
+        const val OFFSET_VISIBILITY_THRESHOLD = 0.5f
+        const val MORPH_VISIBILITY_THRESHOLD = 0.001f
 
         /**
          * Whether a sheet let go [at] this far below its resting place closes: flung down, or pulled past [CLOSE_AT]

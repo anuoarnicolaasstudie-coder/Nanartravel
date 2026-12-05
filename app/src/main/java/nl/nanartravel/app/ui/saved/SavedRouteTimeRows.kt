@@ -71,9 +71,21 @@ internal fun RouteEndpointSchematic(modifier: Modifier = Modifier) {
 @Composable
 internal fun UpcomingRouteTimeRow(journey: Journey, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
-    val delayed = journey.maxDelayMin > 0
+    val typo = MaterialTheme.typography
+    val smallTnum = remember(typo) { typo.bodySmall.copy(fontFeatureSettings = "tnum") }
+    val titleTnum = remember(typo) { typo.titleSmall.copy(fontFeatureSettings = "tnum") }
+    val labelTnum = remember(typo) { typo.labelLarge.copy(fontFeatureSettings = "tnum") }
+    val cancelled = journey.isCancelled
+    val delayed = !cancelled && journey.maxDelayMin > 0
     val interaction = remember { MutableInteractionSource() }
-    val durationText = "%d:%02d".format(journey.durationMin / 60, journey.durationMin % 60)
+    val formatted = remember(journey) {
+        val safeMin = journey.durationMin.coerceAtLeast(0L)
+        Triple(
+            "${journey.plannedDeparture.hhmm()} → ${journey.plannedArrival.hhmm()}",
+            "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
+            "${safeMin / 60}:${(safeMin % 60).toString().padStart(2, '0')}",
+        )
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -87,25 +99,35 @@ internal fun UpcomingRouteTimeRow(journey: Journey, onClick: () -> Unit, modifie
         Column(modifier = Modifier.weight(1f)) {
             if (delayed) {
                 Text(
-                    text = "${journey.plannedDeparture.hhmm()} → ${journey.plannedArrival.hhmm()}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    text = formatted.first,
+                    style = smallTnum,
                     color = c.textSecondary,
                     textDecoration = TextDecoration.LineThrough,
                 )
             }
             Text(
-                text = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
-                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                color = if (delayed) c.delayRed else c.textPrimary,
+                text = formatted.second,
+                style = titleTnum,
+                color = when {
+                    cancelled -> c.textTertiary
+                    delayed -> c.delayRed
+                    else -> c.textPrimary
+                },
+                textDecoration = if (cancelled) TextDecoration.LineThrough else null,
                 fontWeight = FontWeight.SemiBold,
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("${journey.transfers}x", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
+                Text("${journey.transfers}x", style = labelTnum, color = c.textSecondary)
                 Icon(Icons.AutoMirrored.Rounded.AltRoute, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(16.dp))
             }
-            Text(durationText, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = if (delayed) c.delayRed else c.textSecondary, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = formatted.third,
+                style = labelTnum,
+                color = if (delayed || cancelled) c.delayRed else c.textSecondary,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }

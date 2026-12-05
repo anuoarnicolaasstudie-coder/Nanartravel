@@ -5,9 +5,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -30,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Schedule
@@ -41,16 +45,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
@@ -58,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.Station
@@ -73,6 +82,7 @@ import nl.nanartravel.app.ui.design.groupedSquircle
 import nl.nanartravel.app.ui.design.resolveCanvasFields
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.serviceMessage
+import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.CrowdIndicator
 import nl.nanartravel.app.ui.kit.DataSourcePill
 import nl.nanartravel.app.ui.kit.DelayChip
@@ -87,17 +97,44 @@ import nl.nanartravel.app.ui.kit.LiquidEmptyState
 import nl.nanartravel.app.ui.kit.LiquidFilterChip
 import nl.nanartravel.app.ui.kit.LiquidScreenMargin
 import nl.nanartravel.app.ui.kit.LiquidSegmented
+import nl.nanartravel.app.ui.kit.LiquidSheetHost
 import nl.nanartravel.app.ui.kit.LiquidSkeletonCard
 import nl.nanartravel.app.ui.kit.LiquidViewingLayout
+import nl.nanartravel.app.ui.kit.LocalLiquidSheetHost
 import nl.nanartravel.app.ui.kit.LocalTabLiquid
 import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.kit.OperatorBadge
 import nl.nanartravel.app.ui.kit.PlatformBadge
 import nl.nanartravel.app.ui.kit.StatusBadge
+import nl.nanartravel.app.ui.kit.captureBounds
+import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.motion.NanarSprings
-import nl.nanartravel.app.ui.planner.fadingScrollEdges
 import nl.nanartravel.app.ui.motion.pourIn
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
+import nl.nanartravel.app.ui.planner.fadingScrollEdges
 import nl.nanartravel.app.util.hhmm
+
+@Stable
+private class DeparturesSheetState(showStationSearch: Boolean = false) {
+    var showStationSearch by mutableStateOf(showStationSearch)
+    var dockRect: Rect? = null
+    var searchOrigin: Rect? = null
+
+    fun openSearch(origin: Rect?, host: LiquidSheetHost? = null) {
+        if (host?.reopenOrigin("departures_search") == true) return
+        searchOrigin = origin
+        showStationSearch = true
+    }
+
+    companion object {
+        val Saver = Saver<DeparturesSheetState, Boolean>(
+            save = { it.showStationSearch },
+            restore = { DeparturesSheetState(it) },
+        )
+    }
+}
+
+private data class DepartureHeroStatusSpec(val text: String, val ok: Boolean, val severe: Boolean = false)
 
 /** Liquid One UI live departures/arrivals board for the chosen station. */
 @Suppress("UNUSED_PARAMETER")
@@ -119,6 +156,7 @@ fun DeparturesScreen(
     val c = NanarDesign.colors
     val s = currentStrings
     val tabLiquid = LocalTabLiquid.current
+    val sheetHost = LocalLiquidSheetHost.current
     val stationFacilities by produceState<StationFacilities?>(
         initialValue = null,
         key1 = state.selectedStation.id,
@@ -126,8 +164,8 @@ fun DeparturesScreen(
     ) {
         value = loadStationFacilities?.invoke(state.selectedStation)
     }
-    var showStationSearch by rememberSaveable { mutableStateOf(false) }
-    var dockBounds by remember { mutableStateOf<Rect?>(null) }
+    val sheets = rememberSaveable(saver = DeparturesSheetState.Saver) { DeparturesSheetState() }
+    val currentOnNearMe by rememberUpdatedState(onNearMe)
 
     val inPreview = LocalInspectionMode.current
     val requestNearMe: () -> Unit = if (inPreview) {
@@ -135,13 +173,14 @@ fun DeparturesScreen(
     } else {
         val launcher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions(),
-        ) { onNearMe() }
-        val launch: () -> Unit = {
-            launcher.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-            )
+        ) { currentOnNearMe() }
+        remember(launcher) {
+            {
+                launcher.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                )
+            }
         }
-        launch
     }
 
     val mood = when {
@@ -152,7 +191,12 @@ fun DeparturesScreen(
             state.activeDisruptions.isNotEmpty() -> LivingCanvasMood.WARNING
         else -> LivingCanvasMood.CALM
     }
-    val canvasFields = resolveCanvasFields(c, mood = mood)
+    val canvasFields = remember(c, mood) { resolveCanvasFields(c, mood = mood) }
+    val still = shouldSnapMotion()
+    val itemFade = remember(still) { NanarSprings.calm<Float>(still) }
+    val itemPlace = remember(still) { NanarSprings.fluidMorph<IntOffset>(still) }
+    val onDockBoundsChanged = remember(sheets) { { rect: Rect -> sheets.dockRect = rect } }
+    val onOpenStationSearch = remember(sheets, sheetHost) { { origin: Rect? -> sheets.openSearch(origin, sheetHost) } }
 
     LiquidViewingLayout(
         title = s.tabDepartures,
@@ -175,9 +219,9 @@ fun DeparturesScreen(
                 stations = state.boardStations,
                 selectedStation = state.selectedStation,
                 tabLiquid = tabLiquid,
-                onBoundsChanged = { dockBounds = it },
+                onBoundsChanged = onDockBoundsChanged,
                 onSelectStation = onSelectStation,
-                onOpenSearch = { showStationSearch = true },
+                onOpenSearch = onOpenStationSearch,
                 onNearMe = requestNearMe,
             )
         },
@@ -206,25 +250,28 @@ fun DeparturesScreen(
 
         if (state.departures.isEmpty()) {
             item(key = "empty", contentType = "empty") {
+                val emptyMod = Modifier.animateItem(itemFade, itemPlace, itemFade)
                 when (state.dataSource) {
-                    DataSourceStatus.LOADING -> LoadingDeparturesList2(s.loadingDepartures)
+                    DataSourceStatus.LOADING -> LoadingDeparturesList2(s.loadingDepartures, emptyMod)
                     DataSourceStatus.OFFLINE -> LiquidEmptyState(
                         icon = Icons.Rounded.CloudOff,
                         title = s.offlineTitle,
                         message = s.offlineMessage,
                         actionLabel = if (onRefresh != null) s.retry else null,
                         onAction = onRefresh,
+                        modifier = emptyMod,
                     )
                     DataSourceStatus.LIVE_NS, DataSourceStatus.LIVE_OTHER -> LiquidEmptyState(
                         icon = Icons.Rounded.FilterAlt,
                         title = s.noDeparturesTitle,
                         message = s.noDeparturesMessage,
+                        modifier = emptyMod,
                     )
                 }
             }
         } else if (state.dataSource == DataSourceStatus.OFFLINE) {
             item(key = "stale_notice", contentType = "note") {
-                StaleDataBanner2(onRetry = onRefresh, modifier = Modifier.padding(bottom = 12.dp))
+                StaleDataBanner2(onRetry = onRefresh, modifier = Modifier.animateItem(itemFade, itemPlace, itemFade).padding(bottom = 12.dp))
             }
         }
 
@@ -239,27 +286,49 @@ fun DeparturesScreen(
                 count = state.departures.size,
                 loadTrainDetails = loadTrainDetails,
                 modifier = Modifier
-                    .animateItem()
+                    .animateItem(itemFade, itemPlace, itemFade)
                     .pourIn(index)
                     .padding(bottom = if (index < state.departures.lastIndex) 2.dp else 0.dp),
             )
         }
     }
 
-    if (showStationSearch) {
-        DeparturesStationSheet2(
-            title = s.searchStationPlaceholder,
-            stations = state.allStations.ifEmpty { state.boardStations },
-            searchResults = state.stationSearchResults,
-            isSearching = state.isSearchingStations,
-            selectedStationId = state.selectedStation.id,
-            onSearchStations = onSearchStations,
-            onSelectStation = onSelectStation,
-            onNearMe = requestNearMe,
-            onDismiss = { showStationSearch = false },
-            origin = dockBounds,
-        )
+    DeparturesStationSheetHost(
+        sheets = sheets,
+        state = state,
+        onSearchStations = onSearchStations,
+        onSelectStation = onSelectStation,
+        onNearMe = requestNearMe,
+    )
+}
+
+@Composable
+private fun DeparturesStationSheetHost(
+    sheets: DeparturesSheetState,
+    state: DeparturesUiState,
+    onSearchStations: (String) -> Unit,
+    onSelectStation: (Station) -> Unit,
+    onNearMe: () -> Unit,
+) {
+    if (!sheets.showStationSearch) return
+    val s = currentStrings
+    val stations = remember(state.allStations, state.boardStations) {
+        state.allStations.ifEmpty { state.boardStations }
     }
+    val onDismiss = remember(sheets) { { sheets.showStationSearch = false } }
+    DeparturesStationSheet2(
+        title = s.searchStationPlaceholder,
+        stations = stations,
+        searchResults = state.stationSearchResults,
+        isSearching = state.isSearchingStations,
+        selectedStationId = state.selectedStation.id,
+        onSearchStations = onSearchStations,
+        onSelectStation = onSelectStation,
+        onNearMe = onNearMe,
+        onDismiss = onDismiss,
+        origin = sheets.searchOrigin ?: sheets.dockRect,
+        originKey = if (sheets.searchOrigin != null) "departures_search" else null,
+    )
 }
 
 @Composable
@@ -313,14 +382,26 @@ private fun DeparturesHero2(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        when {
-            state.dataSource == DataSourceStatus.OFFLINE -> StatusBadge(text = s.offlineStatus, ok = false)
-            state.dataSource == DataSourceStatus.LOADING -> Unit
-            state.cancelledCount > 0 -> StatusBadge(text = s.cancelledDepartures(state.cancelledCount), ok = false, severe = true)
-            state.platformChangeCount > 0 -> StatusBadge(text = s.platformChangesAtStation(state.platformChangeCount), ok = false)
-            state.delayedCount > 0 -> StatusBadge(text = s.delayedDepartures(state.delayedCount), ok = false)
-            state.departures.isEmpty() -> Unit
-            else -> StatusBadge(text = s.allDeparturesOnTime, ok = true)
+        val still = shouldSnapMotion()
+        val heroStatus = when {
+            state.dataSource == DataSourceStatus.OFFLINE -> DepartureHeroStatusSpec(s.offlineStatus, ok = false)
+            state.dataSource == DataSourceStatus.LOADING -> null
+            state.cancelledCount > 0 -> DepartureHeroStatusSpec(s.cancelledDepartures(state.cancelledCount), ok = false, severe = true)
+            state.platformChangeCount > 0 -> DepartureHeroStatusSpec(s.platformChangesAtStation(state.platformChangeCount), ok = false)
+            state.delayedCount > 0 -> DepartureHeroStatusSpec(s.delayedDepartures(state.delayedCount), ok = false)
+            state.departures.isEmpty() -> null
+            else -> DepartureHeroStatusSpec(s.allDeparturesOnTime, ok = true)
+        }
+        AnimatedContent(
+            targetState = heroStatus,
+            transitionSpec = {
+                if (still) fadeIn(snap()) togetherWith fadeOut(snap())
+                else (fadeIn(NanarSprings.calm()) + scaleIn(NanarSprings.fluidMorph(), initialScale = 0.94f)) togetherWith
+                    fadeOut(NanarSprings.calm())
+            },
+            label = "departuresHeroStatus",
+        ) { spec ->
+            if (spec != null) StatusBadge(text = spec.text, ok = spec.ok, severe = spec.severe)
         }
         if (state.activeDisruptions.isNotEmpty()) {
             DepartureDisruptionBanner2(
@@ -341,11 +422,12 @@ private fun DeparturesDock2(
     tabLiquid: nl.nanartravel.app.ui.liquid.LiquidState?,
     onBoundsChanged: (Rect) -> Unit,
     onSelectStation: (Station) -> Unit,
-    onOpenSearch: () -> Unit,
+    onOpenSearch: (Rect?) -> Unit,
     onNearMe: () -> Unit,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val searchChipBounds = remember { BoundsCapture() }
     LiquidDock(
         collapsed = collapsed,
         onExpand = onExpand,
@@ -357,7 +439,11 @@ private fun DeparturesDock2(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = if (selectedStation.isBusStop) Icons.Rounded.DirectionsBus else Icons.Rounded.Train,
+                    imageVector = when {
+                        selectedStation.isCurrentLocation -> Icons.Rounded.MyLocation
+                        selectedStation.isBusStop -> Icons.Rounded.DirectionsBus
+                        else -> Icons.Rounded.Train
+                    },
                     contentDescription = null,
                     tint = c.signal,
                     modifier = Modifier.size(18.dp),
@@ -375,6 +461,7 @@ private fun DeparturesDock2(
         },
         expandedContent = {
             val dockScroll = rememberScrollState()
+            val otherStations = remember(stations) { stations.filterNot { it.isCurrentLocation } }
             Row(
                 modifier = Modifier
                     .fullBleedHorizontal(14.dp)
@@ -386,8 +473,11 @@ private fun DeparturesDock2(
             ) {
                 LiquidChip(
                     text = s.searchStationPlaceholder,
-                    onClick = onOpenSearch,
-                    modifier = Modifier.widthIn(max = 208.dp),
+                    onClick = { onOpenSearch(searchChipBounds.boundsInRoot()) },
+                    modifier = Modifier
+                        .captureBounds(searchChipBounds)
+                        .morphSource("departures_search")
+                        .widthIn(max = 180.dp),
                     leadingIcon = Icons.Rounded.Search,
                     leadingIconTint = c.signal,
                 )
@@ -398,7 +488,7 @@ private fun DeparturesDock2(
                     leadingIcon = Icons.Rounded.MyLocation,
                     leadingIconTint = c.signal,
                 )
-                stations.filterNot { it.isCurrentLocation }.forEach { station ->
+                otherStations.forEach { station ->
                     LiquidChip(
                         text = station.shortName,
                         selected = station.id == selectedStation.id,
@@ -418,14 +508,16 @@ private fun ModeFilterRow2(
     onSelectMode: (TransitMode?) -> Unit,
 ) {
     val s = currentStrings
-    val filters = listOf(
-        null to s.allModesFilter,
-        TransitMode.INTERCITY to "IC · Intercity",
-        TransitMode.SPRINTER to "SPR · Sprinter",
-        TransitMode.METRO to "M · Metro",
-        TransitMode.TRAM to "T · Tram",
-        TransitMode.BUS to "Bus",
-    ).filter { (mode, _) -> mode == null || mode in availableModes || mode == selectedMode }
+    val filters = remember(availableModes, selectedMode, s.allModesFilter) {
+        listOf(
+            null to s.allModesFilter,
+            TransitMode.INTERCITY to "IC · Intercity",
+            TransitMode.SPRINTER to "SPR · Sprinter",
+            TransitMode.METRO to "M · Metro",
+            TransitMode.TRAM to "T · Tram",
+            TransitMode.BUS to "Bus",
+        ).filter { (mode, _) -> mode == null || mode in availableModes || mode == selectedMode }
+    }
 
     val filterScroll = rememberScrollState()
     Row(
@@ -448,9 +540,9 @@ private fun ModeFilterRow2(
 }
 
 @Composable
-private fun LoadingDeparturesList2(label: String) {
+private fun LoadingDeparturesList2(label: String, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
@@ -511,36 +603,47 @@ private fun DepartureRow2(
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
-    val reduced = NanarDesign.reducedMotion
+    val typo = MaterialTheme.typography
+    val titleLargeTnum = remember(typo) { typo.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")) }
+    val bodySmallTnum = remember(typo) { typo.bodySmall.merge(TextStyle(fontFeatureSettings = "tnum")) }
+    val still = shouldSnapMotion()
     val late = departure.delayMin > 0 && !departure.cancelled
-    val detail = when {
-        departure.cancelled ->
-            departure.note?.takeIf { it.contains(s.cancelledLabel, ignoreCase = true) }
-                ?: listOfNotNull(s.cancelledLabel, departure.note?.let(s::serviceMessage)).joinToString(" · ")
-        departure.note != null -> s.serviceMessage(departure.note)
-        departure.via != null -> "via ${departure.via}"
-        else -> departure.operator.displayName
+    val detail = remember(departure, s) {
+        when {
+            departure.cancelled ->
+                departure.note?.takeIf { it.contains(s.cancelledLabel, ignoreCase = true) }
+                    ?: listOfNotNull(s.cancelledLabel, departure.note?.let(s::serviceMessage)).joinToString(" · ")
+            departure.note != null -> s.serviceMessage(departure.note)
+            departure.via != null -> "via ${departure.via}"
+            else -> departure.operator.displayName
+        }
     }
     var expanded by remember(departure.tripId) { mutableStateOf(false) }
     var detailsEverExpanded by remember(departure.tripId) { mutableStateOf(false) }
-    val timeText = departure.actualTime.hhmm()
+    val chevronRot by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = NanarSprings.fluidMorph(still),
+        label = "depRowChevron",
+    )
+    val timeText = remember(departure.actualTime) { departure.actualTime.hhmm() }
+    val plannedTimeText = remember(departure.plannedTime) { departure.plannedTime.hhmm() }
     val timeTracker = remember(departure.tripId) { LiveChangeTracker(departure.tripId, timeText) }
     val hasTimeChanged = timeTracker.peek(departure.tripId, timeText)
     SideEffect { timeTracker.update(departure.tripId, timeText) }
-    val timeColor = when {
-        departure.cancelled -> c.textTertiary
-        late && departure.delayMin <= MINOR_DELAY_MINUTES -> c.amber
-        late -> c.delayRed
-        else -> c.textPrimary
-    }
+    val timeColor by animateColorAsState(
+        targetValue = when {
+            departure.cancelled -> c.textTertiary
+            late && departure.delayMin <= MINOR_DELAY_MINUTES -> c.amber
+            late -> c.delayRed
+            else -> c.textPrimary
+        },
+        animationSpec = NanarSprings.calm(still),
+        label = "depTimeColor",
+    )
     val hasTrainDetails = departure.trainNumber != null && loadTrainDetails != null
     val canExpand = departure.note != null || departure.via != null || hasTrainDetails
-
-    LiquidCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = groupedSquircle(index, count),
-        contentPadding = PaddingValues(0.dp),
-        onClick = if (canExpand) {
+    val onRowClick = remember(canExpand, departure.tripId) {
+        if (canExpand) {
             {
                 val next = !expanded
                 expanded = next
@@ -548,7 +651,14 @@ private fun DepartureRow2(
             }
         } else {
             null
-        },
+        }
+    }
+
+    LiquidCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = groupedSquircle(index, count),
+        contentPadding = PaddingValues(0.dp),
+        onClick = onRowClick,
     ) {
         Row(
             modifier = Modifier
@@ -564,12 +674,12 @@ private fun DepartureRow2(
                 if (hasTimeChanged) {
                     AnimatedContent(
                         targetState = timeText,
-                        transitionSpec = { rollTimeTransition(reduced) },
+                        transitionSpec = { rollTimeTransition(still) },
                         label = "departureTime",
                     ) { time ->
                         Text(
                             text = time,
-                            style = MaterialTheme.typography.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")),
+                            style = titleLargeTnum,
                             color = timeColor,
                             textDecoration = if (departure.cancelled) TextDecoration.LineThrough else null,
                             maxLines = 1,
@@ -579,7 +689,7 @@ private fun DepartureRow2(
                 } else {
                     Text(
                         text = timeText,
-                        style = MaterialTheme.typography.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")),
+                        style = titleLargeTnum,
                         color = timeColor,
                         textDecoration = if (departure.cancelled) TextDecoration.LineThrough else null,
                         maxLines = 1,
@@ -596,8 +706,8 @@ private fun DepartureRow2(
                     )
                 } else if (late) {
                     Text(
-                        text = departure.plannedTime.hhmm(),
-                        style = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFeatureSettings = "tnum")),
+                        text = plannedTimeText,
+                        style = bodySmallTnum,
                         color = c.textTertiary,
                         textDecoration = TextDecoration.LineThrough,
                         maxLines = 1,
@@ -642,6 +752,16 @@ private fun DepartureRow2(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (canExpand) {
+                        Icon(
+                            imageVector = Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = c.textTertiary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer { rotationZ = chevronRot },
+                        )
+                    }
                 }
             }
 

@@ -48,8 +48,10 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -67,8 +69,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.ui.design.Capsule
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
+import nl.nanartravel.app.ui.design.LocalReducedMotion
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.countdown
@@ -77,6 +83,7 @@ import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.i18n.relativeMoment
 import nl.nanartravel.app.ui.kit.LiquidScreenMargin
 import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
 
 internal fun stationIcon(station: Station): ImageVector = when {
@@ -86,10 +93,59 @@ internal fun stationIcon(station: Station): ImageVector = when {
     else -> Icons.Rounded.Train
 }
 
+internal fun compactDuration(minutes: Long, hourUnit: String): String {
+    val safe = minutes.coerceAtLeast(0L)
+    val hours = safe / 60
+    val rest = safe % 60
+    return if (hours > 0) "${hours}${hourUnit} ${rest.toString().padStart(2, '0')}" else "$rest min"
+}
+
+internal fun compactLineLabel(leg: JourneyLeg, rawLine: String, dense: Boolean): String {
+    val trimmed = rawLine.trim()
+    if (trimmed.isEmpty()) return leg.mode.code
+    val withoutMode = when (leg.mode) {
+        TransitMode.BUS -> trimmed.removePrefix("Bus ").takeIf { it != trimmed && it.isNotBlank() }
+        TransitMode.TRAM -> trimmed.removePrefix("Tram ").takeIf { it != trimmed && it.isNotBlank() }
+        TransitMode.METRO -> trimmed.removePrefix("Metro ").takeIf { it != trimmed && it.isNotBlank() }
+        else -> null
+    }
+    if (withoutMode != null) return withoutMode
+    if (dense) {
+        if (trimmed.startsWith("IC ") && trimmed.length > 3 && trimmed.substring(3).all(Char::isDigit)) return "IC"
+        if (trimmed.startsWith("SPR ") && trimmed.length > 4 && trimmed.substring(4).all(Char::isDigit)) return "SPR"
+    }
+    return trimmed
+}
+
 internal fun plannerTimeLabel(state: PlannerUiState, s: AppStrings): String {
     val moment = state.customDateTime
     val time = if (moment == null) "${s.now} (${state.queryDateTime.hhmm()})" else s.relativeMoment(moment, state.today)
     return "${s.label(state.timeMode)}: $time"
+}
+
+/** LazyColumn item index of [journeyId] in [PlannerScreen] (including [LiquidViewingLayout]'s viewing_area header). */
+internal fun plannerJourneyListIndex(state: PlannerUiState, journeyId: String): Int {
+    if (state.journeys.isEmpty()) return -1
+    val jIdx = state.journeys.indexOfFirst { it.id == journeyId }
+    if (jIdx < 0) return -1
+    var prefix = 1 // viewing_area from LiquidViewingLayout
+    if (state.savedRoutes.isNotEmpty()) prefix++
+    if (state.frequentRouteRecommendation != null) prefix++
+    if (!state.toStation.isBlank) prefix++
+    if (state.dataSource == nl.nanartravel.app.data.repository.DataSourceStatus.OFFLINE) prefix++
+    prefix++ // load_earlier
+    return prefix + jIdx
+}
+
+/** True when a LazyColumn item lies cleanly between top content padding (0) and bottom dock/nav clearance. */
+internal fun isLazyItemUnobstructed(
+    itemOffset: Int,
+    itemSize: Int,
+    viewportEndOffset: Int,
+    afterContentPadding: Int,
+): Boolean {
+    val clearBottom = viewportEndOffset - afterContentPadding
+    return itemSize > 0 && clearBottom > 0 && itemOffset >= 0 && itemOffset + itemSize <= clearBottom
 }
 
 @Composable
@@ -144,7 +200,7 @@ internal fun RollingDigitsText(
     modifier: Modifier = Modifier,
     fontWeight: FontWeight? = null,
 ) {
-    val reduced = NanarDesign.reducedMotion
+    val reduced = shouldSnapMotion()
     val segments = remember(text) { rollingSegments(text) }
     val tabular = remember(style) { style.merge(TextStyle(fontFeatureSettings = "tnum")) }
     Row(
@@ -266,7 +322,7 @@ private data class FadingScrollEdgesElement(
 private class FadingScrollEdgesNode(
     private var state: ScrollState,
     private var width: Dp,
-) : Modifier.Node(), DrawModifierNode {
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     private val startAlpha = Animatable(if (state.canScrollBackward) 1f else 0f)
     private val endAlpha = Animatable(if (state.canScrollForward) 1f else 0f)
     private val layerPaint = Paint()
@@ -289,17 +345,22 @@ private class FadingScrollEdgesNode(
         }
     }
 
+    private fun isReduced(): Boolean =
+        currentValueOf(LocalReducedMotion) || currentValueOf(LocalNanarPowerState).isLowPowerEffective
+
     private fun startObserving() {
         observeJob?.cancel()
         val sNow = state
         observeJob = coroutineScope.launch {
             launch {
                 snapshotFlow { if (sNow.canScrollBackward) 1f else 0f }.distinctUntilChanged().collect { target ->
-                    if (startAlpha.targetValue != target) startAlpha.animateTo(target, NanarSprings.calm())
+                    if (isReduced()) startAlpha.snapTo(target)
+                    else if (startAlpha.targetValue != target) startAlpha.animateTo(target, NanarSprings.calm())
                 }
             }
             snapshotFlow { if (sNow.canScrollForward) 1f else 0f }.distinctUntilChanged().collect { target ->
-                if (endAlpha.targetValue != target) endAlpha.animateTo(target, NanarSprings.calm())
+                if (isReduced()) endAlpha.snapTo(target)
+                else if (endAlpha.targetValue != target) endAlpha.animateTo(target, NanarSprings.calm())
             }
         }
     }

@@ -5,25 +5,33 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import nl.nanartravel.app.AppContainer
+import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TrainDetails
+import nl.nanartravel.app.data.repository.RouteHistoryRetention
 import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.ui.departures.DeparturesScreen
 import nl.nanartravel.app.ui.departures.DeparturesViewModel
+import nl.nanartravel.app.ui.departures.TrainDetailsLoader
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.LiquidTab
 import nl.nanartravel.app.ui.kit.LocalTabLiquid
 import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.motion.oneUiTabFadeThrough
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.planner.PlannerScreen
 import nl.nanartravel.app.ui.planner.PlannerViewModel
 import nl.nanartravel.app.ui.saved.SavedScreen
@@ -77,9 +85,11 @@ internal fun ShellTabHost(
                 }
             }
         }
+        val reducedMotion = shouldSnapMotion()
+        val onOpenPlanner = remember(onSelectTab) { { onSelectTab(LiquidTab.PLANNER) } }
         AnimatedContent(
             targetState = currentTab,
-            transitionSpec = { oneUiTabFadeThrough() },
+            transitionSpec = { oneUiTabFadeThrough(reducedMotion) },
             label = "activeTab",
             modifier = Modifier
                 .fillMaxSize()
@@ -102,7 +112,7 @@ internal fun ShellTabHost(
                             LiquidTab.SAVED -> SavedTabSlot(
                                 savedVm, plannerVm, tripsVm, themeMode, onCycleTheme, showAddRouteSheet,
                                 onDismissAddRouteSheet, addButtonOrigin, requestedTrip, onTripOpened, tripControls,
-                                permissions, onOpenPlanner = { onSelectTab(LiquidTab.PLANNER) },
+                                permissions, onOpenPlanner = onOpenPlanner,
                             )
                             LiquidTab.SETTINGS ->
                                 SettingsTabSlot(container, plannerVm, themeMode, onCycleTheme, permissions)
@@ -124,6 +134,11 @@ private fun PlannerTabSlot(
 ) {
     val s = currentStrings
     val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
+    val onUseCurrentLocation = remember(plannerVm, permissions, s.locationUnavailable) {
+        { asOrigin: Boolean ->
+            plannerVm.useCurrentLocation(asOrigin) { permissions.notifyUnavailable(s.locationUnavailable) }
+        }
+    }
     PlannerScreen(
         state = plannerState,
         themeMode = themeMode,
@@ -143,12 +158,12 @@ private fun PlannerTabSlot(
         onDismissJourney = plannerVm::dismissJourneyDetails,
         tripControls = tripControls,
         onRefresh = plannerVm::refresh,
-        onUseCurrentLocation = { asOrigin ->
-            plannerVm.useCurrentLocation(asOrigin) { permissions.notifyUnavailable(s.locationUnavailable) }
-        },
+        onUseCurrentLocation = onUseCurrentLocation,
         onSearchStations = plannerVm::searchStations,
         onSetPlace = plannerVm::setPlace,
         onAddExtraPlace = plannerVm::addExtraPlace,
+        onAcceptRouteRecommendation = plannerVm::acceptFrequentRouteRecommendation,
+        onDismissRouteRecommendation = plannerVm::dismissFrequentRouteRecommendation,
     )
 }
 
@@ -163,16 +178,8 @@ private fun DeparturesTabSlot(
 ) {
     val s = currentStrings
     val departuresState by departuresVm.uiState.collectAsStateWithLifecycle()
-    DeparturesScreen(
-        state = departuresState,
-        themeMode = themeMode,
-        onCycleTheme = onCycleTheme,
-        onSelectStation = departuresVm::selectStation,
-        onSelectModeFilter = departuresVm::setModeFilter,
-        onSelectBoardMode = departuresVm::setBoardMode,
-        onRefresh = departuresVm::refresh,
-        onSearchStations = departuresVm::searchStations,
-        loadTrainDetails = { departure ->
+    val loadTrainDetails: TrainDetailsLoader = remember(container) {
+        { departure ->
             val number = departure.trainNumber
             if (number == null) {
                 null
@@ -185,10 +192,22 @@ private fun DeparturesTabSlot(
                     )
                 }
             }
-        },
-        onNearMe = {
-            departuresVm.showNearMe(s.currentLocation) { permissions.notifyUnavailable(s.locationUnavailable) }
-        },
+        }
+    }
+    val onNearMe = remember(departuresVm, permissions, s.currentLocation, s.locationUnavailable) {
+        { departuresVm.showNearMe(s.currentLocation) { permissions.notifyUnavailable(s.locationUnavailable) } }
+    }
+    DeparturesScreen(
+        state = departuresState,
+        themeMode = themeMode,
+        onCycleTheme = onCycleTheme,
+        onSelectStation = departuresVm::selectStation,
+        onSelectModeFilter = departuresVm::setModeFilter,
+        onSelectBoardMode = departuresVm::setBoardMode,
+        onRefresh = departuresVm::refresh,
+        onSearchStations = departuresVm::searchStations,
+        loadTrainDetails = loadTrainDetails,
+        onNearMe = onNearMe,
         loadStationFacilities = tripControls.loadStationFacilities,
     )
 }
@@ -210,6 +229,30 @@ private fun SavedTabSlot(
     onOpenPlanner: () -> Unit,
 ) {
     val savedState by savedVm.uiState.collectAsStateWithLifecycle()
+    val onTogglePlatformAlerts = remember(savedVm, permissions) {
+        { route: nl.nanartravel.app.data.repository.SavedRoute, enabled: Boolean ->
+            if (enabled) permissions.requestNotificationPermissionIfNeeded()
+            savedVm.setPlatformAlerts(route, enabled)
+        }
+    }
+    val onAddRoute = remember(savedVm, permissions) {
+        { from: Station, to: Station, pinned: Boolean, alerts: Boolean ->
+            if (alerts) permissions.requestNotificationPermissionIfNeeded()
+            savedVm.addRoute(from, to, pinned, alerts)
+        }
+    }
+    val onOpenInPlanner = remember(plannerVm, onOpenPlanner) {
+        { route: nl.nanartravel.app.data.repository.SavedRoute ->
+            plannerVm.selectSavedRoute(route)
+            onOpenPlanner()
+        }
+    }
+    val onOpenHistoryRoute = remember(plannerVm, onOpenPlanner) {
+        { entry: nl.nanartravel.app.data.repository.RouteHistoryEntry ->
+            plannerVm.planRoute(entry.from, entry.to)
+            onOpenPlanner()
+        }
+    }
     SavedScreen(
         state = savedState,
         themeMode = themeMode,
@@ -217,20 +260,11 @@ private fun SavedTabSlot(
         showAddSheet = showAddSheet,
         onDismissAddSheet = onDismissAddSheet,
         onTogglePinned = savedVm::togglePinned,
-        onTogglePlatformAlerts = { route, enabled ->
-            if (enabled) permissions.requestNotificationPermissionIfNeeded()
-            savedVm.setPlatformAlerts(route, enabled)
-        },
+        onTogglePlatformAlerts = onTogglePlatformAlerts,
         onDeleteRoute = savedVm::deleteRoute,
         onSwapRoute = savedVm::swapRoute,
-        onAddRoute = { from, to, pinned, alerts ->
-            if (alerts) permissions.requestNotificationPermissionIfNeeded()
-            savedVm.addRoute(from, to, pinned, alerts)
-        },
-        onOpenInPlanner = { route ->
-            plannerVm.selectSavedRoute(route)
-            onOpenPlanner()
-        },
+        onAddRoute = onAddRoute,
+        onOpenInPlanner = onOpenInPlanner,
         tripControls = tripControls,
         onDeleteTrip = tripsVm::delete,
         requestedTrip = requestedTrip,
@@ -238,8 +272,23 @@ private fun SavedTabSlot(
         onRefresh = savedVm::refresh,
         onSearchStations = savedVm::searchStations,
         addButtonOrigin = addButtonOrigin,
+        onOpenHistoryRoute = onOpenHistoryRoute,
+        onSaveHistoryRoute = savedVm::saveHistoryEntryToMyRoutes,
+        onDeleteHistoryEntry = savedVm::deleteHistoryEntry,
+        onClearHistory = savedVm::clearHistory,
+        onSetHistoryRetention = savedVm::setHistoryRetention,
+        onAcceptRouteRecommendation = savedVm::acceptFrequentRouteRecommendation,
+        onDismissRouteRecommendation = savedVm::dismissFrequentRouteRecommendation,
     )
 }
+
+@Immutable
+private data class SettingsStationPickerState(
+    val stations: List<Station> = emptyList(),
+    val searchResults: List<Station> = emptyList(),
+    val isSearching: Boolean = false,
+    val currentLocation: Station? = null,
+)
 
 @Composable
 private fun SettingsTabSlot(
@@ -250,12 +299,23 @@ private fun SettingsTabSlot(
     permissions: ShellPermissionActions,
 ) {
     val s = currentStrings
-    val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
+    val pickerStateFlow = remember(plannerVm) {
+        plannerVm.uiState.map {
+            SettingsStationPickerState(
+                stations = it.stations,
+                searchResults = it.stationSearchResults,
+                isSearching = it.isSearchingStations,
+                currentLocation = it.currentLocationStation,
+            )
+        }.distinctUntilChanged()
+    }
+    val pickerState by pickerStateFlow.collectAsStateWithLifecycle(initialValue = SettingsStationPickerState())
     val language by container.settings.language.collectAsStateWithLifecycle()
     val glassThemeStyle by container.settings.glassThemeStyle.collectAsStateWithLifecycle()
     val platformAlerts by container.settings.platformChangeAlertsEnabled.collectAsStateWithLifecycle()
     val departureReminders by container.settings.departureRemindersEnabled.collectAsStateWithLifecycle()
     val disruptionWarnings by container.settings.disruptionWarningsEnabled.collectAsStateWithLifecycle()
+    val alightingReminders by container.settings.alightingRemindersEnabled.collectAsStateWithLifecycle()
     val walkingSpeed by container.settings.defaultWalkingSpeed.collectAsStateWithLifecycle()
     val lowPowerCommute by container.settings.lowPowerCommuteMode.collectAsStateWithLifecycle()
     val glassIntensityName by container.settings.glassIntensity.collectAsStateWithLifecycle()
@@ -264,6 +324,28 @@ private fun SettingsTabSlot(
     val homePlace by container.savedPlaces.home.collectAsStateWithLifecycle()
     val workPlace by container.savedPlaces.work.collectAsStateWithLifecycle()
     val extraPlaces by container.savedPlaces.extraPlaces.collectAsStateWithLifecycle()
+    val placeLabels by container.savedPlaces.placeLabels.collectAsStateWithLifecycle()
+    val routeHistoryState by container.routeHistory.state.collectAsStateWithLifecycle()
+    val onSetAlighting = remember(container) {
+        { enabled: Boolean ->
+            container.settings.setAlightingRemindersEnabled(enabled)
+            container.activeTrip.onAlightingPreferenceChanged(enabled)
+        }
+    }
+    val onClearHome = remember(container) { { container.savedPlaces.setHome(null) } }
+    val onClearWork = remember(container) { { container.savedPlaces.setWork(null) } }
+    val onUseGpsForPlace = remember(plannerVm, permissions, s.locationUnavailable) {
+        { slot: nl.nanartravel.app.ui.planner.PlaceSlot, customName: String? ->
+            plannerVm.useCurrentLocationForPlace(slot, customName) { permissions.notifyUnavailable(s.locationUnavailable) }
+        }
+    }
+    val onUseGpsForExtra = remember(plannerVm, permissions, s.locationUnavailable) {
+        { editIndex: Int?, customName: String? ->
+            plannerVm.useCurrentLocationForExtraPlace(editIndex, customName) { permissions.notifyUnavailable(s.locationUnavailable) }
+        }
+    }
+    val onSetGlassIntensity = remember(container) { { intensity: GlassIntensity -> container.settings.setGlassIntensity(intensity.name) } }
+    val onSetHistoryRetention = remember(container) { { retention: RouteHistoryRetention -> container.routeHistory.setRetention(retention) } }
 
     SettingsScreen(
         language = language,
@@ -279,33 +361,37 @@ private fun SettingsTabSlot(
         onSetDepartureReminders = container.settings::setDepartureRemindersEnabled,
         disruptionWarningsEnabled = disruptionWarnings,
         onSetDisruptionWarnings = container.settings::setDisruptionWarningsEnabled,
+        alightingRemindersEnabled = alightingReminders,
+        onSetAlightingReminders = onSetAlighting,
         defaultWalkingSpeed = walkingSpeed,
         onSetWalkingSpeed = container.settings::setDefaultWalkingSpeed,
         homePlace = homePlace,
         workPlace = workPlace,
         extraPlaces = extraPlaces,
-        onClearHome = { container.savedPlaces.setHome(null) },
-        onClearWork = { container.savedPlaces.setWork(null) },
+        placeLabels = placeLabels,
+        onClearHome = onClearHome,
+        onClearWork = onClearWork,
         onAddExtraPlace = plannerVm::addExtraPlace,
         onUpdateExtraPlace = plannerVm::updateExtraPlace,
+        onRenamePlace = plannerVm::renamePlace,
         onRemoveExtraPlace = plannerVm::removeExtraPlace,
-        stations = plannerState.stations,
-        searchResults = plannerState.stationSearchResults,
-        isSearchingStations = plannerState.isSearchingStations,
+        stations = pickerState.stations,
+        searchResults = pickerState.searchResults,
+        isSearchingStations = pickerState.isSearching,
         onSearchStations = plannerVm::searchStations,
-        currentLocationStation = plannerState.currentLocationStation,
+        currentLocationStation = pickerState.currentLocation,
         onSetPlace = plannerVm::setPlace,
-        onUseCurrentLocationForPlace = { slot ->
-            plannerVm.useCurrentLocationForPlace(slot) { permissions.notifyUnavailable(s.locationUnavailable) }
-        },
-        onUseCurrentLocationForExtraPlace = { editIndex ->
-            plannerVm.useCurrentLocationForExtraPlace(editIndex) { permissions.notifyUnavailable(s.locationUnavailable) }
-        },
+        onUseCurrentLocationForPlace = onUseGpsForPlace,
+        onUseCurrentLocationForExtraPlace = onUseGpsForExtra,
         lowPowerCommuteMode = lowPowerCommute,
         onSetLowPowerCommuteMode = container.settings::setLowPowerCommuteMode,
         glassIntensity = glassIntensity,
-        onSetGlassIntensity = { container.settings.setGlassIntensity(it.name) },
+        onSetGlassIntensity = onSetGlassIntensity,
         startAtCurrentLocation = startAtLocation,
         onSetStartAtCurrentLocation = container.settings::setStartAtCurrentLocation,
+        routeHistoryRetention = routeHistoryState.retention,
+        routeHistoryCount = routeHistoryState.count,
+        onSetRouteHistoryRetention = onSetHistoryRetention,
+        onClearRouteHistory = container.routeHistory::clearAll,
     )
 }

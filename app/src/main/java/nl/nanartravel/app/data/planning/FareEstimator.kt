@@ -42,7 +42,7 @@ object FareEstimator {
     internal fun legKilometers(leg: JourneyLeg): Double {
         val points = listOfNotNull(leg.from.location) + leg.path + listOfNotNull(leg.to.location)
         if (leg.from.location == null || leg.to.location == null) {
-            val speed = if (leg.mode == TransitMode.BUS) BUS_KM_PER_MINUTE else RAIL_KM_PER_MINUTE
+            val speed = if (leg.mode.isTrain) RAIL_KM_PER_MINUTE else BUS_KM_PER_MINUTE
             return leg.durationMin * speed
         }
         val meters = points.zipWithNext { a, b -> a.distanceMetersTo(b) }.sum()
@@ -56,11 +56,11 @@ object FareEstimator {
     fun transitFareCents(journey: Journey, options: nl.nanartravel.app.data.model.JourneyOptions = nl.nanartravel.app.data.model.JourneyOptions.Default): Int {
         val liveTrains = journey.liveTrainFareCents
         val estimated = journey.transitLegs.filterNot { liveTrains != null && it.mode.isTrain }
-        val (bus, rail) = estimated.partition { it.mode == TransitMode.BUS }
+        val (local, rail) = estimated.partition { !it.mode.isTrain }
         val rawRailCents = if (rail.isEmpty()) 0 else railFareCents(rail.sumOf(::legKilometers))
         val railCents = (rawRailCents * options.travelClass.multiplier * options.discount.multiplier).roundToInt()
-        val busCents = bus.sumOf { BUS_BASE_CENTS + (legKilometers(it) * BUS_CENTS_PER_KM).roundToInt() }
-        return railCents + busCents + (liveTrains ?: 0)
+        val localCents = local.sumOf { BUS_BASE_CENTS + (legKilometers(it) * BUS_CENTS_PER_KM).roundToInt() }
+        return railCents + localCents + (liveTrains ?: 0)
     }
 
     /** Rounded to 10 cents: more precision would suggest an exact price this cannot know. */

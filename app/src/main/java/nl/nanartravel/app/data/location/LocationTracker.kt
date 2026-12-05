@@ -35,6 +35,12 @@ open class LocationTracker(private val context: Context?) {
     private val _currentStation = MutableStateFlow<Station?>(null)
     val currentStation: StateFlow<Station?> = _currentStation.asStateFlow()
 
+    @Volatile
+    private var currentStationAtMs: Long = 0L
+
+    @Volatile
+    private var cachedAddress: Pair<GeoPoint, String>? = null
+
     open fun hasPermission(): Boolean {
         val ctx = context ?: return false
         val fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -56,27 +62,44 @@ open class LocationTracker(private val context: Context?) {
                 .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
                 .addOnFailureListener { if (cont.isActive) cont.resume(null) }
         } ?: return null
+        if (last.latitude == 0.0 && last.longitude == 0.0) return null
         val ageMs = (SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos) / 1_000_000
-        if (ageMs > maxAgeMs) return null
+        if (ageMs < 0L || ageMs > maxAgeMs) return null
+        val point = GeoPoint(last.latitude, last.longitude)
+        val knownAddress = cachedAddress?.takeIf { it.first.distanceMetersTo(point) <= ADDRESS_CACHE_METERS }?.second
+        val fullTitle = if (!knownAddress.isNullOrBlank()) "$labelPrefix • $knownAddress" else labelPrefix
+        val shortTitle = knownAddress ?: labelPrefix
         return Station(
             id = Station.CURRENT_LOCATION_ID,
-            name = labelPrefix,
-            shortName = labelPrefix,
-            location = GeoPoint(last.latitude, last.longitude),
+            name = fullTitle,
+            shortName = shortTitle,
+            location = point,
             isCurrentLocation = true,
-        ).also { _currentStation.value = it }
+        ).also {
+            _currentStation.value = it
+            currentStationAtMs = SystemClock.elapsedRealtime() - ageMs
+        }
     }
 
-    /** A new fix with its address. Without one: the phone's own last position if under ten minutes old, else what was shown. */
-    open suspend fun refreshLocation(labelPrefix: String): Station? =
-        freshLocation(labelPrefix) ?: lastKnown(labelPrefix, STALE_FIX_MAX_AGE_MS) ?: _currentStation.value
+    /** A new fix with its address. Falls back to a recent fix under ten minutes old, never hours-old coordinates. */
+    open suspend fun refreshLocation(labelPrefix: String): Station? {
+        freshLocation(labelPrefix)?.let { return it }
+        lastKnown(labelPrefix, STALE_FIX_MAX_AGE_MS)?.let { return it }
+        val existing = _currentStation.value ?: return null
+        val ageMs = SystemClock.elapsedRealtime() - currentStationAtMs
+        return existing.takeIf { currentStationAtMs > 0L && ageMs in 0..STALE_FIX_MAX_AGE_MS }
+    }
 
-    /** A new fix with its address, or null when the phone finds none in [FIX_TIMEOUT_MS]. Never an older position. */
+    /** A new fix with its address, or null when the phone finds none. Falls back to balanced power indoors / in battery saver. */
     @SuppressLint("MissingPermission")
     open suspend fun freshLocation(labelPrefix: String): Station? = withContext(Dispatchers.IO) {
         if (!hasPermission() || fusedClient == null) return@withContext null
-        // Indoors or in a train a precise fix can take very long. The screen should not wait for it.
-        val point = withTimeoutOrNull(FIX_TIMEOUT_MS) { fetchGpsPoint(fusedClient) } ?: return@withContext null
+        // High accuracy first; if GPS hardware stalls indoors or in battery saver, fall back to Wi-Fi/cell fix.
+        val point = withTimeoutOrNull(HIGH_ACCURACY_TIMEOUT_MS) {
+            fetchGpsPoint(fusedClient, Priority.PRIORITY_HIGH_ACCURACY)
+        } ?: withTimeoutOrNull(BALANCED_TIMEOUT_MS) {
+            fetchGpsPoint(fusedClient, Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+        } ?: return@withContext null
         val addressLabel = resolveAddress(point)
         val fullTitle = if (!addressLabel.isNullOrBlank()) "$labelPrefix • $addressLabel" else labelPrefix
         val shortTitle = addressLabel ?: labelPrefix
@@ -86,17 +109,21 @@ open class LocationTracker(private val context: Context?) {
             shortName = shortTitle,
             location = point,
             isCurrentLocation = true,
-        ).also { _currentStation.value = it }
+        ).also {
+            _currentStation.value = it
+            currentStationAtMs = SystemClock.elapsedRealtime()
+        }
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun fetchGpsPoint(client: FusedLocationProviderClient): GeoPoint? =
+    private suspend fun fetchGpsPoint(client: FusedLocationProviderClient, priority: Int): GeoPoint? =
         suspendCancellableCoroutine { cont ->
             val cts = CancellationTokenSource()
             cont.invokeOnCancellation { cts.cancel() }
-            client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
+            client.getCurrentLocation(priority, cts.token)
                 .addOnSuccessListener { loc ->
-                    if (cont.isActive) cont.resume(loc?.let { GeoPoint(it.latitude, it.longitude) })
+                    val valid = loc?.takeUnless { it.latitude == 0.0 && it.longitude == 0.0 }
+                    if (cont.isActive) cont.resume(valid?.let { GeoPoint(it.latitude, it.longitude) })
                 }
                 .addOnFailureListener { if (cont.isActive) cont.resume(null) }
         }
@@ -104,25 +131,47 @@ open class LocationTracker(private val context: Context?) {
     private companion object {
         const val LAST_KNOWN_MAX_AGE_MS = 120_000L
         const val STALE_FIX_MAX_AGE_MS = 600_000L
-        const val FIX_TIMEOUT_MS = 8_000L
+        const val HIGH_ACCURACY_TIMEOUT_MS = 5_000L
+        const val BALANCED_TIMEOUT_MS = 3_000L
+        const val GEOCODE_TIMEOUT_MS = 2_500L
+        const val ADDRESS_CACHE_METERS = 50.0
     }
 
-    @Suppress("DEPRECATION")
-    private fun resolveAddress(point: GeoPoint): String? {
+    private suspend fun resolveAddress(point: GeoPoint): String? {
+        cachedAddress?.takeIf { it.first.distanceMetersTo(point) <= ADDRESS_CACHE_METERS }?.let { return it.second }
         val ctx = context ?: return null
         if (!Geocoder.isPresent()) return null
-        return runCatching {
-            val geocoder = Geocoder(ctx, Locale.forLanguageTag("nl-NL"))
-            val results = geocoder.getFromLocation(point.lat, point.lng, 1)
-            val addr = results?.firstOrNull() ?: return@runCatching null
-            val street = addr.thoroughfare?.trim()
-            val city = addr.locality?.trim() ?: addr.subAdminArea?.trim()
-            when {
-                !street.isNullOrEmpty() && !city.isNullOrEmpty() -> "$street, $city"
-                !street.isNullOrEmpty() -> street
-                !city.isNullOrEmpty() -> city
-                else -> null
+        val address = withTimeoutOrNull(GEOCODE_TIMEOUT_MS) {
+            suspendCancellableCoroutine { cont ->
+                val geocoder = Geocoder(ctx, Locale.forLanguageTag("nl-NL"))
+                runCatching {
+                    geocoder.getFromLocation(
+                        point.lat,
+                        point.lng,
+                        1,
+                        object : Geocoder.GeocodeListener {
+                            override fun onGeocode(addresses: List<android.location.Address>) {
+                                val addr = addresses.firstOrNull()
+                                val street = addr?.thoroughfare?.trim()
+                                val city = addr?.locality?.trim() ?: addr?.subAdminArea?.trim()
+                                val label = when {
+                                    !street.isNullOrEmpty() && !city.isNullOrEmpty() -> "$street, $city"
+                                    !street.isNullOrEmpty() -> street
+                                    !city.isNullOrEmpty() -> city
+                                    else -> null
+                                }
+                                if (cont.isActive) cont.resume(label)
+                            }
+
+                            override fun onError(errorMessage: String?) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+                        },
+                    )
+                }.onFailure { if (cont.isActive) cont.resume(null) }
             }
-        }.getOrNull()
+        }
+        if (!address.isNullOrBlank()) cachedAddress = point to address
+        return address
     }
 }

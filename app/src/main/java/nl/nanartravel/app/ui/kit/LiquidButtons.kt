@@ -1,5 +1,13 @@
 package nl.nanartravel.app.ui.kit
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,12 +26,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -33,13 +48,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.ui.design.Capsule
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.NanarDesignColors
+import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
+import nl.nanartravel.app.ui.liquid.LiquidPressState
 import nl.nanartravel.app.ui.liquid.LiquidState
+import nl.nanartravel.app.ui.liquid.LocalGlassIntensity
 import nl.nanartravel.app.ui.liquid.liquid
 import nl.nanartravel.app.ui.liquid.rememberLiquidPressState
 import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.TactileSize
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.motion.tactile
 
 /** Visual variant of [LiquidButton]. */
@@ -79,39 +101,67 @@ fun LiquidButton(
     contentColor: Color = Color.Unspecified,
 ) {
     val c = NanarDesign.colors
-    val resolvedFg = when {
+    val intensity = LocalGlassIntensity.current
+    val lowPower = LocalNanarPowerState.current.isLowPowerEffective
+    val snap = shouldSnapMotion()
+    val targetFg = when {
         contentColor != Color.Unspecified -> contentColor
         style == LiquidButtonStyle.Ink -> c.onInk
         style == LiquidButtonStyle.Signal -> c.onSignal
         else -> c.textPrimary
     }
+    val resolvedFg by animateColorAsState(targetFg, NanarSprings.calm(snap), label = "btnFg")
     val interactionSource = remember { MutableInteractionSource() }
-    val pressState = if (style == LiquidButtonStyle.Glass) rememberLiquidPressState() else null
+    val pressState = if (style == LiquidButtonStyle.Glass || style == LiquidButtonStyle.Ink) rememberLiquidPressState() else null
     val surfaceMod = when (style) {
-        LiquidButtonStyle.Ink -> Modifier.clip(Capsule).background(c.ink, Capsule)
-        LiquidButtonStyle.Signal -> Modifier.clip(Capsule).background(c.signal, Capsule)
+        LiquidButtonStyle.Ink -> Modifier.smokedInkGlass(
+            colors = c,
+            intensity = intensity,
+            liquidState = liquidState,
+            pressState = pressState,
+            castShadow = size != LiquidButtonSize.S,
+            lowPower = lowPower,
+        )
+        LiquidButtonStyle.Signal -> Modifier
+            .clip(Capsule)
+            .background(c.signal, Capsule)
+            .then(if (lowPower) Modifier else Modifier.background(SignalSheen, Capsule))
+            .border(0.75.dp, Color.White.copy(alpha = 0.28f), Capsule)
         LiquidButtonStyle.Glass -> Modifier.liquid(liquidState) {
             material(LiquidMaterial.Control)
             shape = Capsule
             this.tint = c.controlTint
-            fallbackTint = c.cardElevated
+            fallbackTint = c.dockFallback
             press = pressState
         }
         LiquidButtonStyle.Plain -> Modifier.clip(Capsule)
     }
+    val interactive = LocalLiquidInteractive.current
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.42f)
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = size.minHeight)
-            .tactile(interactionSource, TactileSize.Control, NanarHaptic.Press, liquidPress = pressState)
+            .then(
+                if (interactive) {
+                    Modifier.tactile(interactionSource, TactileSize.Control, NanarHaptic.Press, liquidPress = pressState)
+                } else {
+                    Modifier
+                },
+            )
             .then(surfaceMod)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -121,16 +171,32 @@ fun LiquidButton(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = resolvedFg, modifier = Modifier.size(size.iconSize))
+                AnimatedContent(
+                    targetState = icon,
+                    transitionSpec = {
+                        (fadeIn(NanarSprings.calm(snap)) + scaleIn(NanarSprings.snappyMicro(snap), initialScale = if (snap) 1f else 0.82f)) togetherWith
+                            (fadeOut(NanarSprings.calm(snap)) + scaleOut(NanarSprings.snappyMicro(snap), targetScale = if (snap) 1f else 0.82f))
+                    },
+                    label = "btnIcon",
+                ) { activeIcon ->
+                    Icon(activeIcon, contentDescription = null, tint = resolvedFg, modifier = Modifier.size(size.iconSize))
+                }
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = resolvedFg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            AnimatedContent(
+                targetState = text,
+                transitionSpec = { fadeIn(NanarSprings.calm(snap)) togetherWith fadeOut(NanarSprings.calm(snap)) },
+                contentAlignment = Alignment.Center,
+                label = "btnText",
+            ) { activeText ->
+                Text(
+                    text = activeText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = resolvedFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -150,6 +216,8 @@ fun LiquidIconButton(
     enabled: Boolean = true,
 ) {
     val c = NanarDesign.colors
+    val snap = shouldSnapMotion()
+    val animatedTint by animateColorAsState(tint, NanarSprings.calm(snap), label = "iconBtnTint")
     val interactionSource = remember { MutableInteractionSource() }
     val pressState = if (glass) rememberLiquidPressState() else null
     val surfaceMod = if (glass) {
@@ -157,31 +225,57 @@ fun LiquidIconButton(
             material(LiquidMaterial.Control)
             shape = Capsule
             this.tint = c.controlTint
-            fallbackTint = c.cardElevated
+            fallbackTint = c.dockFallback
             press = pressState
         }
     } else {
         Modifier.clip(Capsule)
     }
+    val interactive = LocalLiquidInteractive.current
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.38f)
             .minimumInteractiveComponentSize()
             .size(size)
-            .tactile(interactionSource, TactileSize.Control, NanarHaptic.Press, liquidPress = pressState)
+            .then(
+                if (interactive) {
+                    Modifier.tactile(interactionSource, TactileSize.Control, NanarHaptic.Press, liquidPress = pressState)
+                } else {
+                    Modifier
+                },
+            )
             .then(surfaceMod)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(iconSize))
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = {
+                (fadeIn(NanarSprings.calm(snap)) + scaleIn(NanarSprings.snappyMicro(snap), initialScale = if (snap) 1f else 0.84f)) togetherWith
+                    (fadeOut(NanarSprings.calm(snap)) + scaleOut(NanarSprings.snappyMicro(snap), targetScale = if (snap) 1f else 0.84f))
+            },
+            contentAlignment = Alignment.Center,
+            label = "iconBtnGlyph",
+        ) { activeIcon ->
+            Icon(activeIcon, contentDescription = contentDescription, tint = animatedTint, modifier = Modifier.size(iconSize))
+        }
     }
 }
+internal val LocalInsideLiquidGlass = staticCompositionLocalOf { false }
+internal val LocalLiquidInteractive = staticCompositionLocalOf { true }
+
 /** Compact pill chip with >= 48 dp touch target; uses [LiquidMaterial.Control] when [liquidState] is provided. */
 @Composable
 fun LiquidChip(
@@ -196,30 +290,82 @@ fun LiquidChip(
     selectedContentColor: Color = NanarDesign.colors.onInk,
 ) {
     val c = NanarDesign.colors
+    val intensity = LocalGlassIntensity.current
+    val lowPower = LocalNanarPowerState.current.isLowPowerEffective
+    val snap = shouldSnapMotion()
+    val useSmokedInk = selected && selectedColor == c.ink
     val interactionSource = remember { MutableInteractionSource() }
-    val pressState = if (liquidState != null && !selected) rememberLiquidPressState() else null
-    val fg = if (selected) selectedContentColor else c.textPrimary
+    val pressState = if (liquidState != null || useSmokedInk) rememberLiquidPressState() else null
+    val fg by animateColorAsState(if (selected) selectedContentColor else c.textPrimary, NanarSprings.calm(snap), label = "chipFg")
+    val iconTint by animateColorAsState(if (selected) selectedContentColor else leadingIconTint, NanarSprings.calm(snap), label = "chipIconTint")
+    val chipBg = if (LocalInsideLiquidGlass.current) c.cardElevated else c.card
+    val animatedBg by animateColorAsState(if (selected) selectedColor else chipBg, NanarSprings.calm(snap), label = "chipBg")
+    val animatedBorder by animateColorAsState(
+        if (selected) c.signal.copy(alpha = 0.28f) else c.hairline,
+        NanarSprings.calm(snap),
+        label = "chipBorder",
+    )
+    val iconScale = remember { Animatable(1f) }
+    var wasSelected by remember { mutableStateOf(selected) }
+    LaunchedEffect(selected, snap) {
+        if (selected && !wasSelected && !snap) {
+            iconScale.snapTo(0.84f)
+            iconScale.animateTo(1f, NanarSprings.iconPop())
+        } else if (snap && iconScale.value != 1f) {
+            iconScale.snapTo(1f)
+        }
+        wasSelected = selected
+    }
     val surfaceMod = when {
-        selected -> Modifier.clip(Capsule).background(selectedColor, Capsule)
+        useSmokedInk -> Modifier.smokedInkGlass(
+            colors = c,
+            intensity = intensity,
+            liquidState = liquidState,
+            pressState = pressState,
+            castShadow = false,
+            lowPower = lowPower,
+        )
+        selected -> Modifier
+            .clip(Capsule)
+            .background(animatedBg, Capsule)
+            .border(0.75.dp, animatedBorder, Capsule)
         liquidState != null -> Modifier.liquid(liquidState) {
             material(LiquidMaterial.Control)
             shape = Capsule
             tint = c.controlTint
-            fallbackTint = c.card
+            fallbackTint = c.dockFallback
             press = pressState
         }
         else -> Modifier
             .clip(Capsule)
-            .background(c.card, Capsule)
-            .border(0.75.dp, c.hairline, Capsule)
+            .background(animatedBg, Capsule)
+            .border(0.75.dp, animatedBorder, Capsule)
     }
+    val interactive = LocalLiquidInteractive.current
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .height(40.dp)
-            .tactile(interactionSource, TactileSize.Control, NanarHaptic.Press, liquidPress = pressState)
+            .then(
+                if (interactive) {
+                    Modifier.tactile(interactionSource, TactileSize.Control, NanarHaptic.Press, liquidPress = pressState)
+                } else {
+                    Modifier
+                },
+            )
             .then(surfaceMod)
-            .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .semantics { this.selected = selected },
         contentAlignment = Alignment.Center,
     ) {
@@ -232,8 +378,14 @@ fun LiquidChip(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (selected) selectedContentColor else leadingIconTint,
-                    modifier = Modifier.size(16.dp),
+                    tint = iconTint,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer {
+                            val s = iconScale.value
+                            scaleX = s
+                            scaleY = s
+                        },
                 )
             }
             Text(
@@ -288,11 +440,84 @@ fun ControlCapsule(
                 material(LiquidMaterial.Control)
                 shape = Capsule
                 tint = c.dockTint
-                fallbackTint = c.cardElevated
+                fallbackTint = c.dockFallback
             }
             .padding(padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         content = content,
     )
+}
+
+internal fun smokedInkEffectiveAlpha(
+    isDark: Boolean,
+    intensity: GlassIntensity,
+    hasBackdrop: Boolean,
+): Float = if (isDark) {
+    when (intensity) {
+        GlassIntensity.CLEAR -> if (hasBackdrop) 0.72f else 0.76f
+        GlassIntensity.BALANCED -> if (hasBackdrop) 0.78f else 0.82f
+        GlassIntensity.FROSTED -> if (hasBackdrop) 0.86f else 0.88f
+    }
+} else {
+    when (intensity) {
+        GlassIntensity.CLEAR -> if (hasBackdrop) 0.56f else 0.65f
+        GlassIntensity.BALANCED -> if (hasBackdrop) 0.64f else 0.70f
+        GlassIntensity.FROSTED -> if (hasBackdrop) 0.74f else 0.78f
+    }
+}
+
+internal fun smokedInkTint(
+    ink: Color,
+    isDark: Boolean,
+    intensity: GlassIntensity,
+    hasBackdrop: Boolean,
+): Color {
+    val target = smokedInkEffectiveAlpha(isDark, intensity, hasBackdrop)
+    val base = if (isDark) Color(0xFFF2F5FA) else ink
+    val preScaled = (target / intensity.tintScale).coerceIn(0f, 0.95f)
+    return base.copy(alpha = preScaled)
+}
+
+internal fun smokedInkFallback(ink: Color, isDark: Boolean): Color =
+    (if (isDark) Color(0xFFF2F5FA) else ink).copy(alpha = 1f)
+
+private val SignalSheen = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.16f),
+    0.55f to Color.Transparent,
+)
+private val DarkInkSheen = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.22f),
+    0.48f to Color.White.copy(alpha = 0.04f),
+    1f to Color.Transparent,
+)
+private val LightInkSheen = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.16f),
+    0.48f to Color.White.copy(alpha = 0.03f),
+    1f to Color.Transparent,
+)
+
+private fun Modifier.smokedInkGlass(
+    colors: NanarDesignColors,
+    intensity: GlassIntensity,
+    liquidState: LiquidState?,
+    pressState: LiquidPressState?,
+    castShadow: Boolean,
+    lowPower: Boolean = false,
+): Modifier {
+    val sheen = if (colors.isDark) DarkInkSheen else LightInkSheen
+    val base = this
+        .liquid(liquidState) {
+            material(LiquidMaterial.Control)
+            shape = Capsule
+            tint = smokedInkTint(colors.ink, colors.isDark, intensity, hasBackdrop = liquidState != null)
+            fallbackTint = smokedInkFallback(colors.ink, colors.isDark)
+            if (liquidState != null) {
+                lumaRange = if (colors.isDark) 0.65f..1.0f else 0.0f..0.38f
+            }
+            dropShadow = castShadow
+            press = pressState
+        }
+        .clip(Capsule)
+    return if (lowPower) base else base.background(sheen, Capsule)
 }

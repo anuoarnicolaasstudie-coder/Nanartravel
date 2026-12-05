@@ -9,6 +9,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import nl.nanartravel.app.NanartravelApplication
 import nl.nanartravel.app.data.local.JourneyCodec
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
@@ -25,6 +26,10 @@ class ActiveTripController(
     private val context: Context,
     private val strings: () -> AppStrings,
 ) {
+    internal var alightingRemindersEnabled: () -> Boolean = {
+        (context.applicationContext as? NanartravelApplication)?.container?.settings?.alightingRemindersEnabled?.value
+            ?: true
+    }
     private val prefs = context.getSharedPreferences("nanartravel_trip", Context.MODE_PRIVATE)
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
     private val missedStore = TripMissStore(prefs)
@@ -32,6 +37,8 @@ class ActiveTripController(
     private val _active = MutableStateFlow(prefs.getString(KEY_JOURNEY, null)?.let(JourneyCodec::decode))
     /** The started trip, or null. Survives the app being closed. */
     val active: StateFlow<Journey?> = _active.asStateFlow()
+
+    private var lastPersistedJourney: Journey? = _active.value
 
     private val _missed = MutableStateFlow(_active.value?.let(missedStore::restore))
     val missed: StateFlow<TripMiss?> = _missed.asStateFlow()
@@ -44,7 +51,9 @@ class ActiveTripController(
 
     fun start(journey: Journey) {
         clearMissed()
+        TripNotifications.cancelAlighting(context)
         memory.clear()
+        memory.startTrip(journey.id)
         // Planned a moment ago: its times are as fresh as they get.
         memory.checkedAt = LocalDateTime.now()
         show(journey, LocalDateTime.now())
@@ -55,10 +64,18 @@ class ActiveTripController(
         TripTrackingService.stop(context)
         alarmManager.cancel(TripIntents.tick(context))
         NotificationManagerCompat.from(context).cancel(TripNotifications.NOTIFICATION_ID)
+        TripNotifications.cancelAlighting(context)
         clearMissed()
         prefs.edit().remove(KEY_JOURNEY).apply()
+        lastPersistedJourney = null
         _active.value = null
         memory.clear()
+    }
+
+    /** Reacts when the user flips the get-off reminder toggle during an active trip. */
+    fun onAlightingPreferenceChanged(enabled: Boolean) {
+        if (!enabled) TripNotifications.cancelAlighting(context)
+        refresh()
     }
 
     /** [show] with times that just came from the source. */
@@ -76,10 +93,37 @@ class ActiveTripController(
             TripNotifications.showArrived(context, live, strings())
             return
         }
-        prefs.edit().putString(KEY_JOURNEY, JourneyCodec.encode(journey)).apply()
+        if (journey != lastPersistedJourney) {
+            prefs.edit().putString(KEY_JOURNEY, JourneyCodec.encode(journey)).apply()
+            lastPersistedJourney = journey
+        }
         _active.value = journey
-        TripNotifications.show(context, live, strings(), actions(journey))
-        arm(TripSchedule.nextWake(journey, live.step, now))
+        val s = strings()
+        TripNotifications.show(context, live, s, actions(journey))
+        val alightingEnabled = alightingRemindersEnabled()
+        val tripKey = memory.tripKeyFor(journey.id)
+        AlightingReminders.evaluate(
+            journey = journey,
+            now = now,
+            position = memory.accuratePositionAt(now),
+            enabled = alightingEnabled,
+            tripKey = tripKey,
+            alertedKeys = memory.alertedAlighting,
+            missedRideTripId = _missed.value?.ride?.tripId,
+        )?.let { trigger ->
+            memory.markAlightingAlerted(trigger.dedupKey)
+            TripNotifications.showAlighting(context, trigger, s)
+        }
+        arm(
+            TripSchedule.nextWake(
+                journey = journey,
+                step = live.step,
+                now = now,
+                alightingRemindersEnabled = alightingEnabled,
+                tripKey = tripKey,
+                alertedAlighting = memory.alertedAlighting,
+            ),
+        )
         _pulse.value = _pulse.value + 1
     }
 

@@ -22,7 +22,17 @@ internal class TripWatcher(private val container: AppContainer) {
 
     fun need(now: LocalDateTime, screenOn: Boolean): TrackingNeed {
         val journey = trips.active.value ?: return TrackingNeed.NONE
-        return TripSchedule.need(journey, TripProgress.stepAt(journey, now), now, screenOn, trips.memory.settledRides)
+        return TripSchedule.need(
+            journey = journey,
+            step = TripProgress.stepAt(journey, now),
+            now = now,
+            screenOn = screenOn,
+            settled = trips.memory.settledRides,
+            alightingRemindersEnabled = container.settings.alightingRemindersEnabled.value,
+            tripKey = trips.memory.tripKeyFor(journey.id),
+            alertedAlighting = trips.memory.alertedAlighting,
+            missedRideTripId = trips.missed.value?.ride?.tripId,
+        )
     }
 
     /** Runs until the screen goes off: times that may be old are checked once, then the trip moves every half minute. */
@@ -40,10 +50,25 @@ internal class TripWatcher(private val container: AppContainer) {
     }
 
     suspend fun onFix(point: GeoPoint, accuracyMeters: Float, now: LocalDateTime, screenOn: Boolean) = lock.withLock {
-        trips.memory.onPosition(point, now)
+        trips.memory.onPosition(point, now, accuracyMeters)
         val journey = trips.active.value ?: return@withLock
-        // With the screen off nobody sees the walker move: only a decision is worth a redraw.
-        if (screenOn) trips.refresh(now)
+        // With the screen off nobody sees the walker move: only a decision (alighting or missed) is worth a redraw.
+        if (screenOn) {
+            trips.refresh(now)
+        } else if (
+            accuracyMeters <= MAX_ACCURACY_M &&
+            AlightingReminders.evaluate(
+                journey = journey,
+                now = now,
+                position = point,
+                enabled = container.settings.alightingRemindersEnabled.value,
+                tripKey = trips.memory.tripKeyFor(journey.id),
+                alertedKeys = trips.memory.alertedAlighting,
+                missedRideTripId = trips.missed.value?.ride?.tripId,
+            ) != null
+        ) {
+            trips.refresh(now)
+        }
         val ride = TripSchedule.rideToCheck(journey, now, trips.memory.settledRides) ?: return@withLock
         if (accuracyMeters > MAX_ACCURACY_M) return@withLock
         if (MissedRides.isAboard(ride, point)) {

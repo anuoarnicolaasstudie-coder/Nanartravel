@@ -42,8 +42,10 @@ fun Modifier.nanarScreenCanvas(): Modifier {
 
     return drawWithCache {
         val bg = palette.canvas
-        val primaryBlob = if (glow != null && !lowPower) createThemeGlowBlob(glow.primary) else null
-        val secondaryBlob = if (glow != null && !lowPower) createThemeGlowBlob(glow.secondary) else null
+        val primaryColor = if (palette.isDark) glow?.primary else glow?.primary?.copy(alpha = 0.20f)
+        val secondaryColor = if (palette.isDark) glow?.secondary else glow?.secondary?.copy(alpha = 0.17f)
+        val primaryBlob = if (primaryColor != null && !lowPower) createThemeGlowBlob(primaryColor) else null
+        val secondaryBlob = if (secondaryColor != null && !lowPower) createThemeGlowBlob(secondaryColor) else null
 
         onDrawBehind {
             drawRect(bg)

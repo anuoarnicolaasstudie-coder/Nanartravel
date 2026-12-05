@@ -15,11 +15,13 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.shadow.DropShadowPainter
 import androidx.compose.ui.graphics.shadow.InnerShadowPainter
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -41,6 +43,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import nl.nanartravel.app.ui.design.LocalNanarDesignColors
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.LocalReducedMotion
 import nl.nanartravel.app.ui.motion.AmbientClock
@@ -78,8 +81,8 @@ private class LiquidNode(
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
 
     private val scope = LiquidScope()
-    private val effectKey = FloatArray(31) { Float.NaN }
-    private val pendingKey = FloatArray(31)
+    private val effectKey = FloatArray(32) { Float.NaN }
+    private val pendingKey = FloatArray(32)
     private val rectArray = FloatArray(4)
     private val radiiArray = FloatArray(4)
     private val lensRectArray = FloatArray(4)
@@ -97,9 +100,18 @@ private class LiquidNode(
     private var cachedSize = Size.Unspecified
     private var cachedShape: Shape? = null
     private var cachedDir: LayoutDirection? = null
+    private var cachedOutlineDensity = Float.NaN
 
     private var innerShadowPainter: InnerShadowPainter? = null
     private var innerShadowShape: Shape? = null
+    private var innerShadowIsDark: Boolean? = null
+    private var innerShadowDensity = Float.NaN
+    private var lightTopInnerPainter: InnerShadowPainter? = null
+    private var ambientShadowPainter: DropShadowPainter? = null
+    private var contactShadowPainter: DropShadowPainter? = null
+    private var dropShadowShape: Shape? = null
+    private var dropShadowCompact: Boolean? = null
+    private var dropShadowDensity = Float.NaN
     private val rimDrawer = RimDrawer()
     private var unsubscribeClock: (() -> Unit)? = null
 
@@ -129,7 +141,8 @@ private class LiquidNode(
     }
 
     private fun releaseBackdropLayer() {
-        backdropLayer?.let { currentValueOf(LocalGraphicsContext).releaseGraphicsLayer(it) }
+        val layer = backdropLayer ?: return
+        currentValueOf(LocalGraphicsContext).releaseGraphicsLayer(layer)
         backdropLayer = null
         effectKey.fill(Float.NaN)
         cachedBlurPx = Float.NaN
@@ -154,13 +167,26 @@ private class LiquidNode(
         val light = currentValueOf(LocalLiquidLight)
         val lightAngle = if (still) 45f else light.angleDegrees(clock)
         val lightDir = if (still) DefaultLightDir else light.directionFor(lightAngle)
+        val colors = currentValueOf(LocalNanarDesignColors)
+        val isDark = colors.isDark
+
+        val sa = a * scope.shadowAlpha.coerceIn(0f, 1f)
+        if (!isDark && scope.dropShadow && scope.edge > 0.001f && sa > 0.005f) {
+            drawLightDropShadow(
+                shape = scope.shape,
+                compact = lowPower || scope.frost <= 2.dp,
+                cacheable = scope.cacheShadow,
+                alpha = sa,
+            )
+        }
 
         val lensSpec = scope.lens
         val hasShaderLens = (lensSpec?.amount ?: 0f) > 0.001f
         var drewFallbackLens = false
         if (!lowPower && state != null) {
-            val layer = prepareBackdropLayer(state!!, intensity, lightDir, allowBulge = !reducedMotion)
+            val layer = prepareBackdropLayer(state!!, intensity, lightDir, isDark, allowBulge = !reducedMotion)
             if (layer != null) {
+                layer.alpha = a
                 clipPath(outlinePath) {
                     translate(layerLeft, layerTop) {
                         scale(1f / layerScale, 1f / layerScale, Offset.Zero) { drawLayer(layer) }
@@ -183,38 +209,57 @@ private class LiquidNode(
             drewFallbackLens = true
         }
         if (drewFallbackLens && lensSpec != null) {
-            clipPath(outlinePath) { drawFallbackLens(lensSpec, a) }
+            clipPath(outlinePath) { drawFallbackLens(lensSpec, a, colors) }
         }
 
-        if (scope.innerShadow) with(resolveInnerShadow(scope.shape)) { draw(size, alpha = a) }
+        if (scope.innerShadow && !lowPower && sa > 0.005f) drawInnerShadows(scope.shape, isDark, sa)
+        val ra = a * scope.rimAlpha.coerceIn(0f, 1f)
         val fallbackDebug = scope.debugRim && (lowPower || state == null)
-        rimDrawer.draw(this, outlinePath, lightAngle, scope.edge, a, fallbackDebug)
+        if (ra > 0.005f || fallbackDebug) {
+            rimDrawer.draw(this, outlinePath, lightAngle, scope.edge, ra, fallbackDebug, isDark, lowPower, colors.hairline)
+        }
         drawContent()
     }
 
-    private fun DrawScope.drawFallbackLens(lens: LiquidLensSpec, alpha: Float) {
+    private fun DrawScope.drawFallbackLens(
+        lens: LiquidLensSpec,
+        alpha: Float,
+        colors: nl.nanartravel.app.ui.design.NanarDesignColors,
+    ) {
         val amt = lens.amount.coerceIn(0f, 1f)
         if (amt <= 0.001f) return
-        val rect = lens.rect()
+        val rect = lens.rect(size)
         if (rect.width <= 0f || rect.height <= 0f) return
         val radius = min(rect.width, rect.height) * 0.5f
-        val bubbleColor = if (lens.lift > 0.3f) {
-            Color.White.copy(alpha = 0.92f)
-        } else {
-            Color(0xFF2E2E35).copy(alpha = 0.90f)
+        val corner = CornerRadius(radius, radius)
+        val bubbleColor = when {
+            colors.isDark && lens.lift > 0.3f -> Color.White.copy(alpha = 0.92f)
+            else -> colors.lensFallback
         }
         drawRoundRect(
             color = bubbleColor,
             topLeft = rect.topLeft,
             size = rect.size,
-            cornerRadius = CornerRadius(radius, radius),
+            cornerRadius = corner,
             alpha = alpha * amt,
         )
+        if (!colors.isDark || lens.lift <= 0.3f) {
+            drawRoundRect(
+                color = colors.hairline,
+                topLeft = rect.topLeft,
+                size = rect.size,
+                cornerRadius = corner,
+                alpha = alpha * amt,
+                style = Stroke(width = 0.75.dp.toPx()),
+            )
+        }
     }
 
     private fun ContentDrawScope.resolveOutline(shape: Shape): Outline {
         val cached = cachedOutline
-        if (cached != null && cachedShape == shape && cachedSize == size && cachedDir == layoutDirection) {
+        if (cached != null && cachedShape == shape && cachedSize == size && cachedDir == layoutDirection &&
+            cachedOutlineDensity == density
+        ) {
             return cached
         }
         val fresh = shape.createOutline(size, layoutDirection, this)
@@ -222,22 +267,98 @@ private class LiquidNode(
         cachedShape = shape
         cachedSize = size
         cachedDir = layoutDirection
+        cachedOutlineDensity = density
         outlinePath.rewind()
         outlinePath.addOutline(fresh)
         cachedRadii = extractCornerRadii(fresh, outlinePath, size)
         return fresh
     }
 
-    private fun resolveInnerShadow(shape: Shape): InnerShadowPainter {
+    private fun ContentDrawScope.drawLightDropShadow(
+        shape: Shape,
+        compact: Boolean,
+        cacheable: Boolean,
+        alpha: Float,
+    ) {
+        val shadowTint = Color(0xFF0A1224)
+        if (!cacheable) {
+            val transient = Shadow(
+                radius = 18.dp,
+                color = shadowTint.copy(alpha = 0.13f),
+                offset = DpOffset(0.dp, 6.dp),
+            )
+            with(DropShadowPainter(shape, transient)) { draw(size, alpha = alpha) }
+            return
+        }
+        val existing = ambientShadowPainter
+        val (ambient, contact) = if (existing != null && dropShadowShape == shape &&
+            dropShadowCompact == compact && dropShadowDensity == density
+        ) {
+            existing to contactShadowPainter
+        } else {
+            val ctx = currentValueOf(LocalGraphicsContext).shadowContext
+            if (compact) {
+                val p = ctx.createDropShadowPainter(
+                    shape,
+                    Shadow(radius = 5.dp, color = shadowTint.copy(alpha = 0.14f), offset = DpOffset(0.dp, 2.dp)),
+                )
+                p to null
+            } else {
+                val amb = ctx.createDropShadowPainter(
+                    shape,
+                    Shadow(radius = 18.dp, color = shadowTint.copy(alpha = 0.13f), offset = DpOffset(0.dp, 6.dp)),
+                )
+                val con = ctx.createDropShadowPainter(
+                    shape,
+                    Shadow(radius = 4.dp, color = shadowTint.copy(alpha = 0.07f), offset = DpOffset(0.dp, 1.5.dp)),
+                )
+                amb to con
+            }.also { (amb, con) ->
+                ambientShadowPainter = amb
+                contactShadowPainter = con
+                dropShadowShape = shape
+                dropShadowCompact = compact
+                dropShadowDensity = density
+            }
+        }
+        with(ambient) { draw(size, alpha = alpha) }
+        contact?.let { with(it) { draw(size, alpha = alpha) } }
+    }
+
+    private fun ContentDrawScope.drawInnerShadows(shape: Shape, isDark: Boolean, alpha: Float) {
         val existing = innerShadowPainter
-        if (existing != null && innerShadowShape == shape) return existing
-        val created = currentValueOf(LocalGraphicsContext).shadowContext.createInnerShadowPainter(
-            shape,
-            Shadow(radius = 8.dp, color = Color.White.copy(alpha = 0.16f), offset = DpOffset(0.dp, 1.dp)),
-        )
-        innerShadowPainter = created
-        innerShadowShape = shape
-        return created
+        val (primary, topGloss) = if (existing != null && innerShadowShape == shape &&
+            innerShadowIsDark == isDark && innerShadowDensity == density
+        ) {
+            existing to lightTopInnerPainter
+        } else {
+            val ctx = currentValueOf(LocalGraphicsContext).shadowContext
+            if (isDark) {
+                val darkInner = ctx.createInnerShadowPainter(
+                    shape,
+                    Shadow(radius = 8.dp, color = Color.White.copy(alpha = 0.16f), offset = DpOffset(0.dp, 1.dp)),
+                )
+                darkInner to null
+            } else {
+                val depth = ctx.createInnerShadowPainter(
+                    shape,
+                    Shadow(radius = 7.dp, color = Color(0xFF0F172A).copy(alpha = 0.09f), offset = DpOffset(0.dp, (-1.5).dp)),
+                )
+                val gloss = ctx.createInnerShadowPainter(
+                    shape,
+                    Shadow(radius = 5.dp, color = Color.White.copy(alpha = 0.72f), offset = DpOffset(0.dp, 1.5.dp)),
+                )
+                depth to gloss
+            }.also { (p, t) ->
+                innerShadowPainter = p
+                lightTopInnerPainter = t
+                innerShadowShape = shape
+                innerShadowIsDark = isDark
+                innerShadowDensity = density
+            }
+        }
+        with(primary) { draw(size, alpha = alpha) }
+        topGloss?.let { with(it) { draw(size, alpha = alpha) } }
     }
 
     private fun ContentDrawScope.originInSelf(sourceCoords: LayoutCoordinates, selfCoords: LayoutCoordinates): Offset {
@@ -249,6 +370,7 @@ private class LiquidNode(
         liquidState: LiquidState,
         intensity: GlassIntensity,
         lightDir: Offset,
+        isDark: Boolean,
         allowBulge: Boolean,
     ): GraphicsLayer? {
         val selfCoords = requireLayoutCoordinates().takeIf { it.isAttached } ?: return null
@@ -292,7 +414,7 @@ private class LiquidNode(
         layerScale = scale
         layerLeft = left
         layerTop = top
-        applyEffect(layer, scale, blurPx * scale, left, top, intensity, lightDir, allowBulge)
+        applyEffect(layer, scale, blurPx * scale, left, top, intensity, lightDir, isDark, allowBulge)
 
         val scaledW = max(1, ceil((right - left) * scale).toInt())
         val scaledH = max(1, ceil((bottom - top) * scale).toInt())
@@ -328,6 +450,7 @@ private class LiquidNode(
         top: Float,
         intensity: GlassIntensity,
         lightDir: Offset,
+        isDark: Boolean,
         allowBulge: Boolean,
     ) {
         val x0 = -left * s
@@ -342,7 +465,7 @@ private class LiquidNode(
         val debug = if (scope.debugRim) 1f else 0f
 
         val lens = scope.lens
-        val rawLensRect = lens?.rect()
+        val rawLensRect = lens?.rect(size)
         val validLens = lens != null && rawLensRect != null &&
             rawLensRect.width > 0f && rawLensRect.height > 0f && lens.amount > 0.001f
         val lensAmt = if (validLens) lens!!.amount.coerceIn(0f, 1f) else 0f
@@ -385,6 +508,7 @@ private class LiquidNode(
         pendingKey[28] = barTint.green
         pendingKey[29] = barTint.blue
         pendingKey[30] = barTint.alpha
+        pendingKey[31] = if (isDark) 0f else 1f
         if (pendingKey.contentEquals(effectKey)) return
         pendingKey.copyInto(effectKey)
 
@@ -426,6 +550,7 @@ private class LiquidNode(
             lensLift = lensLift,
             lumaRange = lumaRange,
             barTint = barTint,
+            isDark = isDark,
         ).asComposeRenderEffect()
     }
 

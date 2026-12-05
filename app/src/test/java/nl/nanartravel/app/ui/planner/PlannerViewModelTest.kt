@@ -11,12 +11,20 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import nl.nanartravel.app.data.mock.MockTransitRepository
 import nl.nanartravel.app.data.model.AccessMode
+import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.repository.FakeSavedRouteDao
+import nl.nanartravel.app.data.repository.PlaceStore
+import nl.nanartravel.app.data.repository.RouteHistoryRepository
+import nl.nanartravel.app.data.repository.RouteHistoryStore
+import nl.nanartravel.app.data.repository.SavedPlaces
 import nl.nanartravel.app.data.repository.SavedRouteRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -136,5 +144,162 @@ class PlannerViewModelTest {
 
         vm.setOptions(JourneyOptions(stopsNearby = true))
         assertEquals(firstPage.size, vm.uiState.value.journeys.size)
+    }
+
+    @Test
+    fun customPlaceNamesPropagateThroughPlannerUiState() = runTest {
+        val backing = mutableMapOf<String, String>()
+        val store = object : PlaceStore {
+            override fun read(key: String) = backing[key]
+            override fun write(key: String, value: String?) {
+                if (value == null) backing.remove(key) else backing[key] = value
+            }
+        }
+        val savedPlaces = SavedPlaces(store)
+        val vm = PlannerViewModel(
+            transit = transit,
+            savedRepo = SavedRouteRepository(FakeSavedRouteDao(), transit::station),
+            nowProvider = { LocalDateTime.of(2026, 11, 4, 8, 30) },
+            enableLiveTicker = false,
+            places = savedPlaces,
+            computeDispatcher = dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        val rondom = Station("addr-rondom", "de Rondom 1, Eindhoven", "de Rondom 1", location = GeoPoint(51.448, 5.490), isAddress = true)
+        vm.addExtraPlace(rondom, customName = "School")
+        assertEquals("School", vm.uiState.value.placeLabels[rondom.id])
+
+        vm.renamePlace(rondom.id, "Uni")
+        assertEquals("Uni", vm.uiState.value.placeLabels[rondom.id])
+
+        vm.removeExtraPlace(rondom.id)
+        assertEquals(null, vm.uiState.value.placeLabels[rondom.id])
+    }
+
+    private fun memoryHistory(nowMs: Long = 1_760_000_000_000L): RouteHistoryRepository {
+        val backing = mutableMapOf<String, String>()
+        val store = object : RouteHistoryStore {
+            override fun read(key: String) = backing[key]
+            override fun write(key: String, value: String?) {
+                if (value == null) backing.remove(key) else backing[key] = value
+            }
+        }
+        return RouteHistoryRepository(store = store, clock = { nowMs })
+    }
+
+    @Test
+    fun searchingRecordsHistoryAndFrequentRouteCanBeAccepted() = runTest {
+        val history = memoryHistory()
+        val savedRepo = SavedRouteRepository(FakeSavedRouteDao(), transit::station)
+        val vm = PlannerViewModel(
+            transit = transit,
+            savedRepo = savedRepo,
+            nowProvider = { LocalDateTime.of(2026, 11, 4, 8, 30) },
+            enableLiveTicker = false,
+            routeHistory = history,
+            computeDispatcher = dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        val ut = transit.station("ut")!!
+        val std = transit.station("std")!!
+        val gvc = transit.station("gvc")!!
+
+        // Search ut -> std once; stepping time or refreshing must not duplicate the entry.
+        vm.selectToStation(std)
+        vm.stepTimeMinutes(15)
+        vm.setOptions(JourneyOptions(stopsNearby = true))
+        assertEquals(1, history.state.value.entries.first { it.key == RouteHistoryRepository.routeKey(ut, std) }.count)
+        assertNull(vm.uiState.value.frequentRouteRecommendation)
+
+        // Search ut -> std two more times (total 3) to trigger the smart recommendation.
+        vm.selectToStation(gvc)
+        vm.selectToStation(std)
+        vm.selectToStation(gvc)
+        vm.selectToStation(std)
+
+        val rec = vm.uiState.value.frequentRouteRecommendation
+        assertNotNull(rec)
+        assertEquals("ut", rec!!.from.id)
+        assertEquals("std", rec.to.id)
+        assertEquals(3, rec.count)
+
+        // Accepting saves the route to My routes and clears the recommendation.
+        vm.acceptFrequentRouteRecommendation()
+        assertTrue(vm.uiState.value.savedRoutes.any { it.from.id == "ut" && it.to.id == "std" })
+        assertNull(vm.uiState.value.frequentRouteRecommendation)
+    }
+
+    @Test
+    fun dismissingFrequentRouteRecommendationHidesItWithoutSaving() = runTest {
+        val history = memoryHistory()
+        val savedRepo = SavedRouteRepository(FakeSavedRouteDao(), transit::station)
+        val vm = PlannerViewModel(
+            transit = transit,
+            savedRepo = savedRepo,
+            nowProvider = { LocalDateTime.of(2026, 11, 4, 8, 30) },
+            enableLiveTicker = false,
+            routeHistory = history,
+            computeDispatcher = dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        val ut = transit.station("ut")!!
+        val gvc = transit.station("gvc")!!
+        repeat(3) { vm.planRoute(ut, gvc) }
+
+        assertNotNull(vm.uiState.value.frequentRouteRecommendation)
+        vm.dismissFrequentRouteRecommendation()
+
+        assertNull(vm.uiState.value.frequentRouteRecommendation)
+        assertTrue(vm.uiState.value.savedRoutes.isEmpty())
+
+        // Taking it again does not resurface the dismissed recommendation.
+        vm.planRoute(ut, gvc)
+        assertNull(vm.uiState.value.frequentRouteRecommendation)
+    }
+
+    @Test
+    fun isLoadingReflectsInFlightJourneyQueryAndOnAppResumedChecksFreshness() = runTest {
+        var loading = true
+        var planCalls = 0
+        val repo = object : nl.nanartravel.app.data.repository.TransitRepository by transit {
+            override fun planJourneys(
+                fromId: String,
+                toId: String,
+                time: LocalDateTime,
+                mode: TimeMode,
+                options: JourneyOptions,
+            ): List<nl.nanartravel.app.data.model.Journey> {
+                planCalls++
+                return if (loading) emptyList() else transit.planJourneys(fromId, toId, time, mode, options)
+            }
+
+            override fun isLoadingJourneys(
+                fromId: String,
+                toId: String,
+                time: LocalDateTime,
+                mode: TimeMode,
+                options: JourneyOptions,
+            ): Boolean = loading
+
+            override fun dataSourceForRoute(fromId: String, toId: String) =
+                nl.nanartravel.app.data.repository.DataSourceStatus.LIVE_NS
+        }
+        val vm = PlannerViewModel(
+            transit = repo,
+            savedRepo = SavedRouteRepository(FakeSavedRouteDao(), transit::station),
+            nowProvider = { LocalDateTime.of(2026, 11, 4, 8, 30) },
+            enableLiveTicker = false,
+            computeDispatcher = dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        assertTrue("In-flight empty fetch must keep isLoading true", vm.uiState.value.isLoading)
+        loading = false
+        val beforeResume = planCalls
+        vm.onAppResumed(awayMs = 90_000L)
+        assertTrue("Resuming after >= 60s should check freshness even without GPS", planCalls > beforeResume)
     }
 }

@@ -8,14 +8,14 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,20 +32,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalDateTime
+import nl.nanartravel.app.data.model.AccessMode
+import nl.nanartravel.app.data.model.FareDiscount
 import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.model.TravelClass
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.i18n.relativeDate
+import nl.nanartravel.app.ui.i18n.routingOptions
+import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonSize
 import nl.nanartravel.app.ui.kit.LiquidButtonStyle
@@ -55,8 +62,13 @@ import nl.nanartravel.app.ui.kit.LiquidSheet
 import nl.nanartravel.app.ui.kit.LiquidSwitch
 import nl.nanartravel.app.ui.kit.LiquidWheelPicker
 import nl.nanartravel.app.ui.kit.LocalLiquidSheetDismiss
+import nl.nanartravel.app.ui.kit.LocalLiquidSheetHost
+import nl.nanartravel.app.ui.kit.LocalSheetInsets
+import nl.nanartravel.app.ui.kit.captureBounds
+import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.kit.sheetInsets
 import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 
 private const val MaxDaysAhead = 30L
 
@@ -69,6 +81,8 @@ internal fun DateTimePickerSheet2(
     onNow: (TimeMode) -> Unit,
     onDismiss: () -> Unit,
     origin: Rect? = null,
+    originKey: Any? = null,
+    originTint: Color = Color.Unspecified,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
@@ -76,21 +90,32 @@ internal fun DateTimePickerSheet2(
     var date by remember { mutableStateOf(initialMoment.toLocalDate().let { if (it.isBefore(today)) today else it }) }
     var hour by remember { mutableIntStateOf(initialMoment.hour) }
     var minute by remember { mutableIntStateOf(initialMoment.minute) }
+    val modeLabel = remember(s) { { m: TimeMode -> s.label(m) } }
+    val onSelectMode = remember { { m: TimeMode -> mode = m } }
+    val onSelectHour = remember { { h: Int -> hour = h } }
+    val onSelectMinute = remember { { m: Int -> minute = m } }
+    val onSelectDate = remember { { d: LocalDate -> date = d } }
 
-    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.chooseDateTime, origin = origin) {
+    LiquidSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = s.chooseDateTime,
+        origin = origin,
+        originKey = originKey,
+        originTint = originTint,
+    ) {
         val dismissSheet = LocalLiquidSheetDismiss.current
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).sheetInsets(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            LiquidSegmented(options = TimeMode.entries, selected = mode, label = { s.label(it) }, onSelect = { mode = it })
+            LiquidSegmented(options = TimeMode.entries, selected = mode, label = modeLabel, onSelect = onSelectMode)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                LiquidWheelPicker(24, hour, s.hourLabel, { hour = it }, Modifier.width(96.dp))
+                LiquidWheelPicker(24, hour, s.hourLabel, onSelectHour, Modifier.width(96.dp))
                 Text(":", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-                LiquidWheelPicker(60, minute, s.minuteLabel, { minute = it }, Modifier.width(96.dp))
+                LiquidWheelPicker(60, minute, s.minuteLabel, onSelectMinute, Modifier.width(96.dp))
             }
-            DateStepper2(date = date, today = today, onChange = { date = it })
+            DateStepper2(date = date, today = today, onChange = onSelectDate)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LiquidButton(s.now, { onNow(mode); dismissSheet() }, style = LiquidButtonStyle.Plain, size = LiquidButtonSize.S, contentColor = c.signal)
                 Spacer(Modifier.weight(1f))
@@ -105,7 +130,7 @@ internal fun DateTimePickerSheet2(
 private fun DateStepper2(date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit) {
     val c = NanarDesign.colors
     val s = currentStrings
-    val reduced = NanarDesign.reducedMotion
+    val reduced = shouldSnapMotion()
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         LiquidIconButton(
             icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
@@ -144,6 +169,39 @@ private fun DateStepper2(date: LocalDate, today: LocalDate, onChange: (LocalDate
     }
 }
 
+private val ExtraTransferLabel: (Int) -> String = Int::toString
+
+@Stable
+private class JourneyOptionsDraft(initial: JourneyOptions) {
+    var firstMile by mutableStateOf(initial.firstMile)
+    var lastMile by mutableStateOf(initial.lastMile)
+    var viaStation by mutableStateOf(initial.viaStation)
+    var travelClass by mutableStateOf(initial.travelClass)
+    var discount by mutableStateOf(initial.discount)
+    var shortestTravelTime by mutableStateOf(initial.shortestTravelTime)
+    var fewestTransfers by mutableStateOf(initial.fewestTransfers)
+    var leastWalking by mutableStateOf(initial.leastWalking)
+    var accessibleJourney by mutableStateOf(initial.accessibleJourney)
+    var stopsNearby by mutableStateOf(initial.stopsNearby)
+    var extraTransferMinutes by mutableIntStateOf(initial.extraTransferMinutes)
+    var showViaPicker by mutableStateOf(false)
+    var viaPickerOrigin: Rect? = null
+
+    fun toOptions(): JourneyOptions = JourneyOptions(
+        firstMile = firstMile,
+        lastMile = lastMile,
+        viaStation = viaStation,
+        travelClass = travelClass,
+        discount = discount,
+        shortestTravelTime = shortestTravelTime,
+        fewestTransfers = fewestTransfers,
+        leastWalking = leastWalking,
+        accessibleJourney = accessibleJourney,
+        stopsNearby = stopsNearby,
+        extraTransferMinutes = extraTransferMinutes,
+    )
+}
+
 @Composable
 internal fun JourneyOptionsSheet2(
     initial: JourneyOptions,
@@ -154,75 +212,120 @@ internal fun JourneyOptionsSheet2(
     isSearching: Boolean = false,
     onSearchStations: (String) -> Unit = {},
     origin: Rect? = null,
+    originKey: Any? = null,
+    originTint: Color = Color.Unspecified,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val sheetHost = LocalLiquidSheetHost.current
     val isEn = s.language == AppLanguage.EN
-    var draft by remember { mutableStateOf(initial) }
-    var showViaPicker by remember { mutableStateOf(false) }
+    val draft = remember { JourneyOptionsDraft(initial) }
+    val onOpenVia: (Rect?) -> Unit = remember(draft, sheetHost) {
+        { bounds ->
+            if (sheetHost?.reopenOrigin("options_via_station") != true) {
+                draft.viaPickerOrigin = bounds
+                draft.showViaPicker = true
+            }
+        }
+    }
 
     LiquidSheet(
         onDismissRequest = onDismiss,
         paneTitle = s.optionsHeading,
         origin = origin,
+        originKey = originKey,
+        originTint = originTint,
         footer = {
             val dismissSheet = LocalLiquidSheetDismiss.current
+            val onConfirm = remember(draft, onApply, dismissSheet) { { onApply(draft.toOptions()); dismissSheet() } }
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LiquidButton(
-                    text = s.cancel,
-                    onClick = dismissSheet,
-                    style = LiquidButtonStyle.Glass,
-                    modifier = Modifier.weight(1f),
-                )
-                LiquidButton(
-                    text = s.apply,
-                    onClick = { onApply(draft); dismissSheet() },
-                    style = LiquidButtonStyle.Ink,
-                    modifier = Modifier.weight(1f),
-                )
+                LiquidButton(text = s.cancel, onClick = dismissSheet, style = LiquidButtonStyle.Glass, modifier = Modifier.weight(1f))
+                LiquidButton(text = s.apply, onClick = onConfirm, style = LiquidButtonStyle.Ink, modifier = Modifier.weight(1f))
             }
         },
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).sheetInsets(),
+        val insets = LocalSheetInsets.current
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = insets.top, bottom = insets.bottom),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(s.optionsHeading, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.padding(horizontal = 8.dp))
-            LiquidCard {
-                OptionLabel2(s.startOption)
-                LiquidSegmented(JourneyOptions.FirstMileChoices, draft.firstMile, { if (isEn) it.labelEn else it.labelNl }, { draft = draft.copy(firstMile = it) })
-                Spacer(Modifier.height(12.dp))
-                OptionLabel2(s.endOption)
-                LiquidSegmented(JourneyOptions.LastMileChoices, draft.lastMile, { if (isEn) it.labelEn else it.labelNl }, { draft = draft.copy(lastMile = it) })
+            item(key = "header", contentType = "header") {
+                Text(s.optionsHeading, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.padding(horizontal = 8.dp))
             }
-            JourneyOptionsSecondaryCards(draft, isEn, onUpdate = { draft = it }, onPickVia = { showViaPicker = true })
+            item(key = "access", contentType = "access") { AccessModesCard2(draft, isEn) }
+            item(key = "via_class_discount", contentType = "via_class_discount") { ViaClassDiscountCard2(draft, isEn, onOpenVia) }
+            item(key = "toggles", contentType = "toggles") { RoutingTogglesCard2(draft) }
+            item(key = "extra_transfer", contentType = "extra_transfer") { ExtraTransferCard2(draft) }
         }
     }
-    if (showViaPicker) {
-        StationPickerSheet(
-            title = s.viaStationLabel,
-            stations = stations.filter { !it.isBusStop && it.isTransitStop },
-            searchResults = searchResults.filter { !it.isBusStop && it.isTransitStop },
-            isSearching = isSearching,
-            onSearchStations = onSearchStations,
-            onSelect = { station -> draft = draft.copy(viaStation = station); showViaPicker = false },
-            onDismiss = { showViaPicker = false },
-        )
+    ViaStationPickerHost(draft, stations, searchResults, isSearching, onSearchStations)
+}
+
+@Composable
+private fun ViaStationPickerHost(
+    draft: JourneyOptionsDraft,
+    stations: List<Station>,
+    searchResults: List<Station>,
+    isSearching: Boolean,
+    onSearchStations: (String) -> Unit,
+) {
+    if (!draft.showViaPicker) return
+    val s = currentStrings
+    val railStations = remember(stations) { stations.filter { !it.isBusStop && it.isTransitStop } }
+    val railResults = remember(searchResults) { searchResults.filter { !it.isBusStop && it.isTransitStop } }
+    val onSelectVia = remember(draft) {
+        { station: Station ->
+            draft.viaStation = station
+            draft.showViaPicker = false
+        }
+    }
+    val onDismissVia = remember(draft) { { draft.showViaPicker = false } }
+    StationPickerSheet(
+        title = s.viaStationLabel,
+        stations = railStations,
+        searchResults = railResults,
+        isSearching = isSearching,
+        onSearchStations = onSearchStations,
+        onSelect = onSelectVia,
+        onDismiss = onDismissVia,
+        origin = draft.viaPickerOrigin,
+        originKey = "options_via_station",
+    )
+}
+
+@Composable
+private fun AccessModesCard2(draft: JourneyOptionsDraft, isEn: Boolean) {
+    val s = currentStrings
+    val accessLabel = remember(isEn) { { mode: AccessMode -> if (isEn) mode.labelEn else mode.labelNl } }
+    val onFirstMile = remember(draft) { { mode: AccessMode -> draft.firstMile = mode } }
+    val onLastMile = remember(draft) { { mode: AccessMode -> draft.lastMile = mode } }
+    LiquidCard {
+        OptionLabel2(s.startOption)
+        LiquidSegmented(JourneyOptions.FirstMileChoices, draft.firstMile, accessLabel, onFirstMile)
+        Spacer(Modifier.height(12.dp))
+        OptionLabel2(s.endOption)
+        LiquidSegmented(JourneyOptions.LastMileChoices, draft.lastMile, accessLabel, onLastMile)
     }
 }
 
 @Composable
-private fun JourneyOptionsSecondaryCards(
-    draft: JourneyOptions,
+private fun ViaClassDiscountCard2(
+    draft: JourneyOptionsDraft,
     isEn: Boolean,
-    onUpdate: (JourneyOptions) -> Unit,
-    onPickVia: () -> Unit,
+    onPickVia: (Rect?) -> Unit,
 ) {
-    val c = NanarDesign.colors
     val s = currentStrings
+    val viaBtnBounds = remember { BoundsCapture() }
+    val onClickVia = remember(onPickVia, viaBtnBounds) { { onPickVia(viaBtnBounds.boundsInRoot()) } }
+    val onClearVia = remember(draft) { { draft.viaStation = null } }
+    val classLabel = remember(isEn) { { tc: TravelClass -> if (isEn) tc.labelEn else tc.labelNl } }
+    val discountLabel = remember(isEn) { { d: FareDiscount -> if (isEn) d.labelEn else d.labelNl } }
+    val onSelectClass = remember(draft) { { tc: TravelClass -> draft.travelClass = tc } }
+    val onSelectDiscount = remember(draft) { { d: FareDiscount -> draft.discount = d } }
     LiquidCard {
         OptionLabel2(s.viaStationLabel)
         Row(
@@ -232,39 +335,56 @@ private fun JourneyOptionsSecondaryCards(
         ) {
             LiquidButton(
                 text = draft.viaStation?.name ?: s.chooseViaStation,
-                onClick = onPickVia,
+                onClick = onClickVia,
                 style = LiquidButtonStyle.Glass,
                 size = LiquidButtonSize.S,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .captureBounds(viaBtnBounds)
+                    .morphSource("options_via_station"),
             )
             if (draft.viaStation != null) {
-                LiquidButton(
-                    text = s.clearViaStation,
-                    onClick = { onUpdate(draft.copy(viaStation = null)) },
-                    style = LiquidButtonStyle.Glass,
-                    size = LiquidButtonSize.S,
-                )
+                LiquidButton(text = s.clearViaStation, onClick = onClearVia, style = LiquidButtonStyle.Glass, size = LiquidButtonSize.S)
             }
         }
         Spacer(Modifier.height(12.dp))
         OptionLabel2(s.travelClassLabel)
-        LiquidSegmented(JourneyOptions.TravelClassChoices, draft.travelClass, { if (isEn) it.labelEn else it.labelNl }, { onUpdate(draft.copy(travelClass = it)) })
+        LiquidSegmented(JourneyOptions.TravelClassChoices, draft.travelClass, classLabel, onSelectClass)
         Spacer(Modifier.height(12.dp))
         OptionLabel2(s.discountLabel)
-        LiquidSegmented(JourneyOptions.DiscountChoices, draft.discount, { if (isEn) it.labelEn else it.labelNl }, { onUpdate(draft.copy(discount = it)) })
+        LiquidSegmented(JourneyOptions.DiscountChoices, draft.discount, discountLabel, onSelectDiscount)
     }
+}
+
+@Composable
+private fun RoutingTogglesCard2(draft: JourneyOptionsDraft) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    val onShortest = remember(draft) { { v: Boolean -> draft.shortestTravelTime = v } }
+    val onFewest = remember(draft) { { v: Boolean -> draft.fewestTransfers = v } }
+    val onLeastWalk = remember(draft) { { v: Boolean -> draft.leastWalking = v } }
+    val onAccessible = remember(draft) { { v: Boolean -> draft.accessibleJourney = v } }
+    val onStopsNearby = remember(draft) { { v: Boolean -> draft.stopsNearby = v } }
     LiquidCard {
-        OptionToggleRow2(s.accessibleTripTitle, s.accessibleTripSubtitle, draft.accessibleJourney) {
-            onUpdate(draft.copy(accessibleJourney = it))
-        }
+        OptionToggleRow2(s.routingOptions.shortestTravelTimeTitle, s.routingOptions.shortestTravelTimeSubtitle, draft.shortestTravelTime, onShortest)
         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.hairline, thickness = 0.75.dp)
-        OptionToggleRow2(s.stopsNearbyTitle, s.stopsNearbySubtitle, draft.stopsNearby) {
-            onUpdate(draft.copy(stopsNearby = it))
-        }
+        OptionToggleRow2(s.routingOptions.fewestTransfersTitle, s.routingOptions.fewestTransfersSubtitle, draft.fewestTransfers, onFewest)
+        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.hairline, thickness = 0.75.dp)
+        OptionToggleRow2(s.routingOptions.leastWalkingTitle, s.routingOptions.leastWalkingSubtitle, draft.leastWalking, onLeastWalk)
+        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.hairline, thickness = 0.75.dp)
+        OptionToggleRow2(s.accessibleTripTitle, s.accessibleTripSubtitle, draft.accessibleJourney, onAccessible)
+        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.hairline, thickness = 0.75.dp)
+        OptionToggleRow2(s.stopsNearbyTitle, s.stopsNearbySubtitle, draft.stopsNearby, onStopsNearby)
     }
+}
+
+@Composable
+private fun ExtraTransferCard2(draft: JourneyOptionsDraft) {
+    val s = currentStrings
+    val onExtraTransfer = remember(draft) { { mins: Int -> draft.extraTransferMinutes = mins } }
     LiquidCard {
         OptionLabel2(s.extraTransferLabel)
-        LiquidSegmented(JourneyOptions.ExtraTransferChoices, draft.extraTransferMinutes, { it.toString() }, { onUpdate(draft.copy(extraTransferMinutes = it)) })
+        LiquidSegmented(JourneyOptions.ExtraTransferChoices, draft.extraTransferMinutes, ExtraTransferLabel, onExtraTransfer)
     }
 }
 

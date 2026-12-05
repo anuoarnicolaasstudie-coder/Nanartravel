@@ -218,4 +218,109 @@ class JourneyPlannerTest {
         assertTrue(waiting.earlier(first, "ut", "ehv", JourneyOptions.Default).isEmpty())
         assertEquals(3, source.asked.size)
     }
+
+    @Test
+    fun laterUsesProgressiveStepsInsteadOfJumpingTwoHoursOnOverlap() {
+        val requested = mutableListOf<LocalDateTime>()
+        val overlappingRepo = object : TransitRepository by MockTransitRepository() {
+            override fun planJourneys(
+                fromId: String,
+                toId: String,
+                time: LocalDateTime,
+                mode: TimeMode,
+                options: JourneyOptions,
+            ): List<Journey> {
+                requested += time
+                val mock = MockTransitRepository()
+                // Simulate bucket overlap on the very first cursor, then real trips 20m later.
+                return if (requested.size == 2) emptyList() else mock.planJourneys(fromId, toId, time, mode, options)
+            }
+        }
+        val p = JourneyPlanner(overlappingRepo)
+        val first = p.plan("ut", "ehv", time, TimeMode.DEPART)
+        val later = p.later(first, "ut", "ehv", JourneyOptions.Default)
+        assertFalse(later.isEmpty())
+        assertTrue(requested.size >= 3)
+        val stepMin = Duration.between(requested[1], requested[2]).toMinutes()
+        assertEquals("First retry step should be 20 min, not 2 hours", 20L, stepMin)
+    }
+
+    @Test
+    fun plannerNextSkipsBrokenAndCancelledJourneys() {
+        val mock = MockTransitRepository()
+        val sample = mock.planJourneys("ut", "ehv", time, TimeMode.DEPART).take(2)
+        val cancelled = sample[0].copy(id = "canc", legs = sample[0].legs.map { it.copy(cancelled = true) })
+        val valid = sample[1].copy(id = "ok")
+        val repo = object : TransitRepository by mock {
+            override fun planJourneys(
+                fromId: String,
+                toId: String,
+                time: LocalDateTime,
+                mode: TimeMode,
+                options: JourneyOptions,
+            ): List<Journey> = listOf(cancelled, valid)
+        }
+        val picked = JourneyPlanner(repo).next("ut", "ehv", time)
+        assertEquals("ok", picked?.id)
+    }
+
+    @Test
+    fun laterAndEarlierUseTrueChronologicalBoundsWithBrokenJourneySortedAtEnd() {
+        val mock = MockTransitRepository()
+        val sample = mock.planJourneys("ut", "ehv", time, TimeMode.DEPART).take(3)
+        // Simulate prepared() output where an earlier broken journey is sorted after later viable journeys.
+        val brokenEarlier = sample[0].copy(id = "broken-early", legs = sample[0].legs.map { it.copy(cancelled = true) })
+        val current = listOf(sample[1], sample[2], brokenEarlier)
+        val p = JourneyPlanner(mock)
+        val later = p.later(current, "ut", "ehv", JourneyOptions.Default)
+        assertFalse(later.isEmpty())
+        assertTrue("later() must start after max departure (${sample[2].departure})", later.all { !it.departure.isBefore(sample[2].departure) })
+        val earlier = p.earlier(current, "ut", "ehv", JourneyOptions.Default)
+        assertFalse(earlier.isEmpty())
+        assertTrue("earlier() must sit before min departure (${brokenEarlier.departure})", earlier.all { it.departure.isBefore(brokenEarlier.departure) })
+    }
+
+    @Test
+    fun refreshedLivePropagatesCancellationFromOriginDepartureBoard() = kotlinx.coroutines.runBlocking {
+        val mock = MockTransitRepository()
+        val original = mock.planJourneys("ut", "ehv", time, TimeMode.DEPART).first()
+        val ride = original.transitLegs.first()
+        val cancelledBoard = listOf(
+            nl.nanartravel.app.data.model.Departure(
+                tripId = "dep-canc",
+                station = ride.from,
+                plannedTime = ride.plannedDeparture,
+                delayMin = 0,
+                mode = ride.mode,
+                operator = ride.operator ?: nl.nanartravel.app.data.model.Operator.NS,
+                badgeLabel = ride.mode.code,
+                lineName = ride.lineName,
+                destination = ride.direction,
+                via = null,
+                platform = ride.departurePlatform ?: "5",
+                plannedPlatform = ride.plannedDeparturePlatform ?: "5",
+                crowd = null,
+                cancelled = true,
+                trainNumber = ride.trainNumber,
+            ),
+        )
+        val repo = object : TransitRepository by mock {
+            override suspend fun fetchJourneys(
+                fromId: String,
+                toId: String,
+                time: LocalDateTime,
+                mode: TimeMode,
+                options: JourneyOptions,
+            ): List<Journey> = emptyList()
+
+            override suspend fun fetchDepartures(
+                stationId: String,
+                now: LocalDateTime,
+                limit: Int,
+            ): List<nl.nanartravel.app.data.model.Departure> = cancelledBoard
+        }
+        val live = JourneyPlanner(repo).refreshedLive(original, now = ride.plannedDeparture.minusMinutes(10))!!
+        assertEquals(original.id, live.id)
+        assertTrue("Mid-trip cancellation must propagate via origin departure board", live.isCancelled)
+    }
 }

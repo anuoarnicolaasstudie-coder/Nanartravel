@@ -2,12 +2,18 @@ package nl.nanartravel.app.data.repository
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import nl.nanartravel.app.data.local.JourneyCodec
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Station
+
+/** Returns the traveller's custom name for this place when set, otherwise [Station.shortName]. */
+fun Station.displayName(placeLabels: Map<String, String>): String =
+    placeLabels[id]?.trim()?.takeIf { it.isNotEmpty() } ?: shortName
 
 /** Serializable model for a saved Home or Work place. */
 @Immutable
@@ -21,6 +27,7 @@ data class SavedPlace(
     val isAddress: Boolean = true,
     val stopCode: String? = null,
     val nsCode: String? = null,
+    val customName: String? = null,
 ) {
     fun toStation(): Station = Station(
         id = id,
@@ -91,24 +98,43 @@ class SavedPlaces(private val store: PlaceStore) {
     private val _extraPlaces = MutableStateFlow(loadPlaceList(KEY_EXTRA))
     val extraPlaces: StateFlow<List<Station>> = _extraPlaces.asStateFlow()
 
-    fun setHome(station: Station?) = save(KEY_HOME, station, _home)
+    private val _placeLabels = MutableStateFlow(loadLabels())
+    val placeLabels: StateFlow<Map<String, String>> = _placeLabels.asStateFlow()
 
-    fun setWork(station: Station?) = save(KEY_WORK, station, _work)
+    fun displayNameFor(station: Station): String = station.displayName(_placeLabels.value)
 
-    fun saveHomePlace(place: SavedPlace?) = setHome(place?.toStation())
+    fun setHome(station: Station?, customName: String? = null) {
+        val previousId = _home.value?.id
+        save(KEY_HOME, station, _home)
+        val kept = _home.value
+        if (previousId != null && previousId != kept?.id) pruneLabelIfUnused(previousId)
+        if (kept != null) updateLabel(kept.id, customName)
+    }
 
-    fun saveWorkPlace(place: SavedPlace?) = setWork(place?.toStation())
+    fun setWork(station: Station?, customName: String? = null) {
+        val previousId = _work.value?.id
+        save(KEY_WORK, station, _work)
+        val kept = _work.value
+        if (previousId != null && previousId != kept?.id) pruneLabelIfUnused(previousId)
+        if (kept != null) updateLabel(kept.id, customName)
+    }
 
-    fun addExtraPlace(station: Station) {
+    fun saveHomePlace(place: SavedPlace?) = setHome(place?.toStation(), place?.customName)
+
+    fun saveWorkPlace(place: SavedPlace?) = setWork(place?.toStation(), place?.customName)
+
+    fun addExtraPlace(station: Station, customName: String? = null) {
         val kept = resolveExtraStation(station)
         val updated = _extraPlaces.value.filterNot { it.id == kept.id } + kept
         _extraPlaces.value = updated
         persistPlaceList(KEY_EXTRA, updated)
+        updateLabel(kept.id, customName)
     }
 
-    fun updateExtraPlace(index: Int, station: Station) {
+    fun updateExtraPlace(index: Int, station: Station, customName: String? = null) {
         val current = _extraPlaces.value
         if (index !in current.indices) return
+        val previousId = current[index].id
         val kept = resolveExtraStation(station)
         val updated = current.mapIndexedNotNull { i, item ->
             when {
@@ -119,12 +145,19 @@ class SavedPlaces(private val store: PlaceStore) {
         }
         _extraPlaces.value = updated
         persistPlaceList(KEY_EXTRA, updated)
+        if (previousId != kept.id) pruneLabelIfUnused(previousId)
+        updateLabel(kept.id, customName)
+    }
+
+    fun renamePlace(stationId: String, customName: String?) {
+        updateLabel(stationId, customName)
     }
 
     fun removeExtraPlace(stationId: String) {
         val updated = _extraPlaces.value.filterNot { it.id == stationId }
         _extraPlaces.value = updated
         persistPlaceList(KEY_EXTRA, updated)
+        pruneLabelIfUnused(stationId)
     }
 
     /** Newest first, without doubles. The GPS position changes all the time, so it is never remembered. */
@@ -153,11 +186,53 @@ class SavedPlaces(private val store: PlaceStore) {
         store.write(key, if (list.isEmpty()) null else list.joinToString(SEPARATOR) { JourneyCodec.encodeStation(it) })
     }
 
+    private fun pruneLabelIfUnused(stationId: String) {
+        val stillUsed = _home.value?.id == stationId ||
+            _work.value?.id == stationId ||
+            _extraPlaces.value.any { it.id == stationId }
+        if (!stillUsed && _placeLabels.value.containsKey(stationId)) {
+            val updated = _placeLabels.value - stationId
+            _placeLabels.value = updated
+            persistLabels(updated)
+        }
+    }
+
+    private fun updateLabel(stationId: String, customName: String?) {
+        val trimmed = customName?.trim().orEmpty()
+        val current = _placeLabels.value
+        val updated = if (trimmed.isEmpty()) current - stationId else current + (stationId to trimmed)
+        if (updated != current) {
+            _placeLabels.value = updated
+            persistLabels(updated)
+        }
+    }
+
+    private fun loadLabels(): Map<String, String> {
+        val raw = store.read(KEY_LABELS) ?: return emptyMap()
+        return runCatching {
+            val type = object : TypeToken<Map<String, String>>() {}.type
+            val parsed: Map<String, String>? = gson.fromJson(raw, type)
+            parsed.orEmpty()
+                .mapNotNull { (k, v) ->
+                    val key = k.trim()
+                    val value = v.trim()
+                    if (key.isEmpty() || value.isEmpty()) null else key to value
+                }
+                .toMap()
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun persistLabels(labels: Map<String, String>) {
+        store.write(KEY_LABELS, if (labels.isEmpty()) null else gson.toJson(labels))
+    }
+
     private companion object {
+        val gson = Gson()
         const val KEY_HOME = "home"
         const val KEY_WORK = "work"
         const val KEY_RECENT = "recent"
         const val KEY_EXTRA = "extra"
+        const val KEY_LABELS = "place_labels"
         const val MAX_RECENT = 5
         // Station JSON never contains a line break.
         const val SEPARATOR = "\n"

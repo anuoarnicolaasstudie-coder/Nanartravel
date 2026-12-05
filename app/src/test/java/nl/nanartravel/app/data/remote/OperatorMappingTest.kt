@@ -21,8 +21,12 @@ class OperatorMappingTest {
     fun operatorsWithBrandingAreRecognised() {
         assertEquals(Operator.NS, map("NS"))
         assertEquals(Operator.UOV, map("U-OV"))
+        assertEquals(Operator.UOV, map("Qbuzz U-OV"))
+        assertEquals(Operator.UOV, map("U-bus"))
         assertEquals(Operator.QBUZZ, map("Qbuzz"))
         assertEquals(Operator.GVB, map("GVB"))
+        assertEquals(Operator.HTM, map("HTM"))
+        assertEquals(Operator.HTM, map("HTMBuzz"))
         assertEquals(Operator.ARRIVA, map("RRReis Arriva"))
         assertEquals(Operator.CONNEXXION, map("Transdev"))
     }

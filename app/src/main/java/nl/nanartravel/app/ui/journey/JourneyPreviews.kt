@@ -3,6 +3,8 @@ package nl.nanartravel.app.ui.journey
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import java.time.LocalDateTime
@@ -20,8 +22,11 @@ import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.LivingCanvas
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesignTheme
+import nl.nanartravel.app.ui.design.NanarPowerState
 import nl.nanartravel.app.ui.kit.LiquidSheetScene
 import nl.nanartravel.app.ui.liquid.liquefiable
 import nl.nanartravel.app.ui.liquid.rememberLiquidState
@@ -36,15 +41,23 @@ private fun previewJourney(): Journey {
 @Composable
 private fun JourneyPreviewFrame(
     themeMode: ThemeMode,
+    glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
+    lowPower: Boolean = false,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val tabLiquid = rememberLiquidState()
-    NanarDesignTheme(themeMode = themeMode) {
-        LiquidSheetScene(activeTabLiquid = tabLiquid) {
-            Box(Modifier.fillMaxSize().liquefiable(tabLiquid)) {
-                LivingCanvas(Modifier.fillMaxSize()) {}
+    val powerState = remember(lowPower) {
+        NanarPowerState(isOsBatterySaverInitial = lowPower, isManualLowPowerInitial = lowPower)
+    }
+    NanarDesignTheme(themeMode = themeMode, glassThemeStyle = glassThemeStyle, reducedMotion = reducedMotion) {
+        CompositionLocalProvider(LocalNanarPowerState provides powerState) {
+            LiquidSheetScene(activeTabLiquid = tabLiquid) {
+                Box(Modifier.fillMaxSize().liquefiable(tabLiquid)) {
+                    LivingCanvas(Modifier.fillMaxSize()) {}
+                }
+                content()
             }
-            content()
         }
     }
 }
@@ -225,6 +238,30 @@ private fun JourneyDirectUnfoldedDarkPreview() {
             onDismiss = {},
             tripControls = previewTrainControls(),
             initialExpandedLegIndex = 0,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Low Power Petrol Dark")
+@Composable
+private fun JourneyLowPowerPetrolDarkPreview() {
+    JourneyPreviewFrame(ThemeMode.DARK, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
+        JourneyDetailSheet(
+            journey = directTrainPreviewJourney(),
+            onDismiss = {},
+            journeys = listOf(directTrainPreviewJourney(), delayedChangedPreviewJourney()),
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Low Power Petrol Light")
+@Composable
+private fun JourneyLowPowerPetrolLightPreview() {
+    JourneyPreviewFrame(ThemeMode.LIGHT, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
+        JourneyDetailSheet(
+            journey = directTrainPreviewJourney(),
+            onDismiss = {},
+            journeys = listOf(directTrainPreviewJourney(), delayedChangedPreviewJourney()),
         )
     }
 }

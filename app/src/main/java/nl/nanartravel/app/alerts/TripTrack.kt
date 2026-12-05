@@ -5,6 +5,7 @@ import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
+import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.TransitMode
 
 /** One leg on the line: a ride in its line's colour, or a walk. [length] is in [TripTracks.TOTAL] units. */
@@ -26,6 +27,10 @@ data class TripTrack(
     val fromLocation: Boolean,
     /** What is left of the current leg in meters, when the position is on it. */
     val metersLeft: Int?,
+    val operator: Operator? = null,
+    val lineName: String? = null,
+    val operatorName: String? = null,
+    val trainType: String? = null,
 )
 
 object TripTracks {
@@ -47,7 +52,10 @@ object TripTracks {
         val index = legs.indexOfFirst { it.actualArrival.isAfter(now) }
         if (index < 0) {
             val last = legs.last()
-            return TripTrack(segments, points, TOTAL, last.mode, colorOf(last), false, null)
+            return TripTrack(
+                segments, points, TOTAL, last.mode, colorOf(last), false, null,
+                last.operator, last.lineName, last.operatorName, last.trainType,
+            )
         }
         val leg = legs[index]
         val onLine = position?.let { TripGeometry.project(it, TripGeometry.lineOf(leg)) }
@@ -55,7 +63,10 @@ object TripTracks {
         val fraction = onLine?.fraction ?: timeFraction(leg, now)
         val progress = starts[index] + (fraction * lengths[index]).toInt()
         val left = onLine?.let { (it.lengthMeters - it.alongMeters).toInt().coerceAtLeast(0) }
-        return TripTrack(segments, points, progress.coerceIn(0, TOTAL), leg.mode, colorOf(leg), onLine != null, left)
+        return TripTrack(
+            segments, points, progress.coerceIn(0, TOTAL), leg.mode, colorOf(leg), onLine != null, left,
+            leg.operator, leg.lineName, leg.operatorName, leg.trainType,
+        )
     }
 
     /** How much of [leg] the timetable says is done: none before it leaves, all of it on arrival. */

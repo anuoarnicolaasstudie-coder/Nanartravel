@@ -71,17 +71,27 @@ internal object NextTripViews {
             if (large) "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}" else journey.departure.hhmm(),
         )
         val delay = journey.maxDelayMin
-        if (delay > 0 || large) {
+        val cancelled = journey.isCancelled
+        val missed = journey.hasMissedConnection
+        if (cancelled || missed || delay > 0 || large) {
             views.setViewVisibility(R.id.trip_status, View.VISIBLE)
-            views.setTextViewText(R.id.trip_status, if (delay > 0) s.widget.delay(delay) else s.onTime)
+            val statusText = when {
+                cancelled -> s.cancelledLabel
+                missed -> s.missedConnection
+                delay > 0 -> s.widget.delay(delay)
+                else -> s.onTime
+            }
+            views.setTextViewText(R.id.trip_status, statusText)
             theme.text(views, R.id.trip_status) {
                 when {
-                    delay > MINOR_DELAY_MINUTES -> it.red
+                    cancelled || missed || delay > MINOR_DELAY_MINUTES -> it.red
                     delay > 0 -> it.amber
                     else -> it.green
                 }
             }
             if (large) theme.chip(views, R.id.trip_status)
+        } else {
+            views.setViewVisibility(R.id.trip_status, View.GONE)
         }
         val platform = first?.departurePlatform?.let { s.platformLabel(first.mode, it) }
         val leave = journey.firstMile?.let { s.widget.leaveAt(journey.departure.hhmm()) }

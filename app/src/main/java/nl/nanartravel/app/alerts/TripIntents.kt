@@ -11,6 +11,16 @@ import nl.nanartravel.app.data.model.Station
 internal object TripIntents {
     fun tick(context: Context): PendingIntent = broadcast(context, TripReceiver.ACTION_TICK, 1)
 
+    /** Opens the app straight onto the currently running trip's detail sheet. */
+    fun openActiveTrip(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        OPEN_ACTIVE_TRIP_REQUEST_CODE,
+        Intent(context, MainActivity::class.java)
+            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(MainActivity.EXTRA_OPEN_ACTIVE_TRIP, true),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     fun actions(context: Context, from: Station, to: Station) = TripActions(
         stop = broadcast(context, TripReceiver.ACTION_STOP, 2),
         refresh = broadcast(context, TripReceiver.ACTION_REFRESH, 5),
@@ -36,4 +46,6 @@ internal object TripIntents {
         Intent(context, TripReceiver::class.java).setAction(action),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
+
+    private const val OPEN_ACTIVE_TRIP_REQUEST_CODE = 7
 }

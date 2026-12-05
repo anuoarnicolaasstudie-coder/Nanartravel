@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -51,11 +52,13 @@ import nl.nanartravel.app.ui.i18n.accessLegText
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.platformLabel
+import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonSize
 import nl.nanartravel.app.ui.kit.LiquidButtonStyle
 import nl.nanartravel.app.ui.kit.LiquidIconButton
 import nl.nanartravel.app.ui.kit.PlatformBadge
+import nl.nanartravel.app.ui.kit.captureBounds
 import nl.nanartravel.app.ui.kit.modeIcon
 import nl.nanartravel.app.ui.map.openGoogleMapsNavigation
 import nl.nanartravel.app.ui.motion.NanarHaptic
@@ -138,7 +141,7 @@ internal fun StopRowView(
 internal fun WalkRowView(
     row: TimelineRow.Walk,
     loadStationFacilities: (suspend (Station) -> StationFacilities?)?,
-    onShowRoute: (() -> Unit)?,
+    onShowRoute: ((Rect?) -> Unit)?,
     onReplanFrom: ((Station) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -162,10 +165,18 @@ internal fun WalkRowView(
     val opensMap = row.showRouteOnMap && onShowRoute != null
     val rowDesc = ls.walkRowDesc(summary, statusText, opensMap)
     val interaction = remember { MutableInteractionSource() }
+    val rowBounds = remember { BoundsCapture() }
     val clickMod = if (opensMap) {
         Modifier
+            .captureBounds(rowBounds)
             .tactile(interaction, TactileSize.Card, NanarHaptic.Press)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = s.showRouteOnMap, onClick = onShowRoute)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = s.showRouteOnMap,
+                onClick = { onShowRoute?.invoke(rowBounds.boundsInRoot()) },
+            )
     } else {
         Modifier
     }

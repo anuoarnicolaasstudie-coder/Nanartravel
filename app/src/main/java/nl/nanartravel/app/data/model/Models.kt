@@ -121,8 +121,12 @@ data class JourneyLeg(
     val trainNumber: String? = null,
     /** The source says this ride cannot be reached from the one before it. */
     val connectionMissed: Boolean = false,
+    /** True when the live source reports this ride or one of its stops is cancelled. */
+    val cancelled: Boolean = false,
     /** Line colour from the feed (e.g. Transitous `routeColor`) as an opaque ARGB Long. */
     val routeColor: Long? = null,
+    /** Rolling stock family when known (e.g. `ICNG`, `SNG`, `SLT`, `VIRM`). */
+    val trainType: String? = null,
 ) {
     val actualDeparture: LocalDateTime = plannedDeparture.plusMinutes(departureDelayMin.toLong())
     val actualArrival: LocalDateTime = plannedArrival.plusMinutes(arrivalDelayMin.toLong())
@@ -175,9 +179,29 @@ data class Journey(
     val maxDelayMin: Int = legs.maxOf { maxOf(it.departureDelayMin, it.arrivalDelayMin) }
     val hasPlatformChange: Boolean =
         transitLegs.any { it.departurePlatformChanged || it.arrivalPlatformChanged }
-    /** A ride that leaves before the one taking you there arrives, or that the source itself rules out. */
+    /** True when any leg of this journey has been cancelled by the operator. */
+    val isCancelled: Boolean = legs.any { it.cancelled }
+    /** A ride that leaves before the one taking you there arrives (including required inter-stop walks), or ruled out by source. */
     val hasMissedConnection: Boolean = transitLegs.any { it.connectionMissed } ||
-        transitLegs.zipWithNext().any { (arriving, next) -> next.actualDeparture.isBefore(arriving.actualArrival) }
+        hasImpossibleTransfer(legs)
+}
+
+private const val INTER_STOP_WALK_METERS = 200
+
+private fun hasImpossibleTransfer(legs: List<JourneyLeg>): Boolean {
+    val transitIndices = legs.indices.filter { legs[it].isTransit }
+    for (i in 0 until transitIndices.lastIndex) {
+        val arriving = legs[transitIndices[i]]
+        val next = legs[transitIndices[i + 1]]
+        if (next.actualDeparture.isBefore(arriving.actualArrival)) return true
+        val interStopWalkMin = legs.subList(transitIndices[i] + 1, transitIndices[i + 1])
+            .filter { !it.isTransit && (it.distanceMeters ?: 0) > INTER_STOP_WALK_METERS }
+            .sumOf { it.durationMin.coerceAtLeast(1L) }
+        if (interStopWalkMin > 0L && arriving.actualArrival.plusMinutes(interStopWalkMin).isAfter(next.actualDeparture)) {
+            return true
+        }
+    }
+    return false
 }
 
 /** Info about a transfer between two transit legs, used for the walk-timer UI. */

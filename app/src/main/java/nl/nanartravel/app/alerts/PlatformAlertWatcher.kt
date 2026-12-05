@@ -2,6 +2,9 @@ package nl.nanartravel.app.alerts
 
 import java.time.Duration
 import java.time.LocalDateTime
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,10 +60,14 @@ class PlatformAlertWatcher(
     /** Waits for fresh times: a platform change that is not known yet is the whole point of looking. */
     internal suspend fun check(routes: List<SavedRoute>, time: LocalDateTime) {
         _activeAlert.value?.let { shown -> if (!shown.departsAt.isAfter(time)) dismiss() }
-        if (settings?.platformChangeAlertsEnabled?.value == false) return
-        for (route in routes) {
-            val journey = transit.fetchNextJourney(route.from.id, route.to.id, time) ?: continue
-            checkJourney(route.label, journey, time)
+        if (settings?.platformChangeAlertsEnabled?.value == false || routes.isEmpty()) return
+        val results = coroutineScope {
+            routes.map { route ->
+                async { route to transit.fetchNextJourney(route.from.id, route.to.id, time) }
+            }.awaitAll()
+        }
+        for ((route, journey) in results) {
+            if (journey != null) checkJourney(route.label, journey, time)
         }
     }
 

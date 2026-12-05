@@ -59,9 +59,11 @@ interface TransitRepository {
     fun arrivals(stationId: String, now: LocalDateTime, limit: Int = 25): List<Departure> =
         departures(stationId, now, limit)
 
-    /** The first journey still to leave. */
-    fun nextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? =
-        planJourneys(fromId, toId, now, TimeMode.DEPART).firstOrNull { !it.departure.isBefore(now) }
+    /** The first viable journey still to leave (preferring non-cancelled, non-missed connections). */
+    fun nextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? {
+        val upcoming = planJourneys(fromId, toId, now, TimeMode.DEPART).filter { !it.departure.isBefore(now) }
+        return upcoming.firstOrNull { !it.isCancelled && !it.hasMissedConnection } ?: upcoming.firstOrNull()
+    }
 
     /**
      * [planJourneys], [departures], [arrivals] and [nextJourney] never wait: they give what is known now, on any
@@ -83,9 +85,11 @@ interface TransitRepository {
     suspend fun fetchArrivals(stationId: String, now: LocalDateTime, limit: Int = 25): List<Departure> =
         arrivals(stationId, now, limit)
 
-    /** The first journey still to leave, with fresh times. */
-    suspend fun fetchNextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? =
-        fetchJourneys(fromId, toId, now, TimeMode.DEPART).firstOrNull { !it.departure.isBefore(now) }
+    /** The first viable journey still to leave, with fresh times. */
+    suspend fun fetchNextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? {
+        val upcoming = fetchJourneys(fromId, toId, now, TimeMode.DEPART).filter { !it.departure.isBefore(now) }
+        return upcoming.firstOrNull { !it.isCancelled && !it.hasMissedConnection } ?: upcoming.firstOrNull()
+    }
 
     /**
      * True while the answer to exactly this search is on its way. An empty [planJourneys] then means "not known

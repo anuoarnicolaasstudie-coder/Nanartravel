@@ -12,14 +12,17 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.TraversableNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.node.traverseAncestors
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalInspectionMode
 import nl.nanartravel.app.BuildConfig
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 
 private const val TAG = "LiquidState"
 private object LiquefiableTraverseKey
@@ -76,7 +79,7 @@ private data class LiquefiableElement(val state: LiquidState) : ModifierNodeElem
 }
 
 private class LiquefiableNode(var state: LiquidState) :
-    Modifier.Node(), DrawModifierNode, TraversableNode {
+    Modifier.Node(), DrawModifierNode, TraversableNode, CompositionLocalConsumerModifierNode {
     override val traverseKey: Any get() = LiquefiableTraverseKey
     private var skipCapture = false
 
@@ -107,7 +110,8 @@ private class LiquefiableNode(var state: LiquidState) :
 
     override fun ContentDrawScope.draw() {
         val layer = state.layer
-        if (layer == null || skipCapture) {
+        val lowPower = currentValueOf(LocalNanarPowerState).isLowPowerEffective
+        if (layer == null || skipCapture || lowPower) {
             drawContent()
             return
         }

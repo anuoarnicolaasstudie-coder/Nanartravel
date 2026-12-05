@@ -11,9 +11,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
-import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.kit.LiquidTab
 import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 
 @Stable
 class ShellBackState {
@@ -35,7 +35,7 @@ fun rememberShellBack(
 ): ShellBackState {
     val state = remember { ShellBackState() }
     val scope = rememberCoroutineScope()
-    val reducedMotion = NanarDesign.reducedMotion
+    val reducedMotion = shouldSnapMotion()
 
     PredictiveBackHandler(enabled = currentTab != LiquidTab.PLANNER) { events ->
         try {

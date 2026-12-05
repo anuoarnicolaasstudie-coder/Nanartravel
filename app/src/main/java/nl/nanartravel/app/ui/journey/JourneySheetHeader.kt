@@ -1,11 +1,16 @@
 package nl.nanartravel.app.ui.journey
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -24,6 +29,8 @@ import nl.nanartravel.app.ui.i18n.duration
 import nl.nanartravel.app.ui.i18n.euro
 import nl.nanartravel.app.ui.kit.DelayChip
 import nl.nanartravel.app.ui.kit.LiquidIconButton
+import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,18 +78,32 @@ internal fun JourneySheetHeader(
                     modifier = Modifier.fillMaxWidth().padding(end = endPad),
                 )
             }
+            val snapMotion = shouldSnapMotion()
+            val timeRange = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}"
             FlowRow(
                 modifier = Modifier.fillMaxWidth().padding(end = endPad),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}",
-                    style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-                    color = c.textPrimary,
-                    maxLines = 1,
-                )
+                AnimatedContent(
+                    targetState = timeRange,
+                    transitionSpec = {
+                        val slide = if (snapMotion) 0 else 1
+                        (fadeIn(NanarSprings.calm(snapMotion)) +
+                            slideInVertically(NanarSprings.snappyMicro(snapMotion)) { slide * it / 5 }) togetherWith
+                            (fadeOut(NanarSprings.calm(snapMotion)) +
+                                slideOutVertically(NanarSprings.snappyMicro(snapMotion)) { -slide * it / 5 })
+                    },
+                    label = "journeyHeaderTimes",
+                ) { times ->
+                    Text(
+                        text = times,
+                        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.textPrimary,
+                        maxLines = 1,
+                    )
+                }
                 DelayChip(delayMin = journey.maxDelayMin, showOnTime = true, changeKey = journey.id)
             }
             Text(

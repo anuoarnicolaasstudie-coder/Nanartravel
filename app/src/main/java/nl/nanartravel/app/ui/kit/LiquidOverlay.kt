@@ -5,6 +5,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,7 +50,10 @@ import nl.nanartravel.app.ui.liquid.LiquidMaterial
 import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.liquid.liquid
 import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
+
+private val OverlayPopOrigin = TransformOrigin(0.5f, 1f)
 
 /** Floating amber platform-change banner (`Panel` glass) that rises above the active tab's dock. */
 @Composable
@@ -61,26 +66,29 @@ fun LiquidBanner(
     blend: Float = 1f,
 ) {
     val colors = NanarDesign.colors
+    val snap = shouldSnapMotion()
     val s = currentStrings
     val lastAlert = remember { mutableStateOf(alert) }
     SideEffect { if (alert != null) lastAlert.value = alert }
 
     AnimatedVisibility(
         visible = alert != null,
-        enter = fadeIn(NanarSprings.calm()) +
-            expandVertically(NanarSprings.fluidMorph(), expandFrom = Alignment.Bottom, clip = false),
-        exit = fadeOut(NanarSprings.calm()) +
-            shrinkVertically(NanarSprings.fluidMorph(), shrinkTowards = Alignment.Bottom, clip = false),
+        enter = fadeIn(NanarSprings.calm(snap)) +
+            scaleIn(NanarSprings.liquidBubble(snap), initialScale = if (snap) 1f else 0.88f, transformOrigin = OverlayPopOrigin) +
+            expandVertically(NanarSprings.liquidBubble(snap), expandFrom = Alignment.Bottom, clip = false),
+        exit = fadeOut(NanarSprings.calm(snap)) +
+            scaleOut(NanarSprings.liquidBubbleClose(snap), targetScale = if (snap) 1f else 0.90f, transformOrigin = OverlayPopOrigin) +
+            shrinkVertically(NanarSprings.liquidBubbleClose(snap), shrinkTowards = Alignment.Bottom, clip = false),
         modifier = modifier,
     ) {
         val shown = alert ?: lastAlert.value ?: return@AnimatedVisibility
         val glassTint = colors.amberContainer.compositeOver(colors.panelTint)
-        val solidTint = colors.amberContainer.compositeOver(colors.panelTint.copy(alpha = 0.96f))
+        val solidTint = colors.amberContainer.compositeOver(colors.panelFallback)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-                .animateContentSize(NanarSprings.fluidMorph())
+                .animateContentSize(NanarSprings.fluidMorph(snap))
                 .liquid(liquidState) {
                     material(LiquidMaterial.Panel)
                     shape = CardShape
@@ -123,13 +131,14 @@ fun LiquidBanner(
                     color = colors.onAmberContainer,
                 )
             }
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = s.dismissAlert,
-                    tint = colors.onAmberContainer,
-                )
-            }
+            LiquidIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = s.dismissAlert,
+                onClick = onDismiss,
+                tint = colors.onAmberContainer,
+                size = 40.dp,
+                iconSize = 20.dp,
+            )
         }
     }
 }
@@ -188,17 +197,21 @@ fun LiquidSnackbar(
     }
 
     val colors = NanarDesign.colors
+    val snap = shouldSnapMotion()
     val ls = currentLiquidStrings
     AnimatedVisibility(
         visible = data != null,
-        enter = fadeIn(NanarSprings.calm()) +
-            expandVertically(NanarSprings.fluidMorph(), expandFrom = Alignment.Bottom, clip = false),
-        exit = fadeOut(NanarSprings.calm()) +
-            shrinkVertically(NanarSprings.fluidMorph(), shrinkTowards = Alignment.Bottom, clip = false),
+        enter = fadeIn(NanarSprings.calm(snap)) +
+            scaleIn(NanarSprings.liquidBubble(snap), initialScale = if (snap) 1f else 0.88f, transformOrigin = OverlayPopOrigin) +
+            expandVertically(NanarSprings.liquidBubble(snap), expandFrom = Alignment.Bottom, clip = false),
+        exit = fadeOut(NanarSprings.calm(snap)) +
+            scaleOut(NanarSprings.liquidBubbleClose(snap), targetScale = if (snap) 1f else 0.90f, transformOrigin = OverlayPopOrigin) +
+            shrinkVertically(NanarSprings.liquidBubbleClose(snap), shrinkTowards = Alignment.Bottom, clip = false),
         modifier = modifier,
     ) {
         val shown = data ?: lastData.value ?: return@AnimatedVisibility
         val glassTint = if (shown.isError) colors.delayRedContainer.compositeOver(colors.panelTint) else colors.panelTint
+        val solidTint = if (shown.isError) colors.delayRedContainer.compositeOver(colors.panelFallback) else colors.panelFallback
         val textColor = if (shown.isError) colors.onDelayRedContainer else colors.textPrimary
         Row(
             modifier = Modifier
@@ -208,7 +221,7 @@ fun LiquidSnackbar(
                     material(LiquidMaterial.Panel)
                     shape = Capsule
                     tint = glassTint
-                    fallbackTint = glassTint.copy(alpha = 0.95f)
+                    fallbackTint = solidTint
                     this.blendState = blendState
                     this.blend = blend
                 }
@@ -227,14 +240,14 @@ fun LiquidSnackbar(
                     Text(shown.actionLabel, color = colors.signal, fontWeight = FontWeight.SemiBold)
                 }
             }
-            IconButton(onClick = state::dismiss) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = ls.snackbarDismiss,
-                    tint = textColor,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            LiquidIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = ls.snackbarDismiss,
+                onClick = state::dismiss,
+                tint = textColor,
+                size = 40.dp,
+                iconSize = 18.dp,
+            )
         }
     }
 }

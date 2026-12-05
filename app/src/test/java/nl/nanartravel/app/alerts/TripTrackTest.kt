@@ -5,6 +5,7 @@ import nl.nanartravel.app.data.model.AccessRole
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
+import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransitMode
 import org.junit.Assert.assertEquals
@@ -85,5 +86,25 @@ class TripTrackTest {
     fun aShortWalkStillGetsAVisiblePiece() {
         val short = f.journey.copy(legs = listOf(f.leg("walk", f.home, f.stop, 0, 1, TransitMode.WALK), f.journey.legs[1]))
         assertTrue(TripTracks.of(short, f.t, null).segments[0].length >= 70)
+    }
+
+    @Test
+    fun operatorPropagatesFromActiveOrFinalLegAndIsNullWhileWalking() {
+        val walk = f.leg("walk", f.home, f.stop, 0, 5, TransitMode.WALK)
+        val uovBus = f.leg("uov", f.stop, f.end, 6, 15, TransitMode.BUS).copy(operator = Operator.UOV)
+        val gvbTram = f.leg("gvb", f.stop, f.end, 16, 25, TransitMode.TRAM).copy(operator = Operator.GVB)
+        val icng = f.leg("ICD 921", f.stop, f.end, 26, 35, TransitMode.INTERCITY)
+            .copy(operator = Operator.NS, operatorName = "NS", trainType = "ICNG")
+        val journey = Journey("multi", f.home, f.end, listOf(walk, uovBus, gvbTram, icng))
+
+        assertEquals(null, TripTracks.of(journey, f.t.plusMinutes(2), null).operator)
+        assertEquals(Operator.UOV, TripTracks.of(journey, f.t.plusMinutes(10), null).operator)
+        assertEquals(Operator.GVB, TripTracks.of(journey, f.t.plusMinutes(20), null).operator)
+        val activeRail = TripTracks.of(journey, f.t.plusMinutes(30), null)
+        assertEquals(Operator.NS, activeRail.operator)
+        assertEquals("ICD 921", activeRail.lineName)
+        assertEquals("NS", activeRail.operatorName)
+        assertEquals("ICNG", activeRail.trainType)
+        assertEquals(Operator.NS, TripTracks.of(journey, f.t.plusMinutes(40), null).operator)
     }
 }

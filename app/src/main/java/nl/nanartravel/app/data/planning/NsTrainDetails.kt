@@ -30,6 +30,7 @@ private fun JourneyLeg.withDetailsOf(ns: JourneyLeg): JourneyLeg {
         arrivalDelayMin = if (sameEnd) ns.arrivalDelayMin else arrivalDelayMin,
         arrivalPlatform = ns.arrivalPlatform?.takeIf { sameEnd } ?: arrivalPlatform,
         plannedArrivalPlatform = ns.plannedArrivalPlatform?.takeIf { sameEnd } ?: plannedArrivalPlatform,
+        trainType = ns.trainType ?: trainType,
     )
 }
 

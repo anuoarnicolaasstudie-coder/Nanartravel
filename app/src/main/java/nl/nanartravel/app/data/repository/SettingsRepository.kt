@@ -126,6 +126,9 @@ class SettingsRepository(
     private val _disruptionWarningsEnabled = MutableStateFlow(prefs.getBoolean(KEY_DISRUPTION_WARNINGS, true))
     val disruptionWarningsEnabled: StateFlow<Boolean> = _disruptionWarningsEnabled.asStateFlow()
 
+    private val _alightingRemindersEnabled = MutableStateFlow(prefs.getBoolean(KEY_ALIGHTING_REMINDERS, true))
+    val alightingRemindersEnabled: StateFlow<Boolean> = _alightingRemindersEnabled.asStateFlow()
+
     private val _defaultWalkingSpeed = MutableStateFlow(
         runCatching { WalkingSpeed.valueOf(prefs.getString(KEY_WALKING_SPEED, null) ?: "") }
             .getOrDefault(WalkingSpeed.NORMAL),
@@ -222,6 +225,11 @@ class SettingsRepository(
         _disruptionWarningsEnabled.value = enabled
     }
 
+    fun setAlightingRemindersEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ALIGHTING_REMINDERS, enabled).apply()
+        _alightingRemindersEnabled.value = enabled
+    }
+
     fun setDefaultWalkingSpeed(speed: WalkingSpeed) {
         prefs.edit().putString(KEY_WALKING_SPEED, speed.name).apply()
         _defaultWalkingSpeed.value = speed
@@ -269,6 +277,15 @@ class SettingsRepository(
         prefs.edit().putString(KEY_NOTIFIED_ALERTS, keys.joinToString(ALERT_KEY_SEPARATOR)).apply()
     }
 
+    val lastSeenUpdateVersionCode: Int
+        get() = prefs.getInt(KEY_LAST_SEEN_UPDATE_VERSION, 0)
+
+    fun markUpdateVersionSeen(versionCode: Int) {
+        if (versionCode > lastSeenUpdateVersionCode) {
+            prefs.edit().putInt(KEY_LAST_SEEN_UPDATE_VERSION, versionCode).apply()
+        }
+    }
+
     private fun deviceLanguage(): AppLanguage =
         if (Locale.getDefault().language == "nl") AppLanguage.NL else AppLanguage.EN
 
@@ -280,6 +297,7 @@ class SettingsRepository(
         const val KEY_PLATFORM_ALERTS = "master_platform_alerts"
         const val KEY_DEPARTURE_REMINDERS = "master_departure_reminders"
         const val KEY_DISRUPTION_WARNINGS = "master_disruption_warnings"
+        const val KEY_ALIGHTING_REMINDERS = "master_alighting_reminders"
         const val KEY_WALKING_SPEED = "default_walking_speed"
         const val KEY_LOW_POWER_COMMUTE = "low_power_commute_mode"
         const val KEY_GLASS_INTENSITY = "glass_intensity"
@@ -289,6 +307,7 @@ class SettingsRepository(
         const val KEY_LAST_TO = "last_to_station"
         const val KEY_NOTIFIED_ALERTS = "notified_alert_keys"
         const val KEY_BOARD_STATION = "board_station"
+        const val KEY_LAST_SEEN_UPDATE_VERSION = "last_seen_update_version"
         const val ALERT_KEY_SEPARATOR = "\n"
     }
 }

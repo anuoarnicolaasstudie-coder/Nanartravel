@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -31,6 +32,9 @@ class MainActivity : ComponentActivity() {
     /** The saved trip a tapped reminder notification asks to open. */
     private var openTripId by mutableStateOf<Long?>(null)
 
+    /** True when tapping the live started-trip or get-off notification asks to open the current active trip. */
+    private var openActiveTrip by mutableStateOf(false)
+
     /** The tab an app shortcut asked for. */
     private var openTab by mutableStateOf<AppTab?>(null)
 
@@ -45,6 +49,7 @@ class MainActivity : ComponentActivity() {
         // Only on a fresh start: after a rotation the same intent must not reopen the trip.
         if (savedInstanceState == null) {
             openTripId = intent.scheduledTripId()
+            openActiveTrip = intent.shouldOpenActiveTrip()
             openTab = intent.requestedTab()
             openRouteId = intent.savedRouteId()
             openPlan = intent.requestedPlan()
@@ -73,25 +78,36 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    NanartravelApp(
-                        container = container,
-                        themeMode = themeMode,
-                        onCycleTheme = {
-                            val next = when (appearanceMode) {
+                    val onCycleTheme = remember(container) {
+                        {
+                            val next = when (container.settings.appearanceMode.value) {
                                 AppearanceMode.DARK_AMOLED -> AppearanceMode.LIGHT
                                 AppearanceMode.LIGHT -> AppearanceMode.SYSTEM
                                 AppearanceMode.SYSTEM -> AppearanceMode.DARK_AMOLED
                             }
                             container.settings.setAppearanceModeAsync(next)
-                        },
+                        }
+                    }
+                    val onTripOpened = remember { { openTripId = null } }
+                    val onActiveTripOpened = remember { { openActiveTrip = false } }
+                    val onTabOpened = remember { { openTab = null } }
+                    val onRouteOpened = remember { { openRouteId = null } }
+                    val onPlanOpened = remember { { openPlan = null } }
+
+                    NanartravelApp(
+                        container = container,
+                        themeMode = themeMode,
+                        onCycleTheme = onCycleTheme,
                         openTripId = openTripId,
-                        onTripOpened = { openTripId = null },
+                        onTripOpened = onTripOpened,
+                        openActiveTrip = openActiveTrip,
+                        onActiveTripOpened = onActiveTripOpened,
                         openTab = openTab,
-                        onTabOpened = { openTab = null },
+                        onTabOpened = onTabOpened,
                         openRouteId = openRouteId,
-                        onRouteOpened = { openRouteId = null },
+                        onRouteOpened = onRouteOpened,
                         openPlan = openPlan,
-                        onPlanOpened = { openPlan = null },
+                        onPlanOpened = onPlanOpened,
                     )
                 }
             }
@@ -102,6 +118,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openTripId = intent.scheduledTripId()
+        openActiveTrip = intent.shouldOpenActiveTrip()
         openTab = intent.requestedTab()
         openRouteId = intent.savedRouteId()
         openPlan = intent.requestedPlan()
@@ -129,7 +146,13 @@ class MainActivity : ComponentActivity() {
         /** Two stations as `JourneyCodec` writes them: the Planner opens on that route, leaving now. */
         const val EXTRA_PLAN_FROM = "nl.nanartravel.app.extra.PLAN_FROM"
         const val EXTRA_PLAN_TO = "nl.nanartravel.app.extra.PLAN_TO"
+
+        /** True when a live trip or get-off notification asks to open the currently active trip sheet. */
+        const val EXTRA_OPEN_ACTIVE_TRIP = "nl.nanartravel.app.extra.OPEN_ACTIVE_TRIP"
     }
+
+    private fun Intent.shouldOpenActiveTrip(): Boolean =
+        getBooleanExtra(EXTRA_OPEN_ACTIVE_TRIP, false)
 
     private fun Intent.scheduledTripId(): Long? =
         if (hasExtra(PlatformNotifier.EXTRA_SCHEDULED_TRIP_ID)) {

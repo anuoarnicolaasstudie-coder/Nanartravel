@@ -1,6 +1,9 @@
 package nl.nanartravel.app.ui.journey
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -24,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -34,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +62,7 @@ import nl.nanartravel.app.ui.map.legProgressAt
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.TactileSize
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.motion.tactile
 
 @Composable
@@ -70,7 +76,7 @@ internal fun RideRowView(
     val c = NanarDesign.colors
     val s = currentStrings
     val ls = currentLiquidStrings
-    val reduced = NanarDesign.reducedMotion
+    val snapMotion = shouldSnapMotion()
     val leg = row.leg
     var expanded by rememberSaveable(row.legIndex, initiallyExpanded) { mutableStateOf(initiallyExpanded) }
     val trainDetails by produceState<TrainDetails?>(null, leg.trainNumber, loadTrainComposition) {
@@ -80,7 +86,13 @@ internal fun RideRowView(
     val lineColor = leg.brandColor?.let(::Color) ?: c.signal
     val discContainer = leg.brandColor?.let(::Color) ?: c.signalContainer
     val discTint = leg.onBrandColor?.let(::Color) ?: if (leg.brandColor != null) c.onSignal else c.signal
-    val liveProgress = remember(leg, now) { legProgressAt(leg, now) }
+    val rawLiveProgress = remember(leg, now) { legProgressAt(leg, now) }
+    val animatedLiveProgress by animateFloatAsState(
+        targetValue = rawLiveProgress ?: 0f,
+        animationSpec = NanarSprings.settle(snapMotion),
+        label = "rideLiveProgress",
+    )
+    val liveProgress = if (rawLiveProgress != null) animatedLiveProgress else null
     val isRail = leg.mode == TransitMode.INTERCITY || leg.mode == TransitMode.SPRINTER
     val details = trainDetails
     val hasTrainInfo = details != null && (details.carriages != null || details.shortened)
@@ -96,9 +108,25 @@ internal fun RideRowView(
     }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = NanarSprings.fluidMorph(reduced),
+        animationSpec = NanarSprings.liquidBubble(snapMotion),
         label = "rideChevron",
     )
+    val chevronTint by animateColorAsState(
+        targetValue = if (expanded) c.textPrimary else c.textSecondary,
+        animationSpec = NanarSprings.calm(snapMotion),
+        label = "rideChevronTint",
+    )
+    val stopsReveal = remember(row.legIndex) { Animatable(if (expanded || snapMotion) 1f else 0f) }
+    val stopSlidePx = with(LocalDensity.current) { 6.dp.toPx() }
+    LaunchedEffect(expanded, snapMotion) {
+        if (snapMotion) {
+            stopsReveal.snapTo(if (expanded) 1f else 0f)
+        } else if (expanded) {
+            stopsReveal.animateTo(1f, NanarSprings.fluidMorph())
+        } else {
+            stopsReveal.animateTo(0f, NanarSprings.snappyMicro())
+        }
+    }
     val interaction = remember { MutableInteractionSource() }
     val clickMod = if (canExpand) {
         Modifier
@@ -155,7 +183,7 @@ internal fun RideRowView(
                         Icon(
                             imageVector = Icons.Rounded.ExpandMore,
                             contentDescription = null,
-                            tint = c.textSecondary,
+                            tint = chevronTint,
                             modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevronRotation },
                         )
                     }
@@ -168,15 +196,35 @@ internal fun RideRowView(
         }
         AnimatedVisibility(
             visible = expanded && canExpand,
-            enter = expandVertically(NanarSprings.fluidMorph(reduced), expandFrom = Alignment.Top) + fadeIn(NanarSprings.calm(reduced)),
-            exit = shrinkVertically(NanarSprings.fluidMorph(reduced), shrinkTowards = Alignment.Top) + fadeOut(NanarSprings.calm(reduced)),
+            enter = expandVertically(NanarSprings.fluidMorph(snapMotion), expandFrom = Alignment.Top) +
+                fadeIn(NanarSprings.calm(snapMotion)),
+            exit = shrinkVertically(NanarSprings.fluidMorph(snapMotion), shrinkTowards = Alignment.Top) +
+                fadeOut(NanarSprings.calm(snapMotion)),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(start = TimelineTimeWidth + TimelineRailWidth, end = 4.dp, bottom = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(NanarSprings.fluidMorph(snapMotion))
+                    .padding(start = TimelineTimeWidth + TimelineRailWidth, end = 4.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                leg.intermediateStops.forEach { stop ->
-                    Text("· $stop", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                val stopCount = leg.intermediateStops.size
+                leg.intermediateStops.forEachIndexed { index, stop ->
+                    Text(
+                        text = "· $stop",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary,
+                        modifier = Modifier.graphicsLayer {
+                            if (snapMotion) {
+                                alpha = 1f
+                                translationY = 0f
+                            } else {
+                                val p = staggeredStopProgress(stopsReveal.value, index, stopCount)
+                                alpha = p
+                                translationY = (1f - p) * -stopSlidePx
+                            }
+                        },
+                    )
                 }
                 if (leg.crowd != null) CrowdIndicator(level = leg.crowd, showLabel = true)
                 if (details != null) {

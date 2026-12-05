@@ -1,13 +1,17 @@
 package nl.nanartravel.app.ui.journey
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
@@ -21,17 +25,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.LiquidChip
 import nl.nanartravel.app.ui.kit.LiquidIconButton
+import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
 
 @Composable
@@ -42,11 +53,12 @@ internal fun JourneyPageTopBar(
     onSelectPage: (Int) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    pageOffsetFraction: () -> Float = { 0f },
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
     val ls = currentLiquidStrings
-    Column(modifier = modifier.fillMaxWidth().background(c.canvas).statusBarsPadding()) {
+    Column(modifier = modifier.fillMaxWidth().statusBarsPadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -63,43 +75,90 @@ internal fun JourneyPageTopBar(
                 modifier = Modifier.weight(1f),
             )
             if (journeys.size > 1) {
+                val snapMotion = shouldSnapMotion()
+                val scope = rememberCoroutineScope()
+                val nudgePx = with(LocalDensity.current) { 3.dp.toPx() }
+                val prevNudge = remember { Animatable(0f) }
+                val nextNudge = remember { Animatable(0f) }
                 LiquidIconButton(
                     icon = Icons.Rounded.ChevronLeft,
                     contentDescription = ls.previousPlan,
-                    onClick = { onSelectPage((currentPage - 1).coerceAtLeast(0)) },
+                    onClick = {
+                        if (!snapMotion) {
+                            scope.launch {
+                                prevNudge.animateTo(-nudgePx, NanarSprings.snappyMicro())
+                                prevNudge.animateTo(0f, NanarSprings.bouncy())
+                            }
+                        }
+                        onSelectPage((currentPage - 1).coerceAtLeast(0))
+                    },
                     enabled = currentPage > 0,
                     size = 40.dp,
                     iconSize = 20.dp,
+                    modifier = Modifier.graphicsLayer { translationX = prevNudge.value },
                 )
-                Text(
-                    text = ls.planPosition(currentPage + 1, journeys.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = c.textSecondary,
-                    maxLines = 1,
-                )
+                AnimatedContent(
+                    targetState = currentPage,
+                    transitionSpec = {
+                        val dir = if (targetState > initialState) 1 else -1
+                        (slideInVertically(NanarSprings.snappyMicro(snapMotion)) { dir * it / 2 } +
+                            fadeIn(NanarSprings.calm(snapMotion))) togetherWith
+                            (slideOutVertically(NanarSprings.snappyMicro(snapMotion)) { -dir * it / 2 } +
+                                fadeOut(NanarSprings.calm(snapMotion)))
+                    },
+                    label = "planPositionCounter",
+                ) { page ->
+                    Text(
+                        text = ls.planPosition(page + 1, journeys.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                    )
+                }
                 LiquidIconButton(
                     icon = Icons.Rounded.ChevronRight,
                     contentDescription = ls.nextPlan,
-                    onClick = { onSelectPage((currentPage + 1).coerceAtMost(journeys.lastIndex)) },
+                    onClick = {
+                        if (!snapMotion) {
+                            scope.launch {
+                                nextNudge.animateTo(nudgePx, NanarSprings.snappyMicro())
+                                nextNudge.animateTo(0f, NanarSprings.bouncy())
+                            }
+                        }
+                        onSelectPage((currentPage + 1).coerceAtMost(journeys.lastIndex))
+                    },
                     enabled = currentPage < journeys.lastIndex,
                     size = 40.dp,
                     iconSize = 20.dp,
+                    modifier = Modifier.graphicsLayer { translationX = nextNudge.value },
                 )
             }
         }
-        if (journeys.size > 1) PlanStripRow(journeys, currentPage, onSelectPage)
-        Box(Modifier.fillMaxWidth().height(0.75.dp).background(c.hairline))
+        if (journeys.size > 1) PlanStripRow(journeys, currentPage, pageOffsetFraction, onSelectPage)
     }
 }
 @Composable
 private fun PlanStripRow(
     journeys: List<Journey>,
     currentPage: Int,
+    pageOffsetFraction: () -> Float,
     onSelectPage: (Int) -> Unit,
 ) {
+    val snapMotion = shouldSnapMotion()
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentPage.coerceAtLeast(0))
-    LaunchedEffect(currentPage, journeys.size) {
-        if (currentPage in journeys.indices) listState.animateScrollToItem(currentPage)
+    LaunchedEffect(currentPage, journeys.size, snapMotion) {
+        if (currentPage !in journeys.indices) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val viewportWidth = info.viewportEndOffset - info.viewportStartOffset
+        val chipWidth = info.visibleItemsInfo.firstOrNull { it.index == currentPage }?.size
+            ?: info.visibleItemsInfo.firstOrNull()?.size
+            ?: 0
+        val offset = planStripCenterOffsetPx(viewportWidth, chipWidth)
+        if (snapMotion) {
+            listState.scrollToItem(currentPage, offset)
+        } else {
+            listState.animateScrollToItem(currentPage, offset)
+        }
     }
     LazyRow(
         state = listState,
@@ -108,11 +167,25 @@ private fun PlanStripRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         itemsIndexed(items = journeys, key = { _, item -> item.id }) { index, item ->
+            val selected = index == currentPage
             val delaySuffix = if (item.maxDelayMin > 0) " +${item.maxDelayMin}'" else ""
             LiquidChip(
                 text = "${item.departure.hhmm()} → ${item.arrival.hhmm()}$delaySuffix",
-                selected = index == currentPage,
+                selected = selected,
                 onClick = { onSelectPage(index) },
+                modifier = Modifier.graphicsLayer {
+                    if (snapMotion) {
+                        scaleX = 1f
+                        scaleY = 1f
+                        alpha = 1f
+                    } else {
+                        val emphasis = planChipEmphasis(index, currentPage, pageOffsetFraction())
+                        val scale = 0.96f + 0.04f * emphasis
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 0.86f + 0.14f * emphasis
+                    }
+                },
             )
         }
     }

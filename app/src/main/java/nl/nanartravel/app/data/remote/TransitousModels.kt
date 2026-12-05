@@ -54,6 +54,7 @@ data class TransitousPlaceDto(
     val scheduledDeparture: String? = null,
     val track: String? = null,
     val scheduledTrack: String? = null,
+    val cancelled: Boolean? = null,
 )
 
 data class TransitousGeocodeMatchDto(

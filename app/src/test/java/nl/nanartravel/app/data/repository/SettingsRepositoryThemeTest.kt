@@ -74,6 +74,12 @@ class SettingsRepositoryThemeTest {
         repo.setGlassThemeStyle(GlassThemeStyle.COBALT)
         assertEquals(GlassThemeStyle.COBALT, repo.glassThemeStyle.value)
 
+        repo.setGlassThemeStyle(GlassThemeStyle.BORDEAUX)
+        assertEquals(GlassThemeStyle.BORDEAUX, repo.glassThemeStyle.value)
+
+        repo.setGlassThemeStyle(GlassThemeStyle.COPPER)
+        assertEquals(GlassThemeStyle.COPPER, repo.glassThemeStyle.value)
+
         repo.setThemeMode(ThemeMode.DARK)
         assertEquals(AppearanceMode.DARK_AMOLED, repo.appearanceMode.value)
         assertEquals(ThemeMode.DARK, repo.themeMode.value)

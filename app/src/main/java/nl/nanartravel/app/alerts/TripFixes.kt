@@ -33,12 +33,17 @@ internal class TripFixes(
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, INTERVAL_MS)
             .setMinUpdateIntervalMillis(INTERVAL_MS / 2)
             .apply {
-                if (need == TrackingNeed.WALK) {
-                    // Standing still sends nothing.
-                    setMinUpdateDistanceMeters(WALK_MIN_DISTANCE_M)
-                } else {
-                    // Ends by itself, also when no redraw comes to switch it off: underground it would search on.
-                    setDurationMillis((TripSchedule.CHECK_WINDOW_SECONDS + 30) * 1000)
+                when (need) {
+                    TrackingNeed.WALK -> setMinUpdateDistanceMeters(WALK_MIN_DISTANCE_M)
+                    TrackingNeed.BOARDING_CHECK -> {
+                        // Ends by itself, also when no redraw comes to switch it off: underground it would search on.
+                        setDurationMillis((TripSchedule.CHECK_WINDOW_SECONDS + 30) * 1000)
+                    }
+                    TrackingNeed.ALIGHTING_APPROACH -> {
+                        // Bounded approach window so GPS stops automatically if the signal is lost underground.
+                        setDurationMillis((AlightingReminders.GPS_APPROACH_WINDOW_SECONDS + 60) * 1000)
+                    }
+                    TrackingNeed.NONE -> Unit
                 }
             }
             .build()

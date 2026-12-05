@@ -2,6 +2,7 @@ package nl.nanartravel.app.ui.liquid
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -10,7 +11,7 @@ import androidx.compose.ui.unit.dp
 
 /** Draw-phase lens bubble specification rendered inside a host [Modifier.liquid] shader (e.g. nav bar pill). */
 data class LiquidLensSpec(
-    val rect: () -> Rect,
+    val rect: (Size) -> Rect,
     val lift: Float,
     val amount: Float = 1f,
 )
@@ -46,8 +47,12 @@ class LiquidScope {
     var shape: Shape = DefaultShape
     var fallbackTint: Color = Color.Unspecified
     var alpha: Float = 1f
+    var shadowAlpha: Float = 1f
+    var rimAlpha: Float = 1f
     var press: LiquidPressState? = null
     var innerShadow: Boolean = true
+    var dropShadow: Boolean = true
+    var cacheShadow: Boolean = true
     var debugRim: Boolean = false
     var lens: LiquidLensSpec? = null
     var blendState: LiquidState? = null
@@ -97,8 +102,12 @@ class LiquidScope {
         tint = Color.Transparent
         fallbackTint = Color.Unspecified
         alpha = 1f
+        shadowAlpha = 1f
+        rimAlpha = 1f
         press = null
         innerShadow = true
+        dropShadow = true
+        cacheShadow = true
         debugRim = false
         lens = null
         blendState = null

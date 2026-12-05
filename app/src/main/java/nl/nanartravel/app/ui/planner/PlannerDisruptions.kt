@@ -1,7 +1,16 @@
 package nl.nanartravel.app.ui.planner
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,12 +61,14 @@ import nl.nanartravel.app.data.model.DisruptionType
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.ui.design.CardShape
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.Squircle
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.i18n.platformLabel
+import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.DataSourcePill
 import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonSize
@@ -65,13 +77,19 @@ import nl.nanartravel.app.ui.kit.LiquidCard
 import nl.nanartravel.app.ui.kit.LiquidIconButton
 import nl.nanartravel.app.ui.kit.LiquidSheet
 import nl.nanartravel.app.ui.kit.LocalLiquidSheetDismiss
+import nl.nanartravel.app.ui.kit.LocalLiquidSheetHost
+import nl.nanartravel.app.ui.kit.MorphSourceMode
 import nl.nanartravel.app.ui.kit.StatusBadge
+import nl.nanartravel.app.ui.kit.captureBounds
+import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.kit.sheetInsets
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.tactile
 import nl.nanartravel.app.util.hhmm
+
+private data class HeroStatusSpec(val text: String, val ok: Boolean, val severe: Boolean = false)
 
 @Composable
 internal fun PlannerViewingHeader2(
@@ -82,14 +100,17 @@ internal fun PlannerViewingHeader2(
     activeDisruptionSummary: String?,
     activeDisruptions: List<Disruption>,
     allDisruptions: List<Disruption>,
-    onClickCommute: () -> Unit,
+    onClickCommute: (Rect?) -> Unit,
+    heroBounds: BoundsCapture? = null,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val still = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (nextCommute != null) {
             val firstLeg = nextCommute.journey.transitLegs.firstOrNull()
             val prefix = if (nextCommute.journey.firstMile != null) s.leaveInPrefix else s.inPrefix
+            val badgeSpec = HeroStatusSpec(commuteStatusText(nextCommute, s), !nextCommute.isDisrupted, nextCommute.isSevere)
             PlannerHero(
                 eyebrow = "${s.nextTripPrefix} · ${nextCommute.route.label}",
                 eyebrowIcon = Icons.Rounded.PushPin,
@@ -107,29 +128,25 @@ internal fun PlannerViewingHeader2(
                     }
                 },
                 onClick = onClickCommute,
+                boundsCapture = heroBounds,
             ) {
-                StatusBadge(
-                    text = commuteStatusText(nextCommute, s),
-                    ok = !nextCommute.isDisrupted,
-                    severe = nextCommute.isSevere,
-                )
+                AnimatedHeroStatusBadge(spec = badgeSpec, still = still)
             }
         } else {
+            val badgeSpec = if (dataSource == DataSourceStatus.LOADING || fallbackTo.isBlank) {
+                null
+            } else {
+                when {
+                    dataSource == DataSourceStatus.OFFLINE -> HeroStatusSpec(s.offlineStatus, ok = false)
+                    activeDisruptionSummary != null -> HeroStatusSpec(s.nsNotice(activeDisruptionSummary), ok = false)
+                    else -> HeroStatusSpec(s.noDelaysOnRoute, ok = true)
+                }
+            }
             PlannerHero(
                 eyebrow = s.tabPlanner,
                 dataSource = if (fallbackTo.isBlank) null else dataSource,
                 title = if (fallbackTo.isBlank) currentLiquidStrings.chooseDestinationPrompt else "${fallbackFrom.shortName} → ${fallbackTo.shortName}",
-                status = if (dataSource == DataSourceStatus.LOADING || fallbackTo.isBlank) {
-                    null
-                } else {
-                    {
-                        when {
-                            dataSource == DataSourceStatus.OFFLINE -> StatusBadge(text = s.offlineStatus, ok = false)
-                            activeDisruptionSummary != null -> StatusBadge(text = s.nsNotice(activeDisruptionSummary), ok = false)
-                            else -> StatusBadge(text = s.noDelaysOnRoute, ok = true)
-                        }
-                    }
-                },
+                status = badgeSpec?.let { spec -> { AnimatedHeroStatusBadge(spec = spec, still = still) } },
             )
         }
         if (activeDisruptions.isNotEmpty()) {
@@ -138,6 +155,21 @@ internal fun PlannerViewingHeader2(
                 allDisruptions = allDisruptions,
             )
         }
+    }
+}
+
+@Composable
+private fun AnimatedHeroStatusBadge(spec: HeroStatusSpec, still: Boolean) {
+    AnimatedContent(
+        targetState = spec,
+        transitionSpec = {
+            if (still) fadeIn(snap()) togetherWith fadeOut(snap())
+            else (fadeIn(NanarSprings.calm()) + scaleIn(NanarSprings.fluidMorph(), initialScale = 0.94f)) togetherWith
+                fadeOut(NanarSprings.calm())
+        },
+        label = "plannerHeroStatus",
+    ) { shown ->
+        StatusBadge(text = shown.text, ok = shown.ok, severe = shown.severe)
     }
 }
 
@@ -152,16 +184,20 @@ private fun PlannerHero(
     subtitle: String? = null,
     countdownTarget: LocalDateTime? = null,
     countdownPrefix: String = "",
-    onClick: (() -> Unit)? = null,
+    onClick: ((Rect?) -> Unit)? = null,
+    boundsCapture: BoundsCapture? = null,
     status: (@Composable () -> Unit)? = null,
 ) {
     val c = NanarDesign.colors
     val interactionSource = remember { MutableInteractionSource() }
+    val heroBounds = boundsCapture ?: remember { BoundsCapture() }
     val pressMod = if (onClick != null) {
         Modifier
+            .captureBounds(heroBounds)
+            .morphSource("planner_commute_hero", MorphSourceMode.Recess)
             .tactile(interactionSource, TactileSize.Card, NanarHaptic.Press)
             .clip(CardShape)
-            .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource, indication = null, role = Role.Button) { onClick(heroBounds.boundsInRoot()) }
     } else {
         Modifier.clip(CardShape)
     }
@@ -226,14 +262,23 @@ private fun PlannerDisruptionBanner(
     if (disruptions.isEmpty()) return
     val c = NanarDesign.colors
     val s = currentStrings
+    val sheetHost = LocalLiquidSheetHost.current
+    val still = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
     var expanded by rememberSaveable { mutableStateOf(false) }
     var showOverviewSheet by rememberSaveable { mutableStateOf(false) }
-    val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, NanarSprings.snappyMicro(), label = "disrChev")
+    val overviewBtnBounds = remember { BoundsCapture() }
+    var overviewOrigin by remember { mutableStateOf<Rect?>(null) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = NanarSprings.fluidMorph(still),
+        label = "disrChev",
+    )
     val primary = disruptions.first()
-    val severe = disruptions.any { it.type.isSevere }
-    val bg = if (severe) c.delayRedContainer else c.amberContainer
-    val fg = if (severe) c.onDelayRedContainer else c.onAmberContainer
-    val iconTint = if (severe) c.delayRed else c.amber
+    val severe = remember(disruptions) { disruptions.any { it.type.isSevere } }
+    val primarySummary = remember(primary) { listOfNotNull(primary.title.trimEnd('.'), primary.cause).joinToString(" · ") }
+    val bg by animateColorAsState(if (severe) c.delayRedContainer else c.amberContainer, NanarSprings.calm(still), label = "disrBg")
+    val fg by animateColorAsState(if (severe) c.onDelayRedContainer else c.onAmberContainer, NanarSprings.calm(still), label = "disrFg")
+    val iconTint by animateColorAsState(if (severe) c.delayRed else c.amber, NanarSprings.calm(still), label = "disrIcon")
 
     LiquidCard(
         modifier = modifier.fillMaxWidth(),
@@ -252,7 +297,7 @@ private fun PlannerDisruptionBanner(
             Column(modifier = Modifier.weight(1f)) {
                 Text(s.disruptionsBannerTitle(disruptions.size), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = fg)
                 Text(
-                    text = listOfNotNull(primary.title.trimEnd('.'), primary.cause).joinToString(" · "),
+                    text = primarySummary,
                     style = MaterialTheme.typography.bodySmall,
                     color = fg.copy(alpha = 0.9f),
                     maxLines = if (expanded) 3 else 1,
@@ -266,7 +311,11 @@ private fun PlannerDisruptionBanner(
                 modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronRotation },
             )
         }
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(NanarSprings.fluidMorph(still), Alignment.Top) + fadeIn(NanarSprings.calm(still)),
+            exit = shrinkVertically(NanarSprings.fluidMorph(still), Alignment.Top) + fadeOut(NanarSprings.calm(still)),
+        ) {
             Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 disruptions.forEachIndexed { idx, d ->
                     if (idx > 0) HorizontalDivider(color = fg.copy(alpha = 0.2f), thickness = 0.75.dp)
@@ -276,28 +325,46 @@ private fun PlannerDisruptionBanner(
                 if (overviewList.size > disruptions.size) {
                     LiquidButton(
                         text = s.allDisruptionsButton(overviewList.size),
-                        onClick = { showOverviewSheet = true },
+                        onClick = {
+                            if (sheetHost?.reopenOrigin("planner_disruptions") == true) return@LiquidButton
+                            overviewOrigin = overviewBtnBounds.boundsInRoot()
+                            showOverviewSheet = true
+                        },
                         style = LiquidButtonStyle.Glass,
                         size = LiquidButtonSize.S,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .captureBounds(overviewBtnBounds)
+                            .morphSource("planner_disruptions"),
                     )
                 }
             }
         }
     }
     if (showOverviewSheet) {
-        DisruptionOverviewSheet2(allDisruptions.ifEmpty { disruptions }) { showOverviewSheet = false }
+        DisruptionOverviewSheet2(
+            disruptions = allDisruptions.ifEmpty { disruptions },
+            origin = overviewOrigin,
+            onDismiss = { showOverviewSheet = false },
+        )
     }
 }
 
 @Composable
 private fun DisruptionOverviewSheet2(
     disruptions: List<Disruption>,
+    origin: Rect? = null,
     onDismiss: () -> Unit,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
-    LiquidSheet(onDismissRequest = onDismiss, paneTitle = s.allDisruptionsSheetTitle) {
+    LiquidSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = s.allDisruptionsSheetTitle,
+        origin = origin,
+        originKey = if (origin != null) "planner_disruptions" else null,
+    ) {
         val dismissSheet = LocalLiquidSheetDismiss.current
         Column(
             modifier = Modifier

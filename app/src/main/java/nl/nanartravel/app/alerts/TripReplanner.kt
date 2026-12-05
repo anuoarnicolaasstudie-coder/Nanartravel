@@ -34,11 +34,12 @@ internal object TripReplanner {
         }
         listOf(origin, journey.to).filter { transit.station(it.id) == null || it.isCurrentLocation }
             .forEach(transit::registerDynamicStation)
-        container.planner.fetch(origin.id, journey.to.id, at, TimeMode.DEPART)
-            .firstOrNull { candidate ->
+        val candidates = container.planner.fetch(origin.id, journey.to.id, at, TimeMode.DEPART)
+            .filter { candidate ->
                 // Not the ride that was just missed, and nothing that has left already.
                 candidate.transitLegs.none { it.tripId == miss.leg.tripId } && !candidate.departure.isBefore(now)
             }
+        candidates.firstOrNull { !it.isCancelled && !it.hasMissedConnection } ?: candidates.firstOrNull()
     }
 
     private fun here(position: GeoPoint, container: AppContainer): Station {

@@ -5,6 +5,10 @@ import androidx.compose.ui.graphics.compositeOver
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import nl.nanartravel.app.ui.kit.smokedInkFallback
+import nl.nanartravel.app.ui.kit.smokedInkTint
+import nl.nanartravel.app.ui.liquid.GlassIntensity
+import nl.nanartravel.app.ui.liquid.atIntensity
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -109,5 +113,48 @@ class PaletteContrastTest {
         assertTrue(light.primary.alpha <= PorcelainColors.canvasFields.maxAlpha + 0.0001f)
         assertTrue(light.secondary.alpha <= PorcelainColors.canvasFields.maxAlpha + 0.0001f)
         assertTrue(light.foot.alpha <= PorcelainColors.canvasFields.maxAlpha + 0.0001f)
+    }
+
+    @Test
+    fun `smoked ink glass stays translucent and meets WCAG 4_5 across all themes and intensities`() {
+        for (style in GlassThemeStyle.entries) {
+            for (isDark in listOf(true, false)) {
+                val c = resolveGlassPalette(style, isDark).toDesignColors()
+                val backdrop = if (isDark) Color.Black else Color.White
+                for (intensity in GlassIntensity.entries) {
+                    val effective = smokedInkTint(c.ink, c.isDark, intensity, hasBackdrop = false).atIntensity(intensity)
+                    assertTrue("${style.name}-$isDark-${intensity.name} alpha ${effective.alpha} >= 0.90f", effective.alpha < 0.90f)
+                    val surface = effective.compositeOver(backdrop)
+                    assertContrast("${style.name}-$isDark-${intensity.name} onInk", c.onInk, surface)
+                }
+                val fallback = smokedInkFallback(c.ink, c.isDark)
+                assertTrue("${style.name}-$isDark smokedInkFallback must be opaque", fallback.alpha >= 0.999f)
+                assertContrast("${style.name}-$isDark smokedInkFallback onInk", c.onInk, fallback)
+            }
+        }
+    }
+
+    @Test
+    fun `all 11 glass palettes meet WCAG 4_5 on canvas and card surfaces`() {
+        for (style in GlassThemeStyle.entries) {
+            for (isDark in listOf(true, false)) {
+                val p = resolveGlassPalette(style, isDark)
+                val c = p.toDesignColors()
+                val label = "${style.name}-${if (isDark) "Dark" else "Light"}"
+                val bgs = listOf("canvas" to c.canvas, "card" to c.card.compositeOver(c.canvas))
+                val fgs = listOf(
+                    "textPrimary" to c.textPrimary,
+                    "textSecondary" to c.textSecondary,
+                    "textTertiary" to c.textTertiary,
+                    "signal" to c.signal,
+                )
+                for ((bgName, bg) in bgs) {
+                    for ((fgName, fg) in fgs) {
+                        assertContrast("$label $fgName on $bgName", fg, bg)
+                    }
+                }
+                assertContrast("$label onSignal on signal", c.onSignal, c.signal)
+            }
+        }
     }
 }

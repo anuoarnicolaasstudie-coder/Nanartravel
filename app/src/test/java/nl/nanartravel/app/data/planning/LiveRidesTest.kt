@@ -7,6 +7,7 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransitMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveRidesTest {
@@ -72,5 +73,42 @@ class LiveRidesTest {
         val live = journey.withLiveRides(listOf(answer(further)))!!
         assertEquals(3, live.legs[1].departureDelayMin)
         assertEquals(0, live.legs[1].arrivalDelayMin)
+    }
+
+    @Test
+    fun oppositeDirectionBusAtSameMinuteIsNotMatched() {
+        val opposite = leg("opp-bus", "12", b, a, 6, 20, TransitMode.BUS, depDelay = 9, arrDelay = 9)
+        assertNull(journey.withLiveRides(listOf(answer(opposite))))
+    }
+
+    @Test
+    fun accessLegDelaysStaySyncedWithFirstAndLastTransitRide() {
+        val doorToDoor = Journey(
+            id = "d2d",
+            from = here,
+            to = c,
+            legs = listOf(
+                leg("fm", "Lopen", here, a, 0, 6, TransitMode.WALK)
+                    .copy(accessRole = nl.nanartravel.app.data.model.AccessRole.FIRST_MILE),
+                leg("bus-1", "Bus 12", a, b, 6, 20, TransitMode.BUS),
+                leg("lm", "Lopen", b, c, 20, 28, TransitMode.WALK)
+                    .copy(accessRole = nl.nanartravel.app.data.model.AccessRole.LAST_MILE),
+            ),
+        )
+        val delayedBus = leg("fresh", "12", a, b, 6, 20, TransitMode.BUS, depDelay = 5, arrDelay = 12)
+        val live = doorToDoor.withLiveRides(listOf(answer(delayedBus)))!!
+        assertEquals("Door departure shifts with first ride", t.plusMinutes(5), live.departure)
+        assertEquals("Door arrival shifts with last ride", t.plusMinutes(40), live.arrival)
+        assertEquals(5, live.legs.first().departureDelayMin)
+        assertEquals(12, live.legs.last().arrivalDelayMin)
+    }
+
+    @Test
+    fun liveRidesPropagatesCancellationAndMissedConnection() {
+        val cancelledTrain = leg("ns", "IC", b, c, 25, 50, TransitMode.INTERCITY, train = "3559")
+            .copy(cancelled = true, connectionMissed = true)
+        val live = journey.withLiveRides(listOf(answer(cancelledTrain)))!!
+        assertTrue(live.isCancelled)
+        assertTrue(live.hasMissedConnection)
     }
 }

@@ -13,6 +13,12 @@ enum class GlassThemeStyle {
     COBALT,
     PETROL,
     INDIGO,
+    BORDEAUX,
+    PINE,
+    GLACIER,
+    AMETHYST,
+    TITANIUM,
+    COPPER,
 }
 
 /** Ambient radial glow colors for canvas background. Null for OLED black (Obsidian dark). */

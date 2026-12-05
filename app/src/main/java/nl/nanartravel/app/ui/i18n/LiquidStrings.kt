@@ -39,6 +39,13 @@ data class LiquidStrings(
     val swapRouteDirection: String,
     val destinationPlaceholder: String,
     val chooseDestinationPrompt: String,
+    val placeNamePlaceholder: String,
+    val renamePlaceTitle: String,
+    val renamePlaceAction: String,
+    val renamePlaceHint: String,
+    val savePlaceName: String,
+    val savedPlacesSectionTitle: String,
+    val stationsSectionTitle: String,
 )
 
 private val DutchLiquidStrings = LiquidStrings(
@@ -115,6 +122,13 @@ private val DutchLiquidStrings = LiquidStrings(
     swapRouteDirection = "Richting omdraaien",
     destinationPlaceholder = "Adres, station, postcode, enz.",
     chooseDestinationPrompt = "Waar wil je naartoe?",
+    placeNamePlaceholder = "Naam (optioneel, bijv. School)",
+    renamePlaceTitle = "Plaats hernoemen",
+    renamePlaceAction = "Naam wijzigen",
+    renamePlaceHint = "Laat leeg om de standaardnaam te gebruiken",
+    savePlaceName = "Opslaan",
+    savedPlacesSectionTitle = "Opgeslagen plaatsen",
+    stationsSectionTitle = "Stations & haltes",
 )
 
 private val EnglishLiquidStrings = LiquidStrings(
@@ -184,6 +198,13 @@ private val EnglishLiquidStrings = LiquidStrings(
     swapRouteDirection = "Reverse direction",
     destinationPlaceholder = "Address, station, postal code, etc.",
     chooseDestinationPrompt = "Where do you want to go?",
+    placeNamePlaceholder = "Name (optional, e.g. School)",
+    renamePlaceTitle = "Rename place",
+    renamePlaceAction = "Rename",
+    renamePlaceHint = "Leave blank to use the default name",
+    savePlaceName = "Save",
+    savedPlacesSectionTitle = "Saved places",
+    stationsSectionTitle = "Stations & stops",
 )
 
 val AppStrings.liquid: LiquidStrings

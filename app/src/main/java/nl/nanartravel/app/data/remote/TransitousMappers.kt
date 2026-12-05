@@ -122,13 +122,15 @@ internal object TransitousMappers {
         stationLookup: (String) -> Station?,
     ): Journey? {
         val rawLegs = dto.legs.orEmpty()
-        if (rawLegs.isEmpty() || rawLegs.any { it.cancelled == true }) return null
+        if (rawLegs.isEmpty() || rawLegs.any { it.cancelled == true || it.from?.cancelled == true || it.to?.cancelled == true }) {
+            return null
+        }
         val mapped = rawLegs.mapIndexedNotNull { idx, leg ->
             mapLeg(leg, idx, rawLegs.size, fallbackFrom, fallbackTo, stationLookup)
         }
         if (mapped.isEmpty()) return null
         val legs = mapped.withoutWalksInsideStops(fallbackFrom, fallbackTo)
-        val id = "motis-${fallbackFrom.id}-${fallbackTo.id}-${legs.first().plannedDeparture}"
+        val id = NsApiMappers.fallbackJourneyId("motis", fallbackFrom.id, fallbackTo.id, legs)
         return Journey(
             id = id,
             from = fallbackFrom,

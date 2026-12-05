@@ -1,5 +1,10 @@
 package nl.nanartravel.app.ui.departures
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -42,10 +47,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.ChipShape
@@ -57,6 +65,8 @@ import nl.nanartravel.app.ui.kit.LiquidSheet
 import nl.nanartravel.app.ui.kit.ListRow
 import nl.nanartravel.app.ui.kit.LocalLiquidSheetDismiss
 import nl.nanartravel.app.ui.kit.sheetInsets
+import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 
 /** Dock-origin station picker sheet for the Departures board. */
 @Composable
@@ -71,12 +81,19 @@ internal fun DeparturesStationSheet2(
     onNearMe: () -> Unit,
     onDismiss: () -> Unit,
     origin: Rect? = null,
+    originKey: Any? = null,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(query) { onSearchStations(query) }
+    var hasSearched by remember { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        if (query.isNotEmpty() || hasSearched) {
+            hasSearched = true
+            onSearchStations(query)
+        }
+    }
 
     val filtered = remember(stations, searchResults, query) {
         when {
@@ -89,9 +106,19 @@ internal fun DeparturesStationSheet2(
         }
     }
 
-    LiquidSheet(onDismissRequest = onDismiss, paneTitle = title, origin = origin) {
+    LiquidSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = title,
+        origin = origin,
+        originKey = originKey,
+        originTint = if (origin != null) c.cardElevated else Color.Unspecified,
+    ) {
         val dismissSheet = LocalLiquidSheetDismiss.current
-        LaunchedEffect(Unit) { focusRequester.requestFocus() }
+        val snapMotion = shouldSnapMotion()
+        LaunchedEffect(Unit) {
+            if (!snapMotion) delay(180L)
+            focusRequester.requestFocus()
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -156,6 +183,9 @@ internal fun DeparturesStationSheet2(
                 )
             } else {
                 val resultsState = rememberLazyListState()
+                val still = shouldSnapMotion()
+                val itemFade = remember(still) { NanarSprings.calm<Float>(still) }
+                val itemPlace = remember(still) { NanarSprings.fluidMorph<IntOffset>(still) }
                 LazyColumn(
                     state = resultsState,
                     modifier = Modifier
@@ -169,15 +199,19 @@ internal fun DeparturesStationSheet2(
                         key = { _, station -> station.id },
                         contentType = { _, _ -> "station" },
                     ) { index, station ->
+                        val onPickStation = remember(station, onSelectStation, dismissSheet) {
+                            {
+                                onSelectStation(station)
+                                dismissSheet()
+                            }
+                        }
                         StationResultRow2(
                             station = station,
                             selected = station.id == selectedStationId,
                             index = index,
                             count = filtered.size,
-                            onClick = {
-                                onSelectStation(station)
-                                dismissSheet()
-                            },
+                            onClick = onPickStation,
+                            modifier = Modifier.animateItem(itemFade, itemPlace, itemFade),
                         )
                     }
                 }
@@ -195,6 +229,7 @@ private fun LiquidStationSearchField(
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val still = shouldSnapMotion()
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -226,7 +261,11 @@ private fun LiquidStationSearchField(
                     }
                     innerTextField()
                 }
-                if (value.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = value.isNotEmpty(),
+                    enter = fadeIn(NanarSprings.calm(still)) + scaleIn(NanarSprings.iconPop(still), initialScale = 0.6f),
+                    exit = fadeOut(NanarSprings.calm(still)) + scaleOut(NanarSprings.fluidMorph(still), targetScale = 0.6f),
+                ) {
                     LiquidIconButton(
                         icon = Icons.Rounded.Close,
                         contentDescription = s.close,
@@ -248,6 +287,7 @@ private fun StationResultRow2(
     index: Int,
     count: Int,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
@@ -271,6 +311,7 @@ private fun StationResultRow2(
         count = count,
         color = if (selected) c.cardElevated else c.card,
         onClick = onClick,
+        modifier = modifier,
         leading = {
             Box(
                 modifier = Modifier

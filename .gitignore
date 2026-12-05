@@ -13,3 +13,10 @@
 *.jks
 *.keystore
 keystore.properties
+build/
+.gradle/
+*.apk
+*.aab
+*.blend
+*.blend1
+nanartravel-src.zip

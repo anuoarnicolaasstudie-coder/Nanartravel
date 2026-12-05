@@ -22,6 +22,16 @@ data class TripLiveStrings(
     val refreshed: (String) -> String,
     val refreshFailed: String,
     val channelAlerts: String,
+    val alightingRemindersTitle: String,
+    val alightingRemindersSubtitle: String,
+    val channelAlightingName: String,
+    val channelAlightingDesc: String,
+    /** Title of the heads-up ping when the next stop is where the traveller gets off. */
+    val alightingTitle: (String) -> String,
+    /** Body when getting off to transfer: next line, departure time, and optional formatted platform/stop label. */
+    val alightingTransferBody: (String, String, String?) -> String,
+    /** Body when getting off at the final transit stop: arrival time and optional formatted platform/stop label. */
+    val alightingDestinationBody: (String, String?) -> String,
 )
 
 private fun distance(meters: Int, km: String): String =
@@ -45,6 +55,17 @@ private val DutchTripLive = TripLiveStrings(
     refreshed = { "Reis bijgewerkt om $it" },
     refreshFailed = "Geen nieuwe tijden gevonden. Probeer het zo nog eens.",
     channelAlerts = "Gemiste ritten",
+    alightingRemindersTitle = "Uitstapmeldingen",
+    alightingRemindersSubtitle = "Melding wanneer de volgende halte jouw uitstaphalte is",
+    channelAlightingName = "Uitstapmeldingen",
+    channelAlightingDesc = "Meldingen vlak voordat je moet uitstappen tijdens een gestarte reis",
+    alightingTitle = { stop -> "Volgende halte uitstappen: $stop" },
+    alightingTransferBody = { nextLine, time, platform ->
+        "Overstappen op $nextLine van $time" + (platform?.let { " · $it" } ?: "")
+    },
+    alightingDestinationBody = { time, platform ->
+        "Je eindhalte · aankomst $time" + (platform?.let { " · $it" } ?: "")
+    },
 )
 
 private val EnglishTripLive = TripLiveStrings(
@@ -65,6 +86,17 @@ private val EnglishTripLive = TripLiveStrings(
     refreshed = { "Trip updated at $it" },
     refreshFailed = "No new times found. Try again in a moment.",
     channelAlerts = "Missed rides",
+    alightingRemindersTitle = "Get-off alerts",
+    alightingRemindersSubtitle = "Notify when the next stop is where you need to get off",
+    channelAlightingName = "Get-off alerts",
+    channelAlightingDesc = "Heads-up alerts just before your stop during a started trip",
+    alightingTitle = { stop -> "Next stop — get off at $stop" },
+    alightingTransferBody = { nextLine, time, platform ->
+        "Transfer to $nextLine at $time" + (platform?.let { " · $it" } ?: "")
+    },
+    alightingDestinationBody = { time, platform ->
+        "Your destination stop · arrive $time" + (platform?.let { " · $it" } ?: "")
+    },
 )
 
 val AppStrings.tripLive: TripLiveStrings

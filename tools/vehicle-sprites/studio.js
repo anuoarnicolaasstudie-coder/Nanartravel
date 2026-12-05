@@ -43,7 +43,7 @@ export async function load(vehicle) {
 /** Camera for a view, from model-viewer style angles (theta from the front, phi from straight above). */
 function cameraFor(view, vehicle, size, aspect) {
   if (view.orthographic) {
-    const h = size.z * 1.9, w = h * aspect;
+    const h = size.z * (vehicle.trackHeight ?? 1.9), w = h * aspect;
     const camera = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 0.1, size.y * 40);
     camera.position.set(-w / 2 + w * 0.05, size.y * 20, 0); // nose just inside the right edge
     camera.up.set(0, 0, -1);
@@ -53,7 +53,7 @@ function cameraFor(view, vehicle, size, aspect) {
   // Framed on the front, by the vehicle's height: the nose fills the picture and the body runs out to the left,
   // as the car in a ride app's Live Activity.
   const H = size.y;
-  const target = new THREE.Vector3(-H * vehicle.heroFocus, H * 0.42, 0);
+  const target = new THREE.Vector3(-H * vehicle.heroFocus, H * (vehicle.heroY ?? 0.42), 0);
   const theta = THREE.MathUtils.degToRad(view.theta + 90); // the front faces +X, not +Z
   const phi = THREE.MathUtils.degToRad(view.phi);
   const dir = new THREE.Vector3(Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta));
@@ -77,7 +77,8 @@ export function render(view, vehicle, loaded) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(renderer.domElement, 0, 0, w, h);
   // The vehicle runs on out of the picture to the left: let it fade instead of cutting off.
-  const fade = ctx.createLinearGradient(0, 0, w * (view.orthographic ? 0.45 : 0.3), 0);
+  const fadeFrac = view.orthographic ? (vehicle.fadeTrack ?? 0.45) : (vehicle.fadeHero ?? 0.3);
+  const fade = ctx.createLinearGradient(0, 0, w * fadeFrac, 0);
   fade.addColorStop(0, 'rgba(0,0,0,0)');
   fade.addColorStop(1, 'rgba(0,0,0,1)');
   ctx.globalCompositeOperation = 'destination-in';

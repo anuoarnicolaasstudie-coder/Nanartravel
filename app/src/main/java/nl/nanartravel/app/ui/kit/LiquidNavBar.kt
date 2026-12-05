@@ -70,7 +70,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -88,6 +87,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.ui.design.Capsule
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
@@ -200,11 +200,6 @@ private class NavScrubRef {
     var releaseVelocity: Float = 0f
 }
 
-private class NavBarSizeRef {
-    var width: Float = 0f
-    var height: Float = 0f
-}
-
 /**
  * Liquid One UI floating navigation bar (`Chrome` capsule with shader-rendered lens bubble that
  * stretches with velocity, scrubs across tabs with a haptic tick, commits on release, and lifts
@@ -225,6 +220,7 @@ fun LiquidNavBar(
 ) {
     val colors = NanarDesign.colors
     val reducedMotion = NanarDesign.reducedMotion
+    val lowPower = LocalNanarPowerState.current.isLowPowerEffective
     val ls = currentLiquidStrings
     val s = currentStrings
     val haptics = LocalHapticFeedback.current
@@ -237,28 +233,29 @@ fun LiquidNavBar(
 
     val lensAnim = remember { Animatable(tabs.indexOf(currentTab).toFloat()) }
     val scrubRef = remember { NavScrubRef() }
-    val barSizeRef = remember { NavBarSizeRef() }
     var isScrubbing by remember { mutableStateOf(false) }
     var lifted by remember { mutableStateOf(false) }
 
-    LaunchedEffect(currentTab, reducedMotion) {
+    val snapMotion = reducedMotion || lowPower
+    LaunchedEffect(currentTab, snapMotion) {
         if (!scrubRef.scrubbing) {
             val v = scrubRef.releaseVelocity
             scrubRef.releaseVelocity = 0f
             val target = tabs.indexOf(currentTab).toFloat()
-            if (abs(lensAnim.value - target) > 0.0001f || v != 0f) {
+            if (snapMotion) {
+                if (abs(lensAnim.value - target) > 0.0001f) lensAnim.snapTo(target)
+            } else if (abs(lensAnim.value - target) > 0.0001f || v != 0f) {
                 if (v != 0f) {
-                    lensAnim.animateTo(target, NanarSprings.glide(reducedMotion), initialVelocity = v)
+                    lensAnim.animateTo(target, NanarSprings.glide(), initialVelocity = v)
                 } else {
-                    lensAnim.animateTo(target, NanarSprings.glide(reducedMotion))
+                    lensAnim.animateTo(target, NanarSprings.glide())
                 }
             }
         }
     }
-
     val addProgress by animateFloatAsState(
         targetValue = if (showAddRoute) 1f else 0f,
-        animationSpec = NanarSprings.fluidMorph(reducedMotion),
+        animationSpec = if (showAddRoute) NanarSprings.liquidBubble(snapMotion) else NanarSprings.liquidBubbleClose(snapMotion),
         label = "addRouteButton",
     )
     val composeAddButton by remember(showAddRoute) {
@@ -266,19 +263,23 @@ fun LiquidNavBar(
     }
     val liftScale by animateFloatAsState(
         targetValue = if (lifted) 1.04f else 1f,
-        animationSpec = NanarSprings.bouncy(reducedMotion),
+        animationSpec = NanarSprings.bouncy(snapMotion),
         label = "navLift",
     )
     val addInteraction = remember { MutableInteractionSource() }
     val addPress = rememberLiquidPressState()
     val navInsetPx = with(LocalDensity.current) { 5.dp.toPx() }
     val bubbleLift = if (colors.isDark) 0.12f else 0.55f
-    val lensSpec = remember(tabs.size, isRtl, navInsetPx, bubbleLift) {
+    val lensSpec = remember(tabs.size, isRtl, navInsetPx, bubbleLift, snapMotion) {
         LiquidLensSpec(
-            rect = {
-                val vel = if (scrubRef.scrubbing) scrubRef.pointerVelocity else lensAnim.velocity
-                val innerW = (barSizeRef.width - 2f * navInsetPx).coerceAtLeast(0f)
-                val innerH = (barSizeRef.height - 2f * navInsetPx).coerceAtLeast(0f)
+            rect = { barSize ->
+                val vel = when {
+                    snapMotion -> 0f
+                    scrubRef.scrubbing -> scrubRef.pointerVelocity
+                    else -> lensAnim.velocity
+                }
+                val innerW = (barSize.width - 2f * navInsetPx).coerceAtLeast(0f)
+                val innerH = (barSize.height - 2f * navInsetPx).coerceAtLeast(0f)
                 lensRectFor(
                     position = lensAnim.value,
                     velocityTabsPerSec = vel,
@@ -315,12 +316,21 @@ fun LiquidNavBar(
                     }
                     .size(AddButtonSize)
                     .onPlaced { onAddBoundsChanged(it.boundsInRoot()) }
+                    .morphSource("saved_add_route")
+                    .graphicsLayer {
+                        val p = addProgress.coerceIn(0f, 1.08f)
+                        val clamped = p.coerceIn(0f, 1f)
+                        val s = if (snapMotion) 1f else 0.42f + 0.58f * p
+                        scaleX = s
+                        scaleY = s
+                        translationY = if (snapMotion) 0f else (1f - clamped) * 18.dp.toPx()
+                    }
                     .tactile(addInteraction, TactileSize.Control, liquidPress = addPress)
                     .liquid(liquidState) {
                         material(LiquidMaterial.Panel)
                         shape = Capsule
                         tint = colors.panelTint
-                        fallbackTint = colors.panelTint.copy(alpha = 0.94f)
+                        fallbackTint = colors.panelFallback
                         alpha = addProgress
                         press = addPress
                         this.blendState = blendState
@@ -339,12 +349,20 @@ fun LiquidNavBar(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = s.addRouteLabel,
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(28.dp).graphicsLayer { alpha = addProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .size(28.dp)
+                        .graphicsLayer {
+                            val clamped = addProgress.coerceIn(0f, 1f)
+                            alpha = clamped
+                            val iconScale = if (snapMotion) 1f else 0.72f + 0.28f * clamped
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        },
                 )
             }
         }
 
-        val activeSpring = lensAnim.isRunning || isScrubbing || lifted
+        val activeSpring = !lowPower && !reducedMotion && (lensAnim.isRunning || isScrubbing || lifted)
 
         Box(
             modifier = Modifier
@@ -352,17 +370,13 @@ fun LiquidNavBar(
                 .widthIn(max = NavBarMaxWidth)
                 .fillMaxWidth()
                 .height(NavBarHeight)
-                .onSizeChanged {
-                    barSizeRef.width = it.width.toFloat()
-                    barSizeRef.height = it.height.toFloat()
-                }
                 .springFrameRate(activeSpring)
                 .graphicsLayer {
                     scaleX = liftScale
                     scaleY = liftScale
                 }
                 .semantics { contentDescription = ls.navTabBarDesc }
-                .pointerInput(tabs, isRtl, navInsetPx, reducedMotion) {
+                .pointerInput(tabs, isRtl, navInsetPx, snapMotion) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val innerWidth = (size.width.toFloat() - 2f * navInsetPx).coerceAtLeast(1f)
@@ -422,11 +436,15 @@ fun LiquidNavBar(
                                 } else {
                                     val target = tabs.indexOf(pendingTab).toFloat()
                                     scope.launch {
-                                        lensAnim.animateTo(
-                                            targetValue = target,
-                                            animationSpec = NanarSprings.glide(reducedMotion),
-                                            initialVelocity = releaseVelocity,
-                                        )
+                                        if (snapMotion) {
+                                            lensAnim.snapTo(target)
+                                        } else {
+                                            lensAnim.animateTo(
+                                                targetValue = target,
+                                                animationSpec = NanarSprings.glide(),
+                                                initialVelocity = releaseVelocity,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -440,7 +458,7 @@ fun LiquidNavBar(
                     .liquid(liquidState) {
                         applyMaterial(LiquidMaterial.Chrome, colors.chromeTint)
                         shape = Capsule
-                        fallbackTint = colors.chromeTint.copy(alpha = 0.94f)
+                        fallbackTint = colors.chromeFallback
                         edge = if (lifted) 0.24f else LiquidMaterial.Chrome.edge
                         lens = lensSpec
                         this.blendState = blendState
@@ -476,6 +494,7 @@ private fun RowScope.LiquidNavTabItem(
     onClick: () -> Unit,
 ) {
     val colors = NanarDesign.colors
+    val snapMotion = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
     val s = currentStrings
     val interactionSource = remember { MutableInteractionSource() }
     val outlinedPainter = rememberVectorPainter(tab.icon)
@@ -484,6 +503,17 @@ private fun RowScope.LiquidNavTabItem(
     val primaryTint = colors.textPrimary
     val inactiveFilter = remember(secondaryTint) { ColorFilter.tint(secondaryTint) }
     val activeFilter = remember(primaryTint) { ColorFilter.tint(primaryTint) }
+    val popScale = remember { Animatable(1f) }
+    var wasSelected by remember { mutableStateOf(selected) }
+    LaunchedEffect(selected, snapMotion) {
+        if (selected && !wasSelected && !snapMotion) {
+            popScale.snapTo(0.84f)
+            popScale.animateTo(1f, NanarSprings.iconPop())
+        } else if (snapMotion && popScale.value != 1f) {
+            popScale.snapTo(1f)
+        }
+        wasSelected = selected
+    }
 
     Column(
         modifier = Modifier
@@ -507,7 +537,7 @@ private fun RowScope.LiquidNavTabItem(
                 modifier = Modifier
                     .size(24.dp)
                     .graphicsLayer {
-                        val scale = 1f + 0.12f * emphasis().coerceIn(0f, 1f)
+                        val scale = (1f + 0.12f * emphasis().coerceIn(0f, 1f)) * popScale.value
                         scaleX = scale
                         scaleY = scale
                     }

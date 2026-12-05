@@ -1,13 +1,20 @@
 package nl.nanartravel.app.ui.saved
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,21 +33,30 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.ChipShape
+import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
@@ -49,8 +65,11 @@ import nl.nanartravel.app.ui.i18n.relativeMoment
 import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.LiquidCard
 import nl.nanartravel.app.ui.kit.LiquidIconButton
+import nl.nanartravel.app.ui.kit.MorphSourceMode
 import nl.nanartravel.app.ui.kit.captureBounds
+import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.tactile
 import nl.nanartravel.app.util.hhmm
@@ -68,12 +87,14 @@ internal fun ScheduledTripCard(
     val journey = trip.journey
     val hasReminder = trip.reminderMinutes != null
     val cardBounds = remember(trip.id) { BoundsCapture() }
+    val onCardClick = remember(onOpen, cardBounds) { { onOpen(cardBounds.boundsInRoot()) } }
 
     LiquidCard(
-        onClick = { onOpen(cardBounds.boundsInRoot()) },
+        onClick = onCardClick,
         modifier = modifier
             .fillMaxWidth()
-            .captureBounds(cardBounds),
+            .captureBounds(cardBounds)
+            .morphSource("saved_trip_${trip.id}"),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -141,13 +162,65 @@ internal fun SavedRouteCard(
     onOpenJourney: (Journey, Rect?) -> Unit,
     onOpenInPlanner: () -> Unit,
     modifier: Modifier = Modifier,
+    upcomingRowBounds: MutableMap<String, BoundsCapture>? = null,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
     val ls = currentLiquidStrings
+    val still = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
     val route = item.route
     val titleInteraction = remember { MutableInteractionSource() }
-    val previewBounds = remember(route.id) { BoundsCapture() }
+    val swapRotation = remember(route.id) { Animatable(0f) }
+    var swapTrigger by remember(route.id) { mutableIntStateOf(0) }
+    var swapTurns by remember(route.id) { mutableIntStateOf(0) }
+    LaunchedEffect(route.id, swapTrigger) {
+        if (swapTrigger == 0) return@LaunchedEffect
+        if (still) {
+            swapTurns = 0
+            swapRotation.snapTo(0f)
+        } else {
+            swapTurns++
+            swapRotation.animateTo(swapTurns * 180f, NanarSprings.bouncy())
+            swapTurns = 0
+            swapRotation.snapTo(0f)
+        }
+    }
+    val pinScale = remember(route.id) { Animatable(1f) }
+    var seenPinned by remember(route.id) { mutableStateOf(route.pinned) }
+    LaunchedEffect(route.pinned, still) {
+        if (seenPinned != route.pinned) {
+            seenPinned = route.pinned
+            if (still) pinScale.snapTo(1f) else {
+                pinScale.snapTo(if (route.pinned) 1.28f else 0.84f)
+                pinScale.animateTo(1f, NanarSprings.bouncy())
+            }
+        }
+    }
+    val alertScale = remember(route.id) { Animatable(1f) }
+    val alertRing = remember(route.id) { Animatable(0f) }
+    var seenAlerts by remember(route.id) { mutableStateOf(route.platformAlerts) }
+    LaunchedEffect(route.platformAlerts, still) {
+        if (seenAlerts != route.platformAlerts) {
+            seenAlerts = route.platformAlerts
+            if (still) {
+                alertScale.snapTo(1f)
+                alertRing.snapTo(0f)
+            } else {
+                launch {
+                    alertScale.snapTo(if (route.platformAlerts) 1.24f else 0.86f)
+                    alertScale.animateTo(1f, NanarSprings.bouncy())
+                }
+                if (route.platformAlerts) {
+                    launch {
+                        alertRing.snapTo(16f)
+                        alertRing.animateTo(0f, NanarSprings.bouncy())
+                    }
+                }
+            }
+        }
+    }
+    val pinTint by animateColorAsState(if (route.pinned) c.amber else c.textSecondary, NanarSprings.calm(still), label = "pinTint")
+    val alertTint by animateColorAsState(if (route.platformAlerts) c.amber else c.textSecondary, NanarSprings.calm(still), label = "alertTint")
 
     LiquidCard(modifier = modifier.fillMaxWidth(), clipContent = false) {
         Row(
@@ -171,29 +244,39 @@ internal fun SavedRouteCard(
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(route.from.name, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(route.to.name, style = MaterialTheme.typography.titleSmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RouteEndpointLabel(name = route.from.name, color = c.textPrimary, slideDir = 1, still = still)
+                RouteEndpointLabel(name = route.to.name, color = c.textSecondary, slideDir = -1, still = still)
             }
             LiquidIconButton(
                 icon = Icons.Rounded.SwapVert,
                 contentDescription = ls.swapRouteDirection,
-                onClick = onSwapDirection,
+                onClick = {
+                    swapTrigger++
+                    onSwapDirection()
+                },
                 tint = c.textSecondary,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(36.dp).graphicsLayer { rotationZ = swapRotation.value },
             )
             LiquidIconButton(
                 icon = Icons.Rounded.PushPin,
                 contentDescription = if (route.pinned) s.unpin else s.pinToPlannerHint,
                 onClick = onTogglePinned,
-                tint = if (route.pinned) c.amber else c.textSecondary,
-                modifier = Modifier.size(36.dp),
+                tint = pinTint,
+                modifier = Modifier.size(36.dp).graphicsLayer {
+                    scaleX = pinScale.value
+                    scaleY = pinScale.value
+                },
             )
             LiquidIconButton(
                 icon = if (route.platformAlerts) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
                 contentDescription = s.platformAlertsTitle,
                 onClick = { onToggleAlerts(!route.platformAlerts) },
-                tint = if (route.platformAlerts) c.amber else c.textSecondary,
-                modifier = Modifier.size(36.dp),
+                tint = alertTint,
+                modifier = Modifier.size(36.dp).graphicsLayer {
+                    scaleX = alertScale.value
+                    scaleY = alertScale.value
+                    rotationZ = alertRing.value
+                },
             )
             LiquidIconButton(
                 icon = Icons.Rounded.DeleteOutline,
@@ -206,14 +289,28 @@ internal fun SavedRouteCard(
         if (item.upcomingJourneys.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             HorizontalDivider(color = c.hairline, thickness = 0.75.dp)
-            Column(modifier = Modifier.fillMaxWidth().captureBounds(previewBounds)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 item.upcomingJourneys.forEachIndexed { idx, journey ->
                     if (idx > 0) {
                         HorizontalDivider(color = c.hairline, thickness = 0.75.dp)
                     }
+                    val rowBounds = remember(route.id, journey.id) { BoundsCapture() }
+                    val rowKey = "saved_upcoming_${route.id}_${journey.id}"
+                    if (upcomingRowBounds != null) {
+                        DisposableEffect(upcomingRowBounds, rowKey, rowBounds) {
+                            upcomingRowBounds[rowKey] = rowBounds
+                            onDispose {
+                                if (upcomingRowBounds[rowKey] === rowBounds) upcomingRowBounds.remove(rowKey)
+                            }
+                        }
+                    }
+                    val onRowClick = remember(journey, onOpenJourney, rowBounds) {
+                        { onOpenJourney(journey, rowBounds.boundsInRoot()) }
+                    }
                     UpcomingRouteTimeRow(
                         journey = journey,
-                        onClick = { onOpenJourney(journey, previewBounds.boundsInRoot()) },
+                        onClick = onRowClick,
+                        modifier = Modifier.captureBounds(rowBounds).morphSource(rowKey, MorphSourceMode.Recess),
                     )
                 }
             }
@@ -227,5 +324,28 @@ internal fun SavedRouteCard(
                 modifier = Modifier.padding(horizontal = 6.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun RouteEndpointLabel(
+    name: String,
+    color: androidx.compose.ui.graphics.Color,
+    slideDir: Int,
+    still: Boolean,
+) {
+    AnimatedContent(
+        targetState = name,
+        transitionSpec = {
+            if (still) {
+                fadeIn(snap()) togetherWith fadeOut(snap())
+            } else {
+                (slideInVertically(NanarSprings.fluidMorph()) { (it / 3) * slideDir } + fadeIn(NanarSprings.calm())) togetherWith
+                    (slideOutVertically(NanarSprings.fluidMorph()) { -(it / 3) * slideDir } + fadeOut(NanarSprings.calm()))
+            }
+        },
+        label = "routeEndpointName",
+    ) { text ->
+        Text(text, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

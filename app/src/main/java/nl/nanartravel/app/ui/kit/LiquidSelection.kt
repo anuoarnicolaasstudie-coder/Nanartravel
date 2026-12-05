@@ -1,5 +1,6 @@
 package nl.nanartravel.app.ui.kit
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -58,6 +59,7 @@ import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.perform
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.motion.springFrameRate
 import nl.nanartravel.app.ui.motion.tactile
 
@@ -73,41 +75,58 @@ fun LiquidSwitch(
     enabled: Boolean = true,
 ) {
     val c = NanarDesign.colors
-    val reduced = NanarDesign.reducedMotion
+    val snap = shouldSnapMotion()
     val haptics = LocalHapticFeedback.current
     val envelopeHaptics = LocalEnvelopeHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
     val progress = remember { Animatable(if (checked) 1f else 0f) }
-    LaunchedEffect(checked, reduced) {
+    LaunchedEffect(checked, snap) {
         val target = if (checked) 1f else 0f
-        if (reduced) progress.snapTo(target) else progress.animateTo(target, NanarSprings.fluidMorph())
+        if (snap) progress.snapTo(target) else progress.animateTo(target, NanarSprings.liquidBubble())
     }
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && !reduced) 1.15f else 1f,
-        animationSpec = if (pressed) NanarSprings.snappyMicro(reduced) else NanarSprings.bouncy(reduced),
+        targetValue = if (pressed && !snap) 1.15f else 1f,
+        animationSpec = if (pressed) NanarSprings.snappyMicro(snap) else NanarSprings.bouncy(snap),
         label = "switchThumbPress",
+    )
+    val trackStretch by animateFloatAsState(
+        targetValue = if (pressed && !snap) 1f else 0f,
+        animationSpec = if (pressed) NanarSprings.snappyMicro(snap) else NanarSprings.bouncy(snap),
+        label = "switchTrackSquish",
     )
     val trackOff = if (c.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val interactive = LocalLiquidInteractive.current
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.42f)
             .minimumInteractiveComponentSize()
-            .springFrameRate(progress.isRunning || pressed)
+            .springFrameRate(!snap && (progress.isRunning || pressed))
+            .graphicsLayer {
+                val squish = if (!snap && trackStretch > 0.001f) trackStretch else 0f
+                scaleX = 1f + 0.03f * squish
+                scaleY = 1f - 0.03f * squish
+            }
             .size(width = 48.dp, height = 28.dp)
             .clip(Capsule)
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Switch,
-                onValueChange = { next ->
-                    val haptic = if (next) NanarHaptic.ToggleOn else NanarHaptic.ToggleOff
-                    envelopeHaptics?.perform(haptic) ?: haptics.perform(haptic)
-                    onCheckedChange(next)
+            .then(
+                if (interactive) {
+                    Modifier.toggleable(
+                        value = checked,
+                        enabled = enabled,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Switch,
+                        onValueChange = { next ->
+                            val haptic = if (next) NanarHaptic.ToggleOn else NanarHaptic.ToggleOff
+                            envelopeHaptics?.perform(haptic) ?: haptics.perform(haptic)
+                            onCheckedChange(next)
+                        },
+                    )
+                } else {
+                    Modifier
                 },
             )
             .drawBehind {
@@ -131,7 +150,7 @@ fun LiquidSwitch(
                 }
                 .graphicsLayer {
                     val p = progress.value.coerceIn(0f, 1f)
-                    val mid = if (reduced) 0f else 1f - abs(p * 2f - 1f)
+                    val mid = if (snap) 0f else 1f - abs(p * 2f - 1f)
                     scaleX = pressScale * (1f + 0.24f * mid)
                     scaleY = pressScale * (1f - 0.06f * mid)
                 }
@@ -141,6 +160,7 @@ fun LiquidSwitch(
                     shape = Capsule
                     tint = Color.White.copy(alpha = 0.92f)
                     fallbackTint = Color.White
+                    innerShadow = false
                 },
         )
     }
@@ -158,32 +178,33 @@ fun <T> LiquidSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     liquidState: LiquidState? = null,
+    onReselect: ((T) -> Unit)? = null,
 ) {
     if (options.isEmpty()) return
     val c = NanarDesign.colors
-    val reduced = NanarDesign.reducedMotion
+    val snap = shouldSnapMotion()
     val haptics = LocalHapticFeedback.current
     val envelopeHaptics = LocalEnvelopeHaptics.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
 
     val thumbPos = remember { Animatable(selectedIndex.toFloat()) }
-    LaunchedEffect(selectedIndex, reduced) {
+    LaunchedEffect(selectedIndex, snap) {
         val target = selectedIndex.toFloat()
-        if (reduced) thumbPos.snapTo(target) else thumbPos.animateTo(target, NanarSprings.fluidMorph())
+        if (snap) thumbPos.snapTo(target) else thumbPos.animateTo(target, NanarSprings.liquidBubble())
     }
     val pressedFlags = remember(options.size) { mutableStateListOf(*Array(options.size) { false }) }
     val anyPressed = pressedFlags.any { it }
     val thumbScale by animateFloatAsState(
-        targetValue = if (anyPressed && !reduced) 1.04f else 1f,
-        animationSpec = if (anyPressed) NanarSprings.snappyMicro(reduced) else NanarSprings.bouncy(reduced),
+        targetValue = if (anyPressed && !snap) 1.04f else 1f,
+        animationSpec = if (anyPressed) NanarSprings.snappyMicro(snap) else NanarSprings.bouncy(snap),
         label = "segmentLensScale",
     )
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
-            .springFrameRate(thumbPos.isRunning || anyPressed)
+            .springFrameRate(!snap && (thumbPos.isRunning || anyPressed))
             .clip(Capsule)
             .background(c.cardElevated, Capsule)
             .border(0.75.dp, c.hairline, Capsule)
@@ -191,7 +212,7 @@ fun <T> LiquidSegmented(
     ) {
         val segmentWidth = maxWidth / options.size
         val thumbTint = if (c.isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.88f)
-        val thumbFallback = if (c.isDark) Color(0xFF2E2E35) else Color.White
+        val thumbFallback = if (c.isDark) c.lensFallback else Color.White
         Box(
             modifier = Modifier
                 .width(segmentWidth)
@@ -201,40 +222,57 @@ fun <T> LiquidSegmented(
                     IntOffset((segmentWidth.toPx() * pos).roundToInt(), 0)
                 }
                 .graphicsLayer {
-                    val travel = if (reduced) 0f else abs(selectedIndex - thumbPos.value).coerceIn(0f, 1f)
-                    scaleX = thumbScale * (1f + 0.14f * travel)
-                    scaleY = thumbScale * (1f - 0.05f * travel)
+                    val travel = if (snap) 0f else abs(selectedIndex - thumbPos.value).coerceIn(0f, 1f)
+                    scaleX = thumbScale * (1f + 0.16f * travel)
+                    scaleY = thumbScale * (1f - 0.06f * travel)
                 }
                 .liquid(liquidState) {
                     material(LiquidMaterial.Lens)
                     shape = Capsule
                     tint = thumbTint
                     fallbackTint = thumbFallback
+                    innerShadow = liquidState != null
                 },
         )
         Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
+            val interactive = LocalLiquidInteractive.current
             options.forEachIndexed { index, option ->
                 val isSelected = index == selectedIndex
                 val segmentSource = remember { MutableInteractionSource() }
                 val isSegmentPressed by segmentSource.collectIsPressedAsState()
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) c.textPrimary else c.textSecondary,
+                    animationSpec = NanarSprings.calm(snap),
+                    label = "segmentTextColor",
+                )
                 LaunchedEffect(isSegmentPressed) { pressedFlags[index] = isSegmentPressed }
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .tactile(segmentSource, TactileSize.Control, haptic = null)
+                        .then(if (interactive) Modifier.tactile(segmentSource, TactileSize.Control, haptic = null) else Modifier)
                         .clip(Capsule)
-                        .selectable(
-                            selected = isSelected,
-                            interactionSource = segmentSource,
-                            indication = null,
-                            role = Role.Tab,
-                            onClick = {
-                                if (!isSelected) {
-                                    envelopeHaptics?.perform(NanarHaptic.ToggleOn)
-                                        ?: haptics.perform(NanarHaptic.ToggleOn)
-                                    onSelect(option)
-                                }
+                        .then(
+                            if (interactive) {
+                                Modifier.selectable(
+                                    selected = isSelected,
+                                    interactionSource = segmentSource,
+                                    indication = null,
+                                    role = Role.Tab,
+                                    onClick = {
+                                        if (!isSelected) {
+                                            envelopeHaptics?.perform(NanarHaptic.ToggleOn)
+                                                ?: haptics.perform(NanarHaptic.ToggleOn)
+                                            onSelect(option)
+                                        } else if (onReselect != null) {
+                                            envelopeHaptics?.perform(NanarHaptic.Press)
+                                                ?: haptics.perform(NanarHaptic.Press)
+                                            onReselect(option)
+                                        }
+                                    },
+                                )
+                            } else {
+                                Modifier
                             },
                         )
                         .padding(horizontal = 6.dp),
@@ -248,7 +286,7 @@ fun <T> LiquidSegmented(
                             MaterialTheme.typography.labelLarge
                         },
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = if (isSelected) c.textPrimary else c.textSecondary,
+                        color = textColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

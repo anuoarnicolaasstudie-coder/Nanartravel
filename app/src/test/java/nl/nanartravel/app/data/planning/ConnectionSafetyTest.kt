@@ -87,4 +87,46 @@ class ConnectionSafetyTest {
         assertNotNull(found)
         assertEquals(saved.plannedDeparture, found!!.plannedDeparture)
     }
+
+    @Test
+    fun impossibleInterStopWalkDueToDelayIsFlaggedAsMissedConnection() {
+        val walk = JourneyLeg(
+            tripId = "w1",
+            mode = TransitMode.WALK,
+            operator = null,
+            lineName = "Lopen",
+            direction = "B",
+            from = a,
+            to = b,
+            plannedDeparture = at.plusMinutes(30),
+            plannedArrival = at.plusMinutes(36),
+            distanceMeters = 450,
+        )
+        // Leg 1 delayed +5m -> arrives 12:35, walk is 6 min -> reaches stop at 12:41 > 12:38 next dep.
+        val lateTransfer = Journey("interstop", a, b, listOf(ride(0, 30, delayEnd = 5), walk, ride(38, 60)))
+        assertTrue(lateTransfer.hasMissedConnection)
+        val okTransfer = Journey("interstop-ok", a, b, listOf(ride(0, 30, delayEnd = 1), walk, ride(38, 60)))
+        assertFalse(okTransfer.hasMissedConnection)
+    }
+
+    @Test
+    fun nsStopLevelCancellationDropsTripAndChangeNotPossibleMarksMissed() {
+        val stopCancelled = NsLegDto(
+            cancelled = false,
+            product = NsProductDto(number = "100", categoryCode = "IC"),
+            origin = NsLegStopDto(name = "A", plannedDateTime = "2026-11-05T12:00:00+0100", cancelled = true),
+            destination = NsLegStopDto(name = "B", plannedDateTime = "2026-11-05T12:30:00+0100"),
+        )
+        assertNull(NsApiMappers.mapTrip(NsTripDto(status = "NORMAL", legs = listOf(stopCancelled)), a, b) { null })
+
+        val leg1 = nsLeg(cancelled = false)
+        val leg2 = NsLegDto(
+            cancelled = false,
+            product = NsProductDto(number = "200", categoryCode = "SPR"),
+            origin = NsLegStopDto(name = "B", plannedDateTime = "2026-11-05T12:32:00+0100"),
+            destination = NsLegStopDto(name = "C", plannedDateTime = "2026-11-05T12:55:00+0100"),
+        )
+        val changeImpossible = NsApiMappers.mapTrip(NsTripDto(status = "CHANGE_NOT_POSSIBLE", legs = listOf(leg1, leg2)), a, b) { null }!!
+        assertTrue(changeImpossible.hasMissedConnection)
+    }
 }

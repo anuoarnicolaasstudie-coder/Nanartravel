@@ -96,6 +96,9 @@ private data class StoredLeg(
     val shape: List<StoredPoint>?,
     /** Lets a saved trip still look up its train: the track on the map, the make-up of the train. */
     val trainNumber: String?,
+    val trainType: String? = null,
+    val connectionMissed: Boolean = false,
+    val cancelled: Boolean = false,
 ) {
     fun toLeg() = JourneyLeg(
         tripId = tripId,
@@ -123,6 +126,9 @@ private data class StoredLeg(
         routeColor = routeColor,
         shape = shape.orEmpty().map { GeoPoint(it.lat, it.lng) },
         trainNumber = trainNumber,
+        connectionMissed = connectionMissed,
+        cancelled = cancelled,
+        trainType = trainType,
     )
 
     companion object {
@@ -152,6 +158,9 @@ private data class StoredLeg(
             routeColor = l.routeColor,
             shape = l.shape.map { StoredPoint(it.lat, it.lng) },
             trainNumber = l.trainNumber,
+            trainType = l.trainType,
+            connectionMissed = l.connectionMissed,
+            cancelled = l.cancelled,
         )
     }
 }
@@ -163,6 +172,7 @@ private data class StoredJourney(
     val legs: List<StoredLeg>,
     val fareCents: Int?,
     val fareIsEstimate: Boolean,
+    val liveTrainFareCents: Int? = null,
     val shareUrl: String? = null,
 ) {
     /** Trips saved by older versions can still hold a made-up walk inside a station, which goes here. */
@@ -170,12 +180,13 @@ private data class StoredJourney(
         val start = from.toStation()
         val end = to.toStation()
         val cleaned = legs.map { it.toLeg() }.withoutWalksInsideStops(start, end)
-        return Journey(id, start, end, cleaned, fareCents, fareIsEstimate, shareUrl = shareUrl)
+        return Journey(id, start, end, cleaned, fareCents, fareIsEstimate, liveTrainFareCents = liveTrainFareCents, shareUrl = shareUrl)
     }
 
     companion object {
         fun of(j: Journey) = StoredJourney(
-            j.id, StoredStation.of(j.from), StoredStation.of(j.to), j.legs.map(StoredLeg::of), j.fareCents, j.fareIsEstimate, j.shareUrl,
+            j.id, StoredStation.of(j.from), StoredStation.of(j.to), j.legs.map(StoredLeg::of), j.fareCents, j.fareIsEstimate,
+            j.liveTrainFareCents, j.shareUrl,
         )
     }
 }

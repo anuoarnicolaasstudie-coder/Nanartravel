@@ -2,9 +2,7 @@ package nl.nanartravel.app.data.remote
 
 import java.util.concurrent.TimeUnit
 import okhttp3.Interceptor
-import okhttp3.OkHttpClient
 import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
 
@@ -23,6 +21,9 @@ interface TransitousApiService {
         @Query("minTransferTime") minTransferTime: Int? = null,
         @Query("additionalTransferTime") additionalTransferTime: Int? = null,
         @Query("pedestrianProfile") pedestrianProfile: String? = null,
+        @Query("maxPreTransitTime") maxPreTransitTime: Int? = null,
+        @Query("maxPostTransitTime") maxPostTransitTime: Int? = null,
+        @Query("numItineraries") numItineraries: Int? = null,
     ): TransitousPlanResponse
 
     @GET("api/v1/geocode")
@@ -60,16 +61,17 @@ interface TransitousApiService {
                     .build()
                 chain.proceed(request)
             }
-            val client = OkHttpClient.Builder()
+            val client = NsApiService.sharedHttpClient.newBuilder()
                 .addInterceptor(headerInterceptor)
                 .connectTimeout(6, TimeUnit.SECONDS)
                 .readTimeout(8, TimeUnit.SECONDS)
+                .callTimeout(12, TimeUnit.SECONDS)
                 .build()
 
             return Retrofit.Builder()
                 .baseUrl(BASE_URL)
                 .client(client)
-                .addConverterFactory(GsonConverterFactory.create())
+                .addConverterFactory(NsApiService.sharedGsonConverter)
                 .build()
                 .create(TransitousApiService::class.java)
         }

@@ -22,7 +22,7 @@ internal object BoardRow {
         row.setTextViewText(R.id.row_destination, d.destination)
         theme.text(row, R.id.row_destination) { if (d.cancelled) it.tertiary else it.primary }
 
-        if (d.platform.isBlank()) {
+        if (d.platform.isBlank() || d.platform == "—") {
             row.setViewVisibility(R.id.row_platform, View.GONE)
         } else {
             row.setTextViewText(R.id.row_platform, d.platform)

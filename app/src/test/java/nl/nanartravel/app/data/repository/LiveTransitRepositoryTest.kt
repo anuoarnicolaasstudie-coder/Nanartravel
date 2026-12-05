@@ -216,7 +216,13 @@ class LiveTransitRepositoryTest {
 
     @Test
     fun transitousSearchSendsTransferMarginAndNeverSendsMinTransferTime() {
-        data class PlanTransferParams(val additionalTransferTime: Int?, val minTransferTime: Int?)
+        data class PlanTransferParams(
+            val additionalTransferTime: Int?,
+            val minTransferTime: Int?,
+            val maxPreTransitTime: Int?,
+            val maxPostTransitTime: Int?,
+            val numItineraries: Int?,
+        )
         val captured = mutableListOf<PlanTransferParams>()
         val recordingTransitous = object : TransitousApiService {
             override suspend fun plan(
@@ -227,8 +233,17 @@ class LiveTransitRepositoryTest {
                 minTransferTime: Int?,
                 additionalTransferTime: Int?,
                 pedestrianProfile: String?,
+                maxPreTransitTime: Int?,
+                maxPostTransitTime: Int?,
+                numItineraries: Int?,
             ): TransitousPlanResponse {
-                captured += PlanTransferParams(additionalTransferTime, minTransferTime)
+                captured += PlanTransferParams(
+                    additionalTransferTime = additionalTransferTime,
+                    minTransferTime = minTransferTime,
+                    maxPreTransitTime = maxPreTransitTime,
+                    maxPostTransitTime = maxPostTransitTime,
+                    numItineraries = numItineraries,
+                )
                 return TransitousPlanResponse(itineraries = emptyList())
             }
 
@@ -254,13 +269,25 @@ class LiveTransitRepositoryTest {
             repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions())
             repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(extraTransferMinutes = 5))
             repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(accessibleJourney = true))
+            repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(fewestTransfers = true))
+            repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(stopsNearby = true))
+            repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(shortestTravelTime = true))
+            repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(leastWalking = true))
         }
 
         assertEquals(
             listOf(
-                PlanTransferParams(additionalTransferTime = 2, minTransferTime = null),
-                PlanTransferParams(additionalTransferTime = 7, minTransferTime = null),
-                PlanTransferParams(additionalTransferTime = 7, minTransferTime = null),
+                PlanTransferParams(2, null, 1_500, 1_500, null),
+                PlanTransferParams(7, null, 1_500, 1_500, null),
+                PlanTransferParams(7, null, null, null, null),
+                PlanTransferParams(2, null, 1_500, 1_500, 12),
+                // stopsNearby tries 600s first and falls back to default (null) when empty
+                PlanTransferParams(2, null, 600, 600, null),
+                PlanTransferParams(2, null, null, null, null),
+                PlanTransferParams(2, null, 1_500, 1_500, 12),
+                // leastWalking tries 600s first with 12 itineraries and falls back to default (null) when empty
+                PlanTransferParams(2, null, 600, 600, 12),
+                PlanTransferParams(2, null, null, null, 12),
             ),
             captured,
         )

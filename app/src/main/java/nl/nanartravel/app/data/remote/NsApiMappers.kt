@@ -56,12 +56,12 @@ internal object NsApiMappers {
     fun mapOperator(name: String?, code: String?): Operator {
         val raw = "${name.orEmpty()} ${code.orEmpty()}".uppercase()
         return when {
+            "U-OV" in raw || "UOV" in raw || raw.hasWord("U-BUS") || raw.hasWord("U-LINK") -> Operator.UOV
             "QBUZZ" in raw -> Operator.QBUZZ
-            "U-OV" in raw || "UOV" in raw -> Operator.UOV
             "HERMES" in raw || "BRAVO" in raw -> Operator.HERMES
             raw.hasWord("GVB") -> Operator.GVB
             raw.hasWord("RET") -> Operator.RET
-            raw.hasWord("HTM") -> Operator.HTM
+            raw.hasWord("HTM") || "HTMBUZZ" in raw -> Operator.HTM
             "ARRIVA" in raw || raw.hasWord("ARR") -> Operator.ARRIVA
             raw.hasWord("EBS") -> Operator.EBS
             "CONNEXXION" in raw || raw.hasWord("CXX") || "TRANSDEV" in raw -> Operator.CONNEXXION
@@ -199,15 +199,20 @@ internal object NsApiMappers {
         if (dto.status?.equals("CANCELLED", ignoreCase = true) == true) return null
         val rawLegs = dto.legs.orEmpty()
         // Without that ride the rest of the plan does not get the traveller there.
-        if (rawLegs.isEmpty() || rawLegs.any { it.cancelled == true }) return null
+        if (rawLegs.isEmpty() || rawLegs.any(::isLegCancelled)) return null
 
-        val mappedLegs = rawLegs.mapIndexedNotNull { idx, leg ->
+        val mapped = rawLegs.mapIndexedNotNull { idx, leg ->
             mapLeg(leg, idx, dto.crowdForecast, fallbackFrom, fallbackTo, rawLegs.size, stationLookup)
         }
-        if (mappedLegs.isEmpty()) return null
+        if (mapped.isEmpty()) return null
+        val mappedLegs = if (dto.status?.equals("CHANGE_NOT_POSSIBLE", ignoreCase = true) == true && mapped.none { it.connectionMissed }) {
+            flagTightestTransferMissed(mapped)
+        } else {
+            mapped
+        }
 
         val id = dto.uid?.takeIf { it.isNotBlank() }
-            ?: "${fallbackFrom.id}-${fallbackTo.id}-${mappedLegs.first().plannedDeparture}"
+            ?: fallbackJourneyId("ns", fallbackFrom.id, fallbackTo.id, mappedLegs)
         val fare = dto.productFare?.priceInCents?.takeIf { it > 0 }
         return Journey(
             id = id,
@@ -220,10 +225,30 @@ internal object NsApiMappers {
         )
     }
 
+    private fun isLegCancelled(leg: NsLegDto): Boolean =
+        leg.cancelled == true || leg.origin?.cancelled == true || leg.destination?.cancelled == true
+
+    private fun flagTightestTransferMissed(legs: List<JourneyLeg>): List<JourneyLeg> {
+        val transitIndices = legs.indices.filter { legs[it].isTransit }
+        if (transitIndices.size < 2) return legs
+        val targetIndex = transitIndices.zipWithNext()
+            .minByOrNull { (a, b) -> Duration.between(legs[a].actualArrival, legs[b].actualDeparture).toMinutes() }
+            ?.second ?: transitIndices[1]
+        return legs.mapIndexed { idx, leg -> if (idx == targetIndex) leg.copy(connectionMissed = true) else leg }
+    }
+
+    internal fun fallbackJourneyId(prefix: String, fromId: String, toId: String, legs: List<JourneyLeg>): String {
+        val signature = legs.filter { it.isTransit }
+            .ifEmpty { legs }
+            .joinToString("|") { "${it.mode.code}:${it.lineName}:${it.plannedDeparture}:${it.plannedArrival}" }
+        val hash = signature.hashCode().toUInt().toString(16)
+        return "$prefix-$fromId-$toId-${legs.first().plannedDeparture}-$hash"
+    }
+
     /** What [mapTrip] leaves out: the trains NS has called off in this trip. */
     fun cancelledTrains(dto: NsTripDto): List<TrainRun> {
         val wholeTrip = dto.status?.equals("CANCELLED", ignoreCase = true) == true
-        return dto.legs.orEmpty().filter { wholeTrip || it.cancelled == true }.mapNotNull { leg ->
+        return dto.legs.orEmpty().filter { wholeTrip || isLegCancelled(it) }.mapNotNull { leg ->
             val number = leg.product?.number?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val departure = parseDateTime(leg.origin?.plannedDateTime) ?: return@mapNotNull null
             TrainRun(number, departure)
@@ -306,6 +331,7 @@ internal object NsApiMappers {
             operatorName = fullNsOperatorName(leg.product?.operatorName).takeIf { operator == Operator.OTHER },
             trainNumber = number.trim().takeIf { mode.isTrain && it.isNotEmpty() },
             connectionMissed = leg.changePossible == false || leg.reachable == false,
+            trainType = cat.takeIf { it in setOf("ICD", "ICNG", "SNG", "SLT", "VIRM") },
         )
     }
 

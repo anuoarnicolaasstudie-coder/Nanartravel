@@ -51,7 +51,7 @@ fun List<JourneyLeg>.withoutWalksInsideStops(from: Station, to: Station): List<J
     return drop(if (dropFirst) 1 else 0).dropLast(if (dropLast) 1 else 0)
 }
 
-private fun streetMeters(a: Station, b: Station): Int? {
+internal fun streetMeters(a: Station, b: Station): Int? {
     val here = a.location ?: return null
     val there = b.location ?: return null
     return (here.distanceMetersTo(there) * STREET_ROUTE_FACTOR).roundToInt().coerceAtLeast(50)
@@ -61,7 +61,7 @@ private fun streetMeters(a: Station, b: Station): Int? {
 private fun keepsPlannerTiming(mode: AccessMode, options: JourneyOptions): Boolean =
     mode == AccessMode.WALK && !options.accessibleJourney && options.walkingSpeed == WalkingSpeed.NORMAL
 
-private fun accessLeg(
+internal fun accessLeg(
     id: String,
     role: AccessRole,
     mode: AccessMode,
@@ -151,12 +151,20 @@ fun Journey.withAccessLegs(options: JourneyOptions = JourneyOptions.Default): Jo
     val rawLast = trimmed.last().takeUnless { it.isTransit }
     val rides = trimmed.drop(if (rawFirst != null) 1 else 0).dropLast(if (rawLast != null) 1 else 0)
     val prepared = listOfNotNull(firstMileLeg(rawFirst, options)) + rides + listOfNotNull(lastMileLeg(rawLast, options))
-    if (prepared == legs && fareCents != null && options.travelClass == nl.nanartravel.app.data.model.TravelClass.SECOND && options.discount == nl.nanartravel.app.data.model.FareDiscount.NONE) return this
+    if (prepared == legs && fareCents != null &&
+        (!fareIsEstimate || (options.travelClass == nl.nanartravel.app.data.model.TravelClass.SECOND && options.discount == nl.nanartravel.app.data.model.FareDiscount.NONE))
+    ) return this
     val decorated = copy(legs = prepared)
     val liveFare = fareCents?.takeUnless { fareIsEstimate }
+        ?: liveTrainFareCents?.takeIf { decorated.transitLegs.all { leg -> leg.mode.isTrain } }
     return if (liveFare != null) {
         val rental = FareEstimator.rentalCents(decorated)
-        decorated.copy(fareCents = liveFare + rental, fareIsEstimate = rental > 0)
+        decorated.copy(
+            fareCents = liveFare + rental,
+            fareIsEstimate = rental > 0,
+            liveTrainFareCents = liveFare.takeIf { rental > 0 && decorated.transitLegs.all { leg -> leg.mode.isTrain } }
+                ?: decorated.liveTrainFareCents,
+        )
     } else {
         decorated.copy(fareCents = FareEstimator.estimateCents(decorated, options), fareIsEstimate = true)
     }

@@ -97,13 +97,14 @@ fun LiquidCard(
     val rimTop = remember(c.rimLight) { c.rimLight.copy(alpha = c.rimLight.alpha * 0.20f) }
     val rimStrokeTop = remember(c.rimLight) { c.rimLight.copy(alpha = c.rimLight.alpha * 0.45f) }
     val rimHairline = c.hairline
+    val interactive = LocalLiquidInteractive.current
     val interactionSource = if (onClick != null) remember { MutableInteractionSource() } else null
-    val tactileMod = if (interactionSource != null) {
+    val tactileMod = if (interactive && interactionSource != null) {
         Modifier.tactile(interactionSource, TactileSize.Card, NanarHaptic.Press)
     } else {
         Modifier
     }
-    val clickMod = if (interactionSource != null && onClick != null) {
+    val clickMod = if (interactive && interactionSource != null && onClick != null) {
         Modifier.clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
     } else {
         Modifier
@@ -119,7 +120,16 @@ fun LiquidCard(
                     0.42f to color,
                     1f to color,
                 )
-                val rim = Brush.verticalGradient(listOf(rimStrokeTop, rimHairline))
+                val rim = if (c.isDark) {
+                    Brush.verticalGradient(listOf(rimStrokeTop, rimHairline))
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            rimHairline.copy(alpha = rimHairline.alpha * 0.75f),
+                            rimHairline.copy(alpha = (rimHairline.alpha * 1.25f).coerceAtMost(0.18f)),
+                        ),
+                    )
+                }
                 val stroke = Stroke(width = 0.75.dp.toPx())
                 onDrawBehind {
                     drawOutline(outline, fillAndSheen)

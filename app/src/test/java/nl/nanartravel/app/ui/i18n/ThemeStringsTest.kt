@@ -15,6 +15,12 @@ class ThemeStringsTest {
         assertEquals("Kobalt", DutchThemeStrings.themeName(GlassThemeStyle.COBALT))
         assertEquals("Petrol", DutchThemeStrings.themeName(GlassThemeStyle.PETROL))
         assertEquals("Indigo", DutchThemeStrings.themeName(GlassThemeStyle.INDIGO))
+        assertEquals("Bordeaux", DutchThemeStrings.themeName(GlassThemeStyle.BORDEAUX))
+        assertEquals("Dennengroen", DutchThemeStrings.themeName(GlassThemeStyle.PINE))
+        assertEquals("Gletsjer", DutchThemeStrings.themeName(GlassThemeStyle.GLACIER))
+        assertEquals("Amethist", DutchThemeStrings.themeName(GlassThemeStyle.AMETHYST))
+        assertEquals("Titanium", DutchThemeStrings.themeName(GlassThemeStyle.TITANIUM))
+        assertEquals("Koper", DutchThemeStrings.themeName(GlassThemeStyle.COPPER))
     }
 
     @Test
@@ -25,6 +31,22 @@ class ThemeStringsTest {
         assertEquals("Cobalt", EnglishThemeStrings.themeName(GlassThemeStyle.COBALT))
         assertEquals("Petrol", EnglishThemeStrings.themeName(GlassThemeStyle.PETROL))
         assertEquals("Indigo", EnglishThemeStrings.themeName(GlassThemeStyle.INDIGO))
+        assertEquals("Bordeaux", EnglishThemeStrings.themeName(GlassThemeStyle.BORDEAUX))
+        assertEquals("Pine", EnglishThemeStrings.themeName(GlassThemeStyle.PINE))
+        assertEquals("Glacier", EnglishThemeStrings.themeName(GlassThemeStyle.GLACIER))
+        assertEquals("Amethyst", EnglishThemeStrings.themeName(GlassThemeStyle.AMETHYST))
+        assertEquals("Titanium", EnglishThemeStrings.themeName(GlassThemeStyle.TITANIUM))
+        assertEquals("Copper", EnglishThemeStrings.themeName(GlassThemeStyle.COPPER))
+    }
+
+    @Test
+    fun `all 11 themes have non-blank distinct localized descriptions`() {
+        val nlDescs = GlassThemeStyle.entries.map { DutchThemeStrings.themeDescription(it) }
+        val enDescs = GlassThemeStyle.entries.map { EnglishThemeStrings.themeDescription(it) }
+        nlDescs.forEach { assert(it.isNotBlank()) }
+        enDescs.forEach { assert(it.isNotBlank()) }
+        assertEquals(11, nlDescs.toSet().size)
+        assertEquals(11, enDescs.toSet().size)
     }
 
     @Test

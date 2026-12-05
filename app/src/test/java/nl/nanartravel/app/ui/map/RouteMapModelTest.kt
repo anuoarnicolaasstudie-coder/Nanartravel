@@ -5,6 +5,7 @@ import nl.nanartravel.app.data.mock.MockTransitRepository
 import nl.nanartravel.app.data.model.AccessMode
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.model.TransitMode
@@ -156,5 +157,70 @@ class RouteMapModelTest {
         val shown = liveVehiclesOf(tracked, halfway, mapOf("3500" to fix)).single()
         assertEquals(fix.position, shown.position)
         assertEquals(135f, shown.bearing, 0.01f)
+    }
+
+    @Test
+    fun overviewCameraForFitsRouteAndHandlesSinglePoint() {
+        val ut = GeoPoint(52.0894, 5.1101)
+        val ehv = GeoPoint(51.4433, 5.4797)
+        val fitted = overviewCameraFor(listOf(ut, ehv), widthPx = 1080, heightPx = 1600, paddingPx = 140, density = 3f)
+        assertTrue(fitted.center.lat in 51.45..52.08)
+        assertTrue(fitted.center.lng in 5.12..5.47)
+        assertTrue(fitted.zoom in 8f..11f)
+
+        val single = overviewCameraFor(listOf(ut), widthPx = 1080, heightPx = 1600, paddingPx = 140, density = 3f)
+        assertEquals(ut.lat, single.center.lat, 1e-4)
+        assertEquals(ut.lng, single.center.lng, 1e-4)
+        assertTrue(single.zoom.isFinite() && single.zoom in 15f..17f)
+    }
+
+    @Test
+    fun liveVehiclesPopulateLegIndexMatchingJourneyLegs() {
+        val journey = planner.plan("usp", "ehv", time, TimeMode.DEPART).first { it.transfers == 1 }
+        val railIdx = journey.legs.indexOfFirst { it.mode == TransitMode.INTERCITY || it.mode == TransitMode.SPRINTER }
+        val railLeg = journey.legs[railIdx]
+        val midway = railLeg.actualDeparture.plusMinutes(railLeg.durationMin / 2)
+        val markers = liveVehiclesOf(journey, midway)
+        assertEquals(listOf(railIdx), markers.map { it.legIndex })
+    }
+
+    @Test
+    fun liveVehiclesPopulateModeOperatorAndBrandColor() {
+        val journey = planner.plan("usp", "ehv", time, TimeMode.DEPART).first { it.transfers == 1 }
+        val busLeg = journey.legs.first { it.mode == TransitMode.BUS }
+        val busMid = busLeg.actualDeparture.plusMinutes(busLeg.durationMin / 2)
+        val busMarker = liveVehiclesOf(journey, busMid).single()
+        assertEquals(TransitMode.BUS, busMarker.mode)
+        assertEquals(Operator.UOV, busMarker.operator)
+        assertEquals(busLeg.brandColor, busMarker.brandColor)
+
+        val railLeg = journey.legs.first { it.mode == TransitMode.INTERCITY }
+            .copy(trainNumber = "3500", operatorName = "NS", trainType = "ICNG")
+        val railJourney = journey.copy(legs = listOf(railLeg))
+        val railMid = railLeg.actualDeparture.plusMinutes(railLeg.durationMin / 2)
+        val railMarker = liveVehiclesOf(railJourney, railMid, mapOf("3500" to VehicleFix(GeoPoint(51.8, 5.25), 140f))).single()
+        assertEquals(TransitMode.INTERCITY, railMarker.mode)
+        assertEquals(Operator.NS, railMarker.operator)
+        assertEquals(Operator.NS.brandColor, railMarker.brandColor)
+        assertEquals("NS", railMarker.operatorName)
+        assertEquals("ICNG", railMarker.trainType)
+    }
+
+    @Test
+    fun fitToAreaClampsLargeMarginAndNeverInvertsOnTinyOrEmptyViewports() {
+        val northWest = GeoPoint(52.10, 5.10)
+        val southEast = GeoPoint(52.00, 5.20)
+        val tiny = androidx.compose.ui.geometry.Size(44f, 44f)
+        val project = fitToArea(listOf(northWest, southEast), tiny, margin = 132f)
+        val nw = project(northWest)
+        val se = project(southEast)
+        assertTrue("NW x (${nw.x}) must be left of SE x (${se.x})", nw.x < se.x)
+        assertTrue("NW y (${nw.y}) must be above SE y (${se.y})", nw.y < se.y)
+        assertTrue("projected points stay inside bounds", nw.x in 0f..44f && se.x in 0f..44f && nw.y in 0f..44f && se.y in 0f..44f)
+
+        val emptyProject = fitToArea(emptyList(), tiny, margin = 16f)
+        val mid = emptyProject(northWest)
+        assertEquals(22f, mid.x, 0.001f)
+        assertEquals(22f, mid.y, 0.001f)
     }
 }

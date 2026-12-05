@@ -3,6 +3,18 @@ package nl.nanartravel.app.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +31,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Place
@@ -27,21 +41,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -50,23 +68,43 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.repository.RouteHistoryRepository
+import nl.nanartravel.app.data.repository.RouteHistoryRetention
+import nl.nanartravel.app.data.repository.displayName
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.InnerCardShape
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
+import nl.nanartravel.app.ui.i18n.history
+import nl.nanartravel.app.ui.i18n.retentionLabel
+import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonSize
 import nl.nanartravel.app.ui.kit.LiquidButtonStyle
 import nl.nanartravel.app.ui.kit.LiquidCard
 import nl.nanartravel.app.ui.kit.LiquidIconButton
+import nl.nanartravel.app.ui.kit.LiquidSegmented
+import nl.nanartravel.app.ui.kit.LiquidSheet
 import nl.nanartravel.app.ui.kit.LiquidSwitch
 import nl.nanartravel.app.ui.kit.ListRow
+import nl.nanartravel.app.ui.kit.LocalLiquidSheetDismiss
+import nl.nanartravel.app.ui.kit.MorphSourceMode
 import nl.nanartravel.app.ui.kit.RowGroup
+import nl.nanartravel.app.ui.kit.captureBounds
+import nl.nanartravel.app.ui.kit.morphSource
+import nl.nanartravel.app.ui.kit.sheetInsets
 import nl.nanartravel.app.ui.liquid.scaleFrost
 import nl.nanartravel.app.ui.liquid.scaleTint
+import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.shouldSnapMotion
+import nl.nanartravel.app.ui.planner.PlaceNameField
 import nl.nanartravel.app.util.CrashLog
 import nl.nanartravel.app.util.FieldTraceEntry
 import nl.nanartravel.app.util.FieldTraces
@@ -89,11 +127,12 @@ internal fun SettingsIconDisc2(
     icon: ImageVector,
     tint: Color,
     container: Color,
+    modifier: Modifier = Modifier,
     size: Dp = 36.dp,
     iconSize: Dp = 18.dp,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(size)
             .clip(Capsule)
             .background(container),
@@ -114,6 +153,31 @@ internal fun SettingsToggleRow2(
     icon: ImageVector = Icons.Rounded.NotificationsActive,
 ) {
     val c = NanarDesign.colors
+    val still = shouldSnapMotion()
+    val iconTint by animateColorAsState(
+        targetValue = if (checked) c.amber else c.textSecondary,
+        animationSpec = NanarSprings.calm(still),
+        label = "settingsToggleTint",
+    )
+    val iconBg by animateColorAsState(
+        targetValue = if (checked) c.amberContainer else c.cardElevated,
+        animationSpec = NanarSprings.calm(still),
+        label = "settingsToggleBg",
+    )
+    val iconPop = remember { Animatable(1f) }
+    var initialized by remember { mutableStateOf(false) }
+    LaunchedEffect(checked) {
+        if (!initialized) {
+            initialized = true
+            return@LaunchedEffect
+        }
+        if (still) {
+            iconPop.snapTo(1f)
+        } else {
+            iconPop.snapTo(if (checked) 1.18f else 0.9f)
+            iconPop.animateTo(1f, NanarSprings.iconPop())
+        }
+    }
     ListRow(
         title = title,
         subtitle = subtitle,
@@ -123,8 +187,12 @@ internal fun SettingsToggleRow2(
         leading = {
             SettingsIconDisc2(
                 icon = icon,
-                tint = if (checked) c.amber else c.textSecondary,
-                container = if (checked) c.amberContainer else c.cardElevated,
+                tint = iconTint,
+                container = iconBg,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = iconPop.value
+                    scaleY = iconPop.value
+                },
             )
         },
         trailing = {
@@ -142,83 +210,82 @@ internal fun PlacesGroup2(
     home: Station?,
     work: Station?,
     extraPlaces: List<Station> = emptyList(),
+    placeLabels: Map<String, String> = emptyMap(),
     onClearHome: () -> Unit,
     onClearWork: () -> Unit,
     onEditHome: (Rect?) -> Unit,
     onEditWork: (Rect?) -> Unit,
     onAddExtraPlace: (Rect?) -> Unit = {},
     onEditExtraPlace: (Int, Rect?) -> Unit = { _, _ -> },
+    onRenamePlace: (Station, Rect?) -> Unit = { _, _ -> },
     onRemoveExtraPlace: (String) -> Unit = {},
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
     val ls = currentLiquidStrings
     val totalCount = 3 + extraPlaces.size
-    var homeBounds by remember { mutableStateOf<Rect?>(null) }
-    var workBounds by remember { mutableStateOf<Rect?>(null) }
-    var addBounds by remember { mutableStateOf<Rect?>(null) }
+    val homeBounds = remember { BoundsCapture() }
+    val workBounds = remember { BoundsCapture() }
+    val addBounds = remember { BoundsCapture() }
+    val homeTitle = home?.let { placeLabels[it.id]?.takeIf(String::isNotBlank) } ?: s.homeLabel
+    val workTitle = work?.let { placeLabels[it.id]?.takeIf(String::isNotBlank) } ?: s.workLabel
 
     RowGroup {
         ListRow(
-            title = s.homeLabel,
+            title = homeTitle,
             subtitle = home?.name ?: s.setHome,
             index = 0,
             count = totalCount,
-            onClick = { onEditHome(homeBounds) },
-            modifier = Modifier.onGloballyPositioned { homeBounds = it.boundsInRoot() },
+            onClick = { onEditHome(homeBounds.boundsInRoot()) },
+            modifier = Modifier.captureBounds(homeBounds).morphSource("settings_place_home", MorphSourceMode.Recess),
             leading = { SettingsIconDisc2(Icons.Rounded.Home, tint = c.signal, container = c.signalContainer) },
             trailing = home?.let {
                 {
-                    LiquidIconButton(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = "${s.clearPlace} ${s.homeLabel}",
-                        onClick = onClearHome,
-                        tint = c.textSecondary,
-                        size = 40.dp,
-                        iconSize = 18.dp,
+                    PlaceRowActions(
+                        label = homeTitle,
+                        renameKey = "settings_rename_${it.id}",
+                        onRename = { origin -> onRenamePlace(it, origin ?: homeBounds.boundsInRoot()) },
+                        onClear = onClearHome,
                     )
                 }
             },
         )
         ListRow(
-            title = s.workLabel,
+            title = workTitle,
             subtitle = work?.name ?: s.setWork,
             index = 1,
             count = totalCount,
-            onClick = { onEditWork(workBounds) },
-            modifier = Modifier.onGloballyPositioned { workBounds = it.boundsInRoot() },
+            onClick = { onEditWork(workBounds.boundsInRoot()) },
+            modifier = Modifier.captureBounds(workBounds).morphSource("settings_place_work", MorphSourceMode.Recess),
             leading = { SettingsIconDisc2(Icons.Rounded.Work, tint = c.signal, container = c.signalContainer) },
             trailing = work?.let {
                 {
-                    LiquidIconButton(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = "${s.clearPlace} ${s.workLabel}",
-                        onClick = onClearWork,
-                        tint = c.textSecondary,
-                        size = 40.dp,
-                        iconSize = 18.dp,
+                    PlaceRowActions(
+                        label = workTitle,
+                        renameKey = "settings_rename_${it.id}",
+                        onRename = { origin -> onRenamePlace(it, origin ?: workBounds.boundsInRoot()) },
+                        onClear = onClearWork,
                     )
                 }
             },
         )
         extraPlaces.forEachIndexed { idx, place ->
-            var bounds by remember(place.id) { mutableStateOf<Rect?>(null) }
+            val bounds = remember(place.id) { BoundsCapture() }
+            val title = place.displayName(placeLabels)
             ListRow(
-                title = place.shortName,
+                title = title,
                 subtitle = place.name,
                 index = 2 + idx,
                 count = totalCount,
-                onClick = { onEditExtraPlace(idx, bounds) },
-                modifier = Modifier.onGloballyPositioned { bounds = it.boundsInRoot() },
+                onClick = { onEditExtraPlace(idx, bounds.boundsInRoot()) },
+                modifier = Modifier.captureBounds(bounds).morphSource("settings_place_extra_$idx", MorphSourceMode.Recess),
                 leading = { SettingsIconDisc2(Icons.Rounded.Place, tint = c.signal, container = c.signalContainer) },
                 trailing = {
-                    LiquidIconButton(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = "${s.clearPlace} ${place.shortName}",
-                        onClick = { onRemoveExtraPlace(place.id) },
-                        tint = c.textSecondary,
-                        size = 40.dp,
-                        iconSize = 18.dp,
+                    PlaceRowActions(
+                        label = title,
+                        renameKey = "settings_rename_${place.id}",
+                        onRename = { origin -> onRenamePlace(place, origin ?: bounds.boundsInRoot()) },
+                        onClear = { onRemoveExtraPlace(place.id) },
                     )
                 },
             )
@@ -228,10 +295,176 @@ internal fun PlacesGroup2(
             subtitle = ls.chooseExtraPlaceHint,
             index = totalCount - 1,
             count = totalCount,
-            onClick = { onAddExtraPlace(addBounds) },
-            modifier = Modifier.onGloballyPositioned { addBounds = it.boundsInRoot() },
+            onClick = { onAddExtraPlace(addBounds.boundsInRoot()) },
+            modifier = Modifier.captureBounds(addBounds).morphSource("settings_place_add", MorphSourceMode.Recess),
             leading = { SettingsIconDisc2(Icons.Rounded.Add, tint = c.signal, container = c.signalContainer) },
         )
+    }
+}
+
+@Composable
+private fun PlaceRowActions(
+    label: String,
+    renameKey: Any,
+    onRename: (Rect?) -> Unit,
+    onClear: () -> Unit,
+) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    val ls = currentLiquidStrings
+    val renameBounds = remember { BoundsCapture() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LiquidIconButton(
+            icon = Icons.Rounded.Edit,
+            contentDescription = "${ls.renamePlaceAction} $label",
+            onClick = { onRename(renameBounds.boundsInRoot()) },
+            tint = c.textSecondary,
+            size = 40.dp,
+            iconSize = 18.dp,
+            modifier = Modifier.captureBounds(renameBounds).morphSource(renameKey),
+        )
+        LiquidIconButton(
+            icon = Icons.Rounded.Close,
+            contentDescription = "${s.clearPlace} $label",
+            onClick = onClear,
+            tint = c.textSecondary,
+            size = 40.dp,
+            iconSize = 18.dp,
+        )
+    }
+}
+
+@Composable
+internal fun RenamePlaceSheet(
+    place: Station,
+    currentLabel: String,
+    onSave: (String?) -> Unit,
+    onDismiss: () -> Unit,
+    origin: Rect? = null,
+    originKey: Any? = null,
+) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    val ls = currentLiquidStrings
+    var draft by rememberSaveable(place.id, currentLabel) { mutableStateOf(currentLabel) }
+    val focusRequester = remember { FocusRequester() }
+    LiquidSheet(onDismissRequest = onDismiss, paneTitle = ls.renamePlaceTitle, origin = origin, originKey = originKey) {
+        val dismissSheet = LocalLiquidSheetDismiss.current
+        val snapMotion = shouldSnapMotion()
+        LaunchedEffect(Unit) {
+            if (!snapMotion) delay(180L)
+            focusRequester.requestFocus()
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).sheetInsets(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(ls.renamePlaceTitle, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+            Text(place.name, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+            PlaceNameField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = ls.placeNamePlaceholder,
+                modifier = Modifier.focusRequester(focusRequester),
+            )
+            Text(ls.renamePlaceHint, style = MaterialTheme.typography.bodySmall, color = c.textTertiary)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiquidButton(
+                    text = s.cancel,
+                    onClick = dismissSheet,
+                    style = LiquidButtonStyle.Glass,
+                    modifier = Modifier.weight(1f),
+                )
+                LiquidButton(
+                    text = ls.savePlaceName,
+                    onClick = {
+                        dismissSheet()
+                        onSave(draft.trim().takeIf { it.isNotEmpty() })
+                    },
+                    style = LiquidButtonStyle.Ink,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RouteHistorySettingsCard(
+    retention: RouteHistoryRetention,
+    count: Int,
+    onSetRetention: (RouteHistoryRetention) -> Unit,
+    onClearHistory: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = NanarDesign.colors
+    val h = currentStrings.history
+    val still = shouldSnapMotion()
+    val maxRoutes = RouteHistoryRepository.MAX_HISTORY_ROUTES
+    val isFull = count >= maxRoutes
+    val badgeFg by animateColorAsState(
+        targetValue = if (isFull) c.onAmberContainer else c.textSecondary,
+        animationSpec = NanarSprings.calm(still),
+        label = "settingsHistoryBadgeFg",
+    )
+    val badgeBg by animateColorAsState(
+        targetValue = if (isFull) c.amberContainer else c.cardElevated,
+        animationSpec = NanarSprings.calm(still),
+        label = "settingsHistoryBadgeBg",
+    )
+    LiquidCard(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SettingsIconDisc2(Icons.Rounded.History, tint = c.signal, container = c.signalContainer)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(h.settingsTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                Text(h.settingsSubtitle(count, maxRoutes), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+            Text(
+                text = h.countBadge(count, maxRoutes),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = badgeFg,
+                modifier = Modifier
+                    .clip(Capsule)
+                    .background(badgeBg, Capsule)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = h.settingsAutoDeleteLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = c.textSecondary,
+        )
+        Spacer(Modifier.height(6.dp))
+        LiquidSegmented(
+            options = RouteHistoryRetention.entries,
+            selected = retention,
+            label = { h.retentionLabel(it) },
+            onSelect = onSetRetention,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(h.retentionSubtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        AnimatedVisibility(
+            visible = count > 0,
+            enter = expandVertically(NanarSprings.fluidMorph(still)) + fadeIn(NanarSprings.calm(still)),
+            exit = shrinkVertically(NanarSprings.fluidMorph(still)) + fadeOut(NanarSprings.calm(still)),
+        ) {
+            Column {
+                Spacer(Modifier.height(12.dp))
+                LiquidButton(
+                    text = h.settingsClearHistory,
+                    onClick = onClearHistory,
+                    style = LiquidButtonStyle.Glass,
+                    size = LiquidButtonSize.S,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 
@@ -243,8 +476,17 @@ internal fun GlassIntensityPreviewTile2(
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
-    val frostDp = if (lowPower) 0.dp else scaleFrost(10.dp, intensity)
-    val glassFill = if (lowPower) c.cardElevated else scaleTint(c.panelTint, intensity)
+    val still = shouldSnapMotion()
+    val frostDp by animateDpAsState(
+        targetValue = if (lowPower) 0.dp else scaleFrost(10.dp, intensity),
+        animationSpec = NanarSprings.fluidMorph(still),
+        label = "glassPreviewFrost",
+    )
+    val glassFill by animateColorAsState(
+        targetValue = if (lowPower) c.panelFallback else scaleTint(c.panelTint, intensity),
+        animationSpec = NanarSprings.calm(still),
+        label = "glassPreviewFill",
+    )
     val label = when (intensity) {
         GlassIntensity.CLEAR -> s.effects.glassClear
         GlassIntensity.BALANCED -> s.effects.glassBalanced
@@ -285,12 +527,25 @@ internal fun GlassIntensityPreviewTile2(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.size(8.dp).clip(Capsule).background(c.signal))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary,
-            )
+            AnimatedContent(
+                targetState = label,
+                transitionSpec = {
+                    if (still) {
+                        fadeIn(NanarSprings.calm(true)) togetherWith fadeOut(NanarSprings.calm(true))
+                    } else {
+                        (slideInVertically(NanarSprings.fluidMorph()) { it / 2 } + fadeIn(NanarSprings.calm())) togetherWith
+                            (slideOutVertically(NanarSprings.fluidMorph()) { -it / 2 } + fadeOut(NanarSprings.calm()))
+                    }
+                },
+                label = "glassPreviewLabel",
+            ) { shown ->
+                Text(
+                    text = shown,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary,
+                )
+            }
         }
     }
 }
@@ -335,7 +590,11 @@ internal fun BackgroundLimitCard2(modifier: Modifier = Modifier) {
 internal fun rememberCrashReport2(): MutableState<String?> {
     if (LocalInspectionMode.current) return remember { mutableStateOf(null) }
     val context = LocalContext.current
-    return remember { mutableStateOf(CrashLog.read(context)) }
+    val state = remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(context) {
+        state.value = withContext(Dispatchers.IO) { CrashLog.read(context) }
+    }
+    return state
 }
 
 @Composable
@@ -375,10 +634,13 @@ internal fun CrashReportCard2(text: String, onCleared: () -> Unit, modifier: Mod
 internal fun rememberTraces2(): MutableState<List<FieldTraceEntry>> {
     if (LocalInspectionMode.current) return remember { mutableStateOf(emptyList()) }
     val context = LocalContext.current
-    val state = remember { mutableStateOf(FieldTraces.entries(context)) }
+    val scope = rememberCoroutineScope()
+    val state = remember { mutableStateOf<List<FieldTraceEntry>>(emptyList()) }
     LifecycleResumeEffect(context) {
-        state.value = FieldTraces.entries(context)
-        onPauseOrDispose {}
+        val job = scope.launch(Dispatchers.IO) {
+            state.value = FieldTraces.entries(context)
+        }
+        onPauseOrDispose { job.cancel() }
     }
     return state
 }
