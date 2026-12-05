@@ -19,4 +19,10 @@ build/
 *.aab
 *.blend
 *.blend1
+*.glb
+docs/redesign/
+docs/live-trip/
+docs/phase7/
+docs/*-preview.png
+docs/app-icon-source.jpg
 nanartravel-src.zip
