@@ -354,7 +354,7 @@ private fun SettingsTabSlot(
         themeMode = themeMode,
         onSelectTheme = container.settings::setThemeMode,
         glassThemeStyle = glassThemeStyle,
-        onSelectGlassThemeStyle = container.settings::setGlassThemeStyleAsync,
+        onSelectGlassThemeStyle = container.settings::setGlassThemeStyle,
         platformAlertsEnabled = platformAlerts,
         onSetPlatformAlerts = container.settings::setPlatformChangeAlertsEnabled,
         departureRemindersEnabled = departureReminders,

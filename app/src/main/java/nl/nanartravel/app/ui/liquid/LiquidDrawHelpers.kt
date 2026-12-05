@@ -106,7 +106,7 @@ internal class RimDrawer {
             with(scope) {
                 clipPath(path) {
                     drawPath(path, border, alpha = alpha, style = lpStroke)
-                    if (debugRim) drawPath(path, Color.Red, alpha = alpha, style = debugStroke!!)
+                    if (debugRim) debugStroke?.let { drawPath(path, Color.Red, alpha = alpha, style = it) }
                 }
             }
             return
@@ -177,7 +177,7 @@ internal class RimDrawer {
                     drawPath(path, b, alpha = alpha, style = specStroke)
                     outerBrush?.let { drawPath(path, it, alpha = alpha, style = edgeStroke) }
                 }
-                if (debugRim) drawPath(path, Color.Red, alpha = alpha, style = debugStroke!!)
+                if (debugRim) debugStroke?.let { drawPath(path, Color.Red, alpha = alpha, style = it) }
             }
         }
     }

@@ -183,8 +183,9 @@ private class LiquidNode(
         val lensSpec = scope.lens
         val hasShaderLens = (lensSpec?.amount ?: 0f) > 0.001f
         var drewFallbackLens = false
-        if (!lowPower && state != null) {
-            val layer = prepareBackdropLayer(state!!, intensity, lightDir, isDark, allowBulge = !reducedMotion)
+        val activeState = state
+        if (!lowPower && activeState != null) {
+            val layer = prepareBackdropLayer(activeState, intensity, lightDir, isDark, allowBulge = !reducedMotion)
             if (layer != null) {
                 layer.alpha = a
                 clipPath(outlinePath) {
@@ -459,21 +460,22 @@ private class LiquidNode(
         val y1 = y0 + size.height * s
         val refraction = scaleRefraction(scope.refraction, intensity)
         val pressState = scope.press
-        val pressAmt = if (allowBulge && pressState != null && pressState.isActive) pressState.strength.value else 0f
-        val px = if (pressAmt > 0.001f) x0 + pressState!!.x.floatValue * s else 0f
-        val py = if (pressAmt > 0.001f) y0 + pressState!!.y.floatValue * s else 0f
+        val activePress = if (allowBulge && pressState != null && pressState.isActive) pressState else null
+        val pressAmt = activePress?.strength?.value ?: 0f
+        val hasPress = activePress != null && pressAmt > 0.001f
+        val px = if (hasPress) x0 + activePress.x.floatValue * s else 0f
+        val py = if (hasPress) y0 + activePress.y.floatValue * s else 0f
         val debug = if (scope.debugRim) 1f else 0f
 
         val lens = scope.lens
-        val rawLensRect = lens?.rect(size)
-        val validLens = lens != null && rawLensRect != null &&
-            rawLensRect.width > 0f && rawLensRect.height > 0f && lens.amount > 0.001f
-        val lensAmt = if (validLens) lens!!.amount.coerceIn(0f, 1f) else 0f
-        val lensLift = if (validLens) lens!!.lift else 0f
-        val lx0 = if (validLens) x0 + rawLensRect!!.left * s else 0f
-        val ly0 = if (validLens) y0 + rawLensRect!!.top * s else 0f
-        val lx1 = if (validLens) x0 + rawLensRect!!.right * s else 0f
-        val ly1 = if (validLens) y0 + rawLensRect!!.bottom * s else 0f
+        val rawLensRect = lens?.rect(size)?.takeIf { it.width > 0f && it.height > 0f }
+        val activeLens = if (lens != null && rawLensRect != null && lens.amount > 0.001f) lens else null
+        val lensAmt = activeLens?.amount?.coerceIn(0f, 1f) ?: 0f
+        val lensLift = activeLens?.lift ?: 0f
+        val lx0 = if (activeLens != null && rawLensRect != null) x0 + rawLensRect.left * s else 0f
+        val ly0 = if (activeLens != null && rawLensRect != null) y0 + rawLensRect.top * s else 0f
+        val lx1 = if (activeLens != null && rawLensRect != null) x0 + rawLensRect.right * s else 0f
+        val ly1 = if (activeLens != null && rawLensRect != null) y0 + rawLensRect.bottom * s else 0f
         val lumaRange = scope.lumaRange
         val barTint = if (lensAmt > 0.001f) scaleTint(scope.tint, intensity) else Color.Transparent
 

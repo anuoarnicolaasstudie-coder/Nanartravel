@@ -335,7 +335,8 @@ private class MorphShapeHolder(
         if (p <= 0.001f) return expanded
         if (p >= 0.999f) return compact
         val q = (p.coerceIn(0f, 1f) * 32f).roundToInt() / 32f
-        if (q == lastP && lastShape != null) return lastShape!!
+        val cached = lastShape
+        if (q == lastP && cached != null) return cached
         return DockMorphShape(sheetRadiusPx, q).also {
             lastP = q
             lastShape = it

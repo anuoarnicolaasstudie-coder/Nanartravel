@@ -485,9 +485,9 @@ private fun LiquidPopoverBubble(
                     content = content,
                 )
             }
-            if (hasSourceGhost) {
-                val anchor = localAnchor!!
-                val renderSource = sourceContent!!
+            val anchor = localAnchor
+            val renderSource = sourceContent
+            if (hasSourceGhost && anchor != null && renderSource != null) {
                 CompositionLocalProvider(LocalLiquidInteractive provides false) {
                     Box(
                         contentAlignment = androidx.compose.ui.Alignment.Center,

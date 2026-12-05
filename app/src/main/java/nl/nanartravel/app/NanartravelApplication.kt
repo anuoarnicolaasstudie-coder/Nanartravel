@@ -65,12 +65,14 @@ class AppContainer(context: Context) {
         nsApi = NsApiService.create(languageProvider = { settings.language.value.code }),
         transitousApi = TransitousApiService.create(),
         ovApi = OvApiService.create(),
+        ioScope = appScope,
     )
     val planner = JourneyPlanner(transit)
     val trainInfo: NsTrainInfoService = nl.nanartravel.app.data.remote.CachingNsTrainInfoService(
-        NsTrainInfoService.create(languageProvider = { settings.language.value.code }),
+        delegate = NsTrainInfoService.create(languageProvider = { settings.language.value.code }),
+        scope = appScope,
     )
-    val trackShapes = nl.nanartravel.app.data.remote.NsTrackShapeLoader(trainInfo)
+    val trackShapes = nl.nanartravel.app.data.remote.NsTrackShapeLoader(trainInfo, scope = appScope)
     private val database = Room.databaseBuilder(context, NanartravelDatabase::class.java, "nanartravel.db")
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()

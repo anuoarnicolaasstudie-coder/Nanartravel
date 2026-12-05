@@ -222,7 +222,7 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
     val envelopeHaptics = LocalEnvelopeHaptics.current
     val inspection = LocalInspectionMode.current
     val snapMotion = shouldSnapMotion() || inspection
-    val hasOrigin = entry.origin != null && !entry.origin!!.isEmpty
+    val hasOrigin = entry.origin?.let { !it.isEmpty } == true
     val scope = rememberCoroutineScope()
     val motion = remember(entry) {
         SheetMotion(scope, morphs = hasOrigin && !snapMotion, reducedMotion = snapMotion) {

@@ -437,27 +437,32 @@ fun LiquidEdgeBlur(
                 val srcLayer = tabLiquid?.layer
                 val srcCoords = tabLiquid?.sourceCoordinates?.takeIf { it.isAttached }
                 val sc = selfCoordsRef.coords?.takeIf { it.isAttached }
-                val canBlur = !lowPower && blurLayer != null && compositeLayer != null && blurEffect != null &&
-                    veil != null && mask != null &&
+                val bLayer = blurLayer
+                val cLayer = compositeLayer
+                val bEffect = blurEffect
+                val veilBrush = veil
+                val maskBrush = mask
+                if (!lowPower && bLayer != null && cLayer != null && bEffect != null &&
+                    veilBrush != null && maskBrush != null &&
                     srcLayer != null && srcCoords != null && sc != null &&
                     srcCoords.size.width > 0 && srcCoords.size.height > 0 &&
                     size.width >= 1f && size.height >= 1f
-                if (canBlur) {
-                    val origin = sc!!.localPositionOf(srcCoords!!, Offset.Zero)
+                ) {
+                    val origin = sc.localPositionOf(srcCoords, Offset.Zero)
                     val bw = max(1, ceil(size.width * scale).toInt())
                     val bh = max(1, ceil(size.height * scale).toInt())
-                    if (blurLayer!!.renderEffect !== blurEffect) blurLayer.renderEffect = blurEffect
-                    blurLayer.record(IntSize(bw, bh)) {
-                        scale(scale, scale, Offset.Zero) { translate(origin.x, origin.y) { drawLayer(srcLayer!!) } }
+                    if (bLayer.renderEffect !== bEffect) bLayer.renderEffect = bEffect
+                    bLayer.record(IntSize(bw, bh)) {
+                        scale(scale, scale, Offset.Zero) { translate(origin.x, origin.y) { drawLayer(srcLayer) } }
                     }
-                    compositeLayer!!.compositingStrategy = LayerCompositingStrategy.Offscreen
-                    compositeLayer.alpha = a
-                    compositeLayer.record(IntSize(bw, bh)) {
-                        drawLayer(blurLayer)
-                        drawRect(veil!!)
-                        drawRect(mask!!, blendMode = BlendMode.DstIn)
+                    cLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
+                    cLayer.alpha = a
+                    cLayer.record(IntSize(bw, bh)) {
+                        drawLayer(bLayer)
+                        drawRect(veilBrush)
+                        drawRect(maskBrush, blendMode = BlendMode.DstIn)
                     }
-                    scale(1f / scale, 1f / scale, Offset.Zero) { drawLayer(compositeLayer) }
+                    scale(1f / scale, 1f / scale, Offset.Zero) { drawLayer(cLayer) }
                 } else {
                     drawRect(fallback, alpha = a)
                 }

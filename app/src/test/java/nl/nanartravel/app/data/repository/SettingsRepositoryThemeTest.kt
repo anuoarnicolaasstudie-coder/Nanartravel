@@ -1,13 +1,6 @@
 package nl.nanartravel.app.data.repository
 
 import android.content.SharedPreferences
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.test.runTest
 import nl.nanartravel.app.ui.design.GlassThemeStyle
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -40,21 +33,10 @@ class SettingsRepositoryThemeTest {
         override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
     }
 
-    private class FakeDataStore : DataStore<Preferences> {
-        val state = MutableStateFlow<Preferences>(emptyPreferences())
-        override val data: Flow<Preferences> = state.asStateFlow()
-        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
-            val next = transform(state.value)
-            state.value = next
-            return next
-        }
-    }
-
     @Test
-    fun `defaults to DARK_AMOLED appearance and OBSIDIAN glass style`() = runTest {
+    fun `defaults to DARK_AMOLED appearance and OBSIDIAN glass style`() {
         val fakePrefs = FakePrefs()
-        val fakeDataStore = FakeDataStore()
-        val repo = SettingsRepository(null, fakePrefs, fakeDataStore, backgroundScope)
+        val repo = SettingsRepository(null, fakePrefs)
 
         assertEquals(AppearanceMode.DARK_AMOLED, repo.appearanceMode.value)
         assertEquals(GlassThemeStyle.OBSIDIAN, repo.glassThemeStyle.value)
@@ -62,10 +44,9 @@ class SettingsRepositoryThemeTest {
     }
 
     @Test
-    fun `updating appearance and glass style updates state flows`() = runTest {
+    fun `updating appearance and glass style updates state flows`() {
         val fakePrefs = FakePrefs()
-        val fakeDataStore = FakeDataStore()
-        val repo = SettingsRepository(null, fakePrefs, fakeDataStore, backgroundScope)
+        val repo = SettingsRepository(null, fakePrefs)
 
         repo.setAppearanceMode(AppearanceMode.LIGHT)
         assertEquals(AppearanceMode.LIGHT, repo.appearanceMode.value)
