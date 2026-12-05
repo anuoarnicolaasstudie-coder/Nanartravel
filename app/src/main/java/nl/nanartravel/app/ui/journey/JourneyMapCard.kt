@@ -35,7 +35,6 @@ import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.LiquidCard
 import nl.nanartravel.app.ui.kit.captureBounds
-import nl.nanartravel.app.ui.map.LiveVehicleMarker
 import nl.nanartravel.app.ui.map.SchematicRouteMap
 import nl.nanartravel.app.ui.map.routeSegments
 import nl.nanartravel.app.ui.motion.NanarHaptic

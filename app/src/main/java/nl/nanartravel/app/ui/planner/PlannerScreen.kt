@@ -430,7 +430,21 @@ fun PlannerScreen(
     ) {
         if (state.savedRoutes.isNotEmpty()) {
             item(key = "saved_pills", contentType = "saved_pills") {
-                SavedRoutePillsRow(state.savedRoutes, state.fromStation.id, state.toStation.id, onSelectSavedRoute)
+                val knownPlaces = remember(state.homePlace, state.workPlace, state.extraPlaces) {
+                    buildList {
+                        state.homePlace?.let(::add)
+                        state.workPlace?.let(::add)
+                        addAll(state.extraPlaces)
+                    }
+                }
+                SavedRoutePillsRow(
+                    savedRoutes = state.savedRoutes,
+                    currentFrom = state.fromStation,
+                    currentTo = state.toStation,
+                    placeLabels = state.placeLabels,
+                    knownPlaces = knownPlaces,
+                    onSelectRoute = onSelectSavedRoute,
+                )
             }
         }
         state.frequentRouteRecommendation?.let { recommendation ->

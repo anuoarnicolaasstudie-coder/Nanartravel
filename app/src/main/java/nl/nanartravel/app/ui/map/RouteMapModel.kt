@@ -264,3 +264,103 @@ internal fun trimPoints(points: List<GeoPoint>, fraction: Float): List<GeoPoint>
     }
     return result
 }
+
+enum class RouteStopKind { ORIGIN, TRANSFER, DESTINATION }
+
+/** A key stop marker along a route (origin, transfer junction, or destination). */
+@Immutable
+data class RouteStopMarker(
+    val position: GeoPoint,
+    val kind: RouteStopKind,
+    val style: RouteSegmentStyle,
+    val legIndex: Int,
+)
+
+private const val DUPLICATE_STOP_METERS = 5.0
+
+/**
+ * Extracts clean origin, transfer, and destination markers from drawable [segments], deduplicating
+ * coincident transfer nodes so markers never stack on top of each other.
+ */
+internal fun routeStopMarkers(segments: List<RouteSegment>): List<RouteStopMarker> {
+    val drawable = segments.filter { it.points.isNotEmpty() }
+    if (drawable.isEmpty()) return emptyList()
+    val first = drawable.first()
+    val last = drawable.last()
+    val originPos = first.points.first()
+    val destPos = last.points.last()
+    val transfers = mutableListOf<RouteStopMarker>()
+    drawable.zipWithNext { _, next ->
+        val pos = next.points.first()
+        val tooCloseToEnds = pos.distanceMetersTo(originPos) < DUPLICATE_STOP_METERS ||
+            pos.distanceMetersTo(destPos) < DUPLICATE_STOP_METERS
+        val tooCloseToExisting = transfers.any { it.position.distanceMetersTo(pos) < DUPLICATE_STOP_METERS }
+        if (!tooCloseToEnds && !tooCloseToExisting) {
+            transfers += RouteStopMarker(
+                position = pos,
+                kind = RouteStopKind.TRANSFER,
+                style = next.style,
+                legIndex = next.legIndex,
+            )
+        }
+    }
+    val markers = ArrayList<RouteStopMarker>(transfers.size + 2)
+    markers += RouteStopMarker(originPos, RouteStopKind.ORIGIN, first.style, first.legIndex)
+    markers += transfers
+    if (originPos.distanceMetersTo(destPos) >= 1.0 || drawable.size > 1) {
+        markers += RouteStopMarker(destPos, RouteStopKind.DESTINATION, last.style, last.legIndex)
+    }
+    return markers
+}
+
+/** Resolves the points to frame in 2D overview mode for the active leg focus (or whole journey). */
+internal fun overviewTargetPoints(
+    segments: List<RouteSegment>,
+    focusedLegIndex: Int?,
+    focusedPoint: GeoPoint?,
+): List<GeoPoint> {
+    val focused = if (focusedLegIndex != null) {
+        segments.filter { it.legIndex == focusedLegIndex }.flatMap { it.points }
+    } else {
+        emptyList()
+    }
+    return when {
+        focused.isNotEmpty() -> focused
+        focusedLegIndex != null && focusedPoint != null -> listOf(focusedPoint)
+        else -> segments.flatMap { it.points }
+    }
+}
+
+/** Geographic bounding box used to project and smoothly animate schematic map focus changes. */
+@Immutable
+internal data class GeoBounds(
+    val minLat: Double,
+    val maxLat: Double,
+    val minLng: Double,
+    val maxLng: Double,
+)
+
+internal fun geoBoundsOf(points: List<GeoPoint>): GeoBounds? {
+    if (points.isEmpty()) return null
+    var minLat = Double.POSITIVE_INFINITY
+    var maxLat = Double.NEGATIVE_INFINITY
+    var minLng = Double.POSITIVE_INFINITY
+    var maxLng = Double.NEGATIVE_INFINITY
+    for (p in points) {
+        if (p.lat < minLat) minLat = p.lat
+        if (p.lat > maxLat) maxLat = p.lat
+        if (p.lng < minLng) minLng = p.lng
+        if (p.lng > maxLng) maxLng = p.lng
+    }
+    return GeoBounds(minLat, maxLat, minLng, maxLng)
+}
+
+internal fun lerpGeoBounds(from: GeoBounds, to: GeoBounds, fraction: Float): GeoBounds {
+    val f = fraction.coerceIn(0f, 1f).toDouble()
+    return GeoBounds(
+        minLat = from.minLat + (to.minLat - from.minLat) * f,
+        maxLat = from.maxLat + (to.maxLat - from.maxLat) * f,
+        minLng = from.minLng + (to.minLng - from.minLng) * f,
+        maxLng = from.maxLng + (to.maxLng - from.maxLng) * f,
+    )
+}

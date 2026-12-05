@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -88,7 +89,8 @@ import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.motion.tactile
 import nl.nanartravel.app.util.hhmm
 
-private val LegStripHeight = 160.dp
+private val CompactLegStripHeight = 164.dp
+private val TallLegStripHeight = 204.dp
 private val FoldedStripHeight = 88.dp
 private val FoldDistance = 36.dp
 private const val FOLD_VELOCITY = 900f
@@ -114,6 +116,10 @@ fun JourneyMapPage(
     var stripFolded by rememberSaveable { mutableStateOf(false) }
     val stripState = rememberLazyListState()
     val safeArea = WindowInsets.safeDrawing.asPaddingValues()
+    val hasExternalNav = remember(journey) {
+        journey.legs.any { !it.isTransit && it.to.location != null && it.from.location != it.to.location }
+    }
+    val expandedStripHeight = if (hasExternalNav) TallLegStripHeight else CompactLegStripHeight
     // GoogleMap draws outside Compose so backdrop blur cannot sample it; use opaque tinted solids.
     val solidSurface = c.sheetFallback
 
@@ -156,7 +162,7 @@ fun JourneyMapPage(
                     contentPadding = PaddingValues(
                         top = safeArea.calculateTopPadding() + 16.dp,
                         bottom = safeArea.calculateBottomPadding() +
-                            if (stripFolded) FoldedStripHeight else LegStripHeight,
+                            if (stripFolded) FoldedStripHeight else expandedStripHeight,
                     ),
                 )
             }
@@ -209,6 +215,21 @@ fun JourneyMapPage(
                         liquidState = null,
                         modifier = Modifier
                             .weight(1f)
+                            .clip(Capsule)
+                            .background(solidSurface, Capsule)
+                            .border(0.75.dp, c.hairline, Capsule),
+                    )
+                    LiquidIconButton(
+                        icon = Icons.Rounded.MyLocation,
+                        contentDescription = s.showRouteOnMap,
+                        onClick = {
+                            envelope?.perform(NanarHaptic.Step) ?: haptics.perform(NanarHaptic.Step)
+                            if (viewMode == MapViewMode.OVERVIEW_2D) focusedLeg = null
+                            cameraRequest++
+                        },
+                        glass = false,
+                        liquidState = null,
+                        modifier = Modifier
                             .clip(Capsule)
                             .background(solidSurface, Capsule)
                             .border(0.75.dp, c.hairline, Capsule),

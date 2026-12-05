@@ -1,5 +1,8 @@
 package nl.nanartravel.app.ui.map
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import java.time.LocalDateTime
 import nl.nanartravel.app.data.mock.MockTransitRepository
 import nl.nanartravel.app.data.model.AccessMode
@@ -13,6 +16,7 @@ import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.planning.withAccessLegs
 import nl.nanartravel.app.ui.planner.rollingSegments
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -222,5 +226,132 @@ class RouteMapModelTest {
         val mid = emptyProject(northWest)
         assertEquals(22f, mid.x, 0.001f)
         assertEquals(22f, mid.y, 0.001f)
+    }
+
+    @Test
+    fun routeStopMarkersExtractsOriginTransfersAndDestinationWithoutDuplicates() {
+        val a = GeoPoint(52.0800, 5.1000)
+        val b = GeoPoint(52.0900, 5.1200)
+        val c = GeoPoint(52.1000, 5.1500)
+        val seg1 = RouteSegment(0, RouteSegmentStyle.BUS, listOf(a, b), 8, midpointOf(listOf(a, b)))
+        val seg2 = RouteSegment(1, RouteSegmentStyle.RAIL, listOf(b, c), 22, midpointOf(listOf(b, c)))
+        val markers = routeStopMarkers(listOf(seg1, seg2))
+        assertEquals(
+            listOf(RouteStopKind.ORIGIN, RouteStopKind.TRANSFER, RouteStopKind.DESTINATION),
+            markers.map { it.kind },
+        )
+        assertEquals(a, markers[0].position)
+        assertEquals(b, markers[1].position)
+        assertEquals(c, markers[2].position)
+
+        // Coincident transfer node within 5 m of an earlier transfer is deduplicated.
+        val almostB = GeoPoint(b.lat + 0.00001, b.lng)
+        val tinyBridge = RouteSegment(1, RouteSegmentStyle.WALK, listOf(b, almostB), 1, b)
+        val seg3 = RouteSegment(2, RouteSegmentStyle.RAIL, listOf(almostB, c), 22, midpointOf(listOf(almostB, c)))
+        val deduped = routeStopMarkers(listOf(seg1, tinyBridge, seg3))
+        assertEquals(1, deduped.count { it.kind == RouteStopKind.TRANSFER })
+        assertTrue(routeStopMarkers(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun overviewTargetPointsFramesFocusedLegOrFallbackPointOrWholeRoute() {
+        val p0 = GeoPoint(52.08, 5.10)
+        val p1 = GeoPoint(52.09, 5.12)
+        val p2 = GeoPoint(52.10, 5.15)
+        val seg0 = RouteSegment(0, RouteSegmentStyle.BUS, listOf(p0, p1), 6, p0)
+        val seg1 = RouteSegment(2, RouteSegmentStyle.RAIL, listOf(p1, p2), 18, p2)
+        val segments = listOf(seg0, seg1)
+
+        assertEquals(listOf(p0, p1, p1, p2), overviewTargetPoints(segments, null, null))
+        assertEquals(listOf(p1, p2), overviewTargetPoints(segments, 2, null))
+        val transferPoint = GeoPoint(52.091, 5.121)
+        assertEquals(listOf(transferPoint), overviewTargetPoints(segments, 1, transferPoint))
+    }
+
+    @Test
+    fun geoBoundsAndLerpInterpolateSmoothlyAndClampFraction() {
+        assertNull(geoBoundsOf(emptyList()))
+        val from = GeoBounds(51.0, 52.0, 4.0, 5.0)
+        val to = GeoBounds(52.0, 53.0, 5.0, 6.0)
+        assertEquals(from, lerpGeoBounds(from, to, -0.5f))
+        assertEquals(to, lerpGeoBounds(from, to, 1.5f))
+        val half = lerpGeoBounds(from, to, 0.5f)
+        assertEquals(51.5, half.minLat, 1e-6)
+        assertEquals(52.5, half.maxLat, 1e-6)
+        assertEquals(4.5, half.minLng, 1e-6)
+        assertEquals(5.5, half.maxLng, 1e-6)
+    }
+
+    @Test
+    fun clampSchematicTransformBoundsScaleAndPanWithinViewport() {
+        val viewport = Size(1000f, 1600f)
+        // Scale 1f always locks pan to zero.
+        assertEquals(
+            SchematicTransform(1f, Offset.Zero),
+            clampSchematicTransform(1f, Offset(250f, -300f), viewport),
+        )
+        // Invalid or out-of-range scales clamp cleanly to [1f, 6f].
+        assertEquals(SCHEMATIC_MIN_SCALE, clampSchematicTransform(Float.NaN, Offset(10f, 10f), viewport).scale, 1e-4f)
+        assertEquals(SCHEMATIC_MAX_SCALE, clampSchematicTransform(20f, Offset.Zero, viewport).scale, 1e-4f)
+
+        // At scale 3f, pan is clamped symmetrically within +/- viewport * (scale - 1) * 0.55f.
+        val clamped = clampSchematicTransform(3f, Offset(9999f, -9999f), viewport)
+        assertEquals(3f, clamped.scale, 1e-4f)
+        assertEquals(1000f * 2f * 0.55f, clamped.offset.x, 1e-3f)
+        assertEquals(-1600f * 2f * 0.55f, clamped.offset.y, 1e-3f)
+    }
+
+    @Test
+    fun applySchematicGestureAnchorsZoomAroundFocalCentroid() {
+        val viewport = Size(1000f, 1000f)
+        val pivot = Offset(500f, 500f)
+        val centroid = Offset(650f, 400f)
+        val zoomed = applySchematicGesture(
+            current = SchematicTransform(1f, Offset.Zero),
+            centroid = centroid,
+            pan = Offset.Zero,
+            zoomChange = 2f,
+            pivot = pivot,
+            viewportSize = viewport,
+        )
+        assertEquals(2f, zoomed.scale, 1e-4f)
+        // The base point at centroid should stay pinned at centroid after focal zoom.
+        val after = transformSchematicPoint(centroid, pivot, zoomed)
+        assertEquals(centroid.x, after.x, 1e-3f)
+        assertEquals(centroid.y, after.y, 1e-3f)
+
+        // Non-finite zoom change safely preserves current scale.
+        val safe = applySchematicGesture(zoomed, pivot, Offset(20f, -15f), Float.NaN, pivot, viewport)
+        assertEquals(2f, safe.scale, 1e-4f)
+        assertEquals(zoomed.offset.x + 20f, safe.offset.x, 1e-3f)
+        assertEquals(zoomed.offset.y - 15f, safe.offset.y, 1e-3f)
+    }
+
+    @Test
+    fun toggleSchematicDoubleTapZoomsInAroundTapAndResetsWhenZoomed() {
+        val viewport = Size(1000f, 1200f)
+        val pivot = Offset(500f, 600f)
+        val tap = Offset(600f, 500f)
+        val zoomed = toggleSchematicDoubleTap(SchematicTransform(), tap, pivot, viewport)
+        assertEquals(SCHEMATIC_DOUBLE_TAP_SCALE, zoomed.scale, 1e-4f)
+        val pinned = transformSchematicPoint(tap, pivot, zoomed)
+        assertEquals(tap.x, pinned.x, 1e-3f)
+        assertEquals(tap.y, pinned.y, 1e-3f)
+
+        val reset = toggleSchematicDoubleTap(zoomed, tap, pivot, viewport)
+        assertEquals(SchematicTransform(1f, Offset.Zero), reset)
+    }
+
+    @Test
+    fun fitToRectRespectsSafeInsetPadding() {
+        val p1 = GeoPoint(52.10, 5.10)
+        val p2 = GeoPoint(52.00, 5.20)
+        val safeRect = Rect(left = 40f, top = 120f, right = 960f, bottom = 1400f)
+        val project = fitToRect(geoBoundsOf(listOf(p1, p2)), safeRect, margin = 48f)
+        val a = project(p1)
+        val b = project(p2)
+        assertTrue(a.x in safeRect.left..safeRect.right && b.x in safeRect.left..safeRect.right)
+        assertTrue(a.y in safeRect.top..safeRect.bottom && b.y in safeRect.top..safeRect.bottom)
+        assertTrue(a.x < b.x && a.y < b.y)
     }
 }

@@ -176,6 +176,7 @@ private fun AppShellContent(
             transit = container.transit,
             savedRepo = container.savedRoutes,
             routeHistory = container.routeHistory,
+            places = container.savedPlaces,
         ),
     )
     val tripsVm: ScheduledTripsViewModel = viewModel(

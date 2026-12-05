@@ -33,6 +33,7 @@ import nl.nanartravel.app.data.planning.withAccessLegs
 import nl.nanartravel.app.data.repository.RecordRouteResult
 import nl.nanartravel.app.data.repository.RouteHistoryRepository
 import nl.nanartravel.app.data.repository.RouteHistoryState
+import nl.nanartravel.app.data.repository.RouteMatcher
 import nl.nanartravel.app.data.repository.RouteRecommendation
 import nl.nanartravel.app.data.repository.SavedPlaces
 import nl.nanartravel.app.data.repository.SavedRoute
@@ -367,6 +368,11 @@ class PlannerViewModel(
             }
         }
 
+        val knownPlaces = buildList {
+            home?.let(::add)
+            work?.let(::add)
+            addAll(extraPlaces)
+        }
         PlannerUiState(
             stations = transit.stations,
             stationSearchResults = params.stationSearchResults,
@@ -383,7 +389,15 @@ class PlannerViewModel(
             journeys = journeys,
             savedRoutes = savedRoutes,
             isCurrentRouteSaved = savedRoutes.any {
-                it.from.id == params.from.id && it.to.id == params.to.id
+                RouteMatcher.sameRoute(
+                    fromA = it.from,
+                    toA = it.to,
+                    fromB = params.from,
+                    toB = params.to,
+                    placeLabels = placeLabels,
+                    knownPlaces = knownPlaces,
+                    bidirectional = false,
+                )
             },
             nextCommute = nextCommute,
             selectedJourney = selected,
@@ -401,7 +415,11 @@ class PlannerViewModel(
             extraPlaces = extraPlaces,
             placeLabels = placeLabels,
             recentPlaces = recent.filterNot { it.id == params.from.id || it.id == params.to.id },
-            frequentRouteRecommendation = routeHistory?.recommendRoute(savedRoutes),
+            frequentRouteRecommendation = routeHistory?.recommendRoute(
+                savedRoutes = savedRoutes,
+                placeLabels = placeLabels,
+                knownPlaces = knownPlaces,
+            ),
         )
     }
         // Every page of earlier or later journeys is another search to prepare, which is too much for the main
@@ -549,11 +567,22 @@ class PlannerViewModel(
         recordRouteIfReady(from, to, seq)
     }
 
+    private fun currentKnownPlaces(): List<Station> = buildList {
+        places?.home?.value?.let(::add)
+        places?.work?.value?.let(::add)
+        places?.extraPlaces?.value?.let(::addAll)
+    }
+
     private fun recordRouteIfReady(from: Station, to: Station, seq: Long) {
         val history = routeHistory ?: return
         if (from.isBlank || to.isBlank || from.id == to.id || from.awaitsPosition || to.awaitsPosition) return
         if (lastRecordedAtSearchSeq == seq) return
-        val result = history.recordRoute(from, to)
+        val result = history.recordRoute(
+            from = from,
+            to = to,
+            placeLabels = places?.placeLabels?.value.orEmpty(),
+            knownPlaces = currentKnownPlaces(),
+        )
         if (result == RecordRouteResult.RECORDED || result == RecordRouteResult.UPDATED) {
             lastRecordedAtSearchSeq = seq
         }
@@ -599,8 +628,13 @@ class PlannerViewModel(
     }
 
     fun acceptFrequentRouteRecommendation() {
-        val rec = uiState.value.frequentRouteRecommendation
-            ?: routeHistory?.recommendRoute(uiState.value.savedRoutes)
+        val state = uiState.value
+        val rec = state.frequentRouteRecommendation
+            ?: routeHistory?.recommendRoute(
+                savedRoutes = state.savedRoutes,
+                placeLabels = state.placeLabels,
+                knownPlaces = currentKnownPlaces(),
+            )
             ?: return
         transit.registerDynamicStation(rec.from)
         transit.registerDynamicStation(rec.to)
@@ -610,8 +644,13 @@ class PlannerViewModel(
     }
 
     fun dismissFrequentRouteRecommendation() {
-        val rec = uiState.value.frequentRouteRecommendation
-            ?: routeHistory?.recommendRoute(uiState.value.savedRoutes)
+        val state = uiState.value
+        val rec = state.frequentRouteRecommendation
+            ?: routeHistory?.recommendRoute(
+                savedRoutes = state.savedRoutes,
+                placeLabels = state.placeLabels,
+                knownPlaces = currentKnownPlaces(),
+            )
             ?: return
         routeHistory?.dismissRecommendation(rec.key)
     }
@@ -619,14 +658,27 @@ class PlannerViewModel(
     fun toggleSaveCurrentRoute() {
         val state = uiState.value
         if (state.fromStation.isBlank || state.toStation.isBlank) return
+        val knownPlaces = currentKnownPlaces()
         viewModelScope.launch {
             val existing = state.savedRoutes.firstOrNull {
-                it.from.id == state.fromStation.id && it.to.id == state.toStation.id
+                RouteMatcher.sameRoute(
+                    fromA = it.from,
+                    toA = it.to,
+                    fromB = state.fromStation,
+                    toB = state.toStation,
+                    placeLabels = state.placeLabels,
+                    knownPlaces = knownPlaces,
+                    bidirectional = false,
+                )
             }
             if (existing != null) {
                 savedRepo.delete(existing.id)
             } else {
-                savedRepo.save(state.fromStation.id, state.toStation.id, pinned = true)
+                val fromToSave = RouteHistoryRepository.normalizeEndpoint(state.fromStation) ?: return@launch
+                val toToSave = RouteHistoryRepository.normalizeEndpoint(state.toStation) ?: return@launch
+                transit.registerDynamicStation(fromToSave)
+                transit.registerDynamicStation(toToSave)
+                savedRepo.save(fromToSave.id, toToSave.id, pinned = true)
             }
         }
     }

@@ -10,6 +10,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -147,14 +149,26 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
             ContainerMorphMath.settled(size, 0f)
         }
     }
+    val mapSurfaceVisible by remember(entry, motion, inspection) {
+        derivedStateOf {
+            if (!entry.hasPlatformMap || inspection) {
+                true
+            } else {
+                // Mount only after initial full-height offset is snapped (no frame-0 flash at y=0),
+                // and tear down the SurfaceView as soon as close finishes sliding past the bottom edge.
+                motion.opened && !(motion.closing && motion.height > 1f && motion.offset.value >= motion.height - 2f)
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
-        if (useContainerMorph && !inspection) {
+        if ((useContainerMorph || entry.hasPlatformMap) && !inspection) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         val p = motion.progress
-                        alpha = if (p >= 0.999f && !motion.morph.isRunning) 0f else p * 0.42f
+                        val settled = !motion.closing && p >= 0.999f && !motion.morph.isRunning && !motion.offset.isRunning && motion.back <= 0.001f
+                        alpha = if (settled) 0f else p * if (entry.hasPlatformMap) 0.34f else 0.42f
                     }
                     .background(c.scrim),
             )
@@ -165,7 +179,13 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
             .onSizeChanged { size ->
                 val sz = Size(size.width.toFloat(), size.height.toFloat())
                 pageSizeRef.size = sz
-                val startOffset = if (useContainerMorph) sz.height else SheetMorphMath.pageOriginOffsetY(origin, sz.height)
+                // Platform maps have no alpha fade (SurfaceView cannot use graphicsLayer), so they
+                // must slide the full page height rather than stopping partway at origin.top.
+                val startOffset = if (useContainerMorph || entry.hasPlatformMap) {
+                    sz.height
+                } else {
+                    SheetMorphMath.pageOriginOffsetY(origin, sz.height)
+                }
                 motion.measured(startOffset)
             }
         val outerModifier = if (entry.hasPlatformMap) {
@@ -173,10 +193,10 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
             // when placed at extreme offscreen coordinates or wrapped in graphicsLayer compositing.
             outerBase
                 .offset {
-                    val y = if (inspection) 0f else motion.offset.value + motion.back * 72.dp.toPx()
+                    val y = if (inspection || !motion.opened) 0f else motion.offset.value + motion.back * 72.dp.toPx()
                     IntOffset(0, y.roundToInt())
                 }
-                .background(c.canvas)
+                .then(if (mapSurfaceVisible) Modifier.background(c.canvas) else Modifier)
                 .sheetSemantics(entry.paneTitle, dismiss)
         } else {
             outerBase
@@ -236,7 +256,7 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
         }
         Box(modifier = outerModifier) {
             Box(modifier = innerModifier) {
-                if (!entry.hasPlatformMap || motion.opened || inspection) {
+                if (mapSurfaceVisible) {
                     CompositionLocalProvider(
                         LocalLiquidSheetDismiss provides dismiss,
                         LocalLiquidInteractive provides !motion.closing,

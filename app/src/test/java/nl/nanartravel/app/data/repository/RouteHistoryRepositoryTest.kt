@@ -307,4 +307,212 @@ class RouteHistoryRepositoryTest {
         assertTrue(nl.recommendationPrompt("Utrecht", "Eindhoven", 4).contains("4"))
         assertTrue(en.recommendationPrompt("Utrecht", "Eindhoven", 4).contains("4"))
     }
+
+    @Test
+    fun suppressesRecommendationWhenSavedRouteMatchesGpsStreetVariantAndReverseDirection() {
+        val repo = RouteHistoryRepository(MemoryHistoryStore(), clock = { baseTimeMs })
+        val homePos = GeoPoint(52.0772, 5.1029)
+        val workPos = GeoPoint(52.0851, 5.1342)
+
+        val savedFrom = Station(
+            id = "addr_vollenhoven_655",
+            name = "Van Vollenhovenlaan 655, Utrecht",
+            shortName = "Van Vollenhovenlaan 655",
+            location = homePos,
+            isAddress = true,
+        )
+        val work = Station(
+            id = "addr_ina_boudier_64",
+            name = "Ina Boudier-Bakkerhof 64, Utrecht",
+            shortName = "Ina Boudier-Bakkerhof 64",
+            location = workPos,
+            isAddress = true,
+        )
+        val gpsFrom = Station(
+            id = Station.CURRENT_LOCATION_ID,
+            name = "Current location • Van Vollenhovenlaan, Utrecht",
+            shortName = "Van Vollenhovenlaan, Utrecht",
+            location = homePos.offsetBy(140.0, 60.0),
+            isCurrentLocation = true,
+        )
+
+        repeat(3) { i -> repo.recordRoute(gpsFrom, work, baseTimeMs + i * 60_000L) }
+        // Without any saved route, the frequent route IS recommended.
+        assertNotNull(repo.recommendRoute(emptyList(), baseTimeMs + 5 * 60_000L))
+
+        // With the exact screenshot saved route (exact house number), the GPS street-only recommendation is suppressed.
+        val savedForward = listOf(savedRoute(savedFrom, work, id = 1L))
+        assertNull(repo.recommendRoute(savedForward, baseTimeMs + 5 * 60_000L))
+
+        // Even after tapping Swap on the saved route card (work -> home), the recommendation stays suppressed.
+        val savedSwapped = listOf(savedRoute(work, savedFrom, id = 1L))
+        assertNull(repo.recommendRoute(savedSwapped, baseTimeMs + 5 * 60_000L))
+    }
+
+    @Test
+    fun clustersNearbyGpsDriftIntoOneEntryAndSuppressesNearbySavedOrigin() {
+        val repo = RouteHistoryRepository(MemoryHistoryStore(), clock = { baseTimeMs })
+        val homePos = GeoPoint(52.0772, 5.1029)
+        val work = Station(
+            id = "addr_ina_boudier_64",
+            name = "Ina Boudier-Bakkerhof 64, Utrecht",
+            shortName = "Ina Boudier-Bakkerhof 64",
+            location = GeoPoint(52.0851, 5.1342),
+            isAddress = true,
+        )
+        val gpsFix1 = Station(
+            id = Station.CURRENT_LOCATION_ID,
+            name = "Current location • Van Vollenhovenlaan, Utrecht",
+            shortName = "Van Vollenhovenlaan, Utrecht",
+            location = homePos,
+            isCurrentLocation = true,
+        )
+        // 150m away crosses the 0.001-degree lat/lng cell boundary and geocodes a side street.
+        val gpsFix2 = Station(
+            id = Station.CURRENT_LOCATION_ID,
+            name = "Current location • Beneluxlaan, Utrecht",
+            shortName = "Beneluxlaan, Utrecht",
+            location = homePos.offsetBy(150.0, 45.0),
+            isCurrentLocation = true,
+        )
+
+        assertEquals(RecordRouteResult.RECORDED, repo.recordRoute(gpsFix1, work, baseTimeMs))
+        assertEquals(RecordRouteResult.UPDATED, repo.recordRoute(gpsFix2, work, baseTimeMs + 60_000L))
+        assertEquals(RecordRouteResult.UPDATED, repo.recordRoute(gpsFix1, work, baseTimeMs + 120_000L))
+        assertEquals(1, repo.state.value.count)
+        assertEquals(3, repo.state.value.entries.single().count)
+
+        val savedNear = listOf(
+            savedRoute(
+                from = Station(
+                    id = "saved_place_home",
+                    name = "Van Vollenhovenlaan 655, Utrecht",
+                    shortName = "Van Vollenhovenlaan 655",
+                    location = homePos.offsetBy(150.0, 210.0),
+                    isAddress = true,
+                ),
+                to = work,
+            ),
+        )
+        assertNull(repo.recommendRoute(savedNear, baseTimeMs + 180_000L))
+    }
+
+    @Test
+    fun doesNotFalselySuppressDistinctDestinationOrFarOrigin() {
+        val repo = RouteHistoryRepository(MemoryHistoryStore(), clock = { baseTimeMs })
+        val homePos = GeoPoint(52.0772, 5.1029)
+        val farOriginPos = homePos.offsetBy(1_500.0, 30.0)
+        val workPos = GeoPoint(52.0851, 5.1342)
+        val otherDestPos = GeoPoint(52.1010, 5.1450)
+
+        val savedHome = Station("home", "Van Vollenhovenlaan 655, Utrecht", "Van Vollenhovenlaan 655", location = homePos, isAddress = true)
+        val work = Station("work", "Ina Boudier-Bakkerhof 64, Utrecht", "Ina Boudier-Bakkerhof 64", location = workPos, isAddress = true)
+        val farOrigin = Station("far", "Oudegracht 100, Utrecht", "Oudegracht 100", location = farOriginPos, isAddress = true)
+        val otherDest = Station("gym", "Sportlaan 12, Utrecht", "Sportlaan 12", location = otherDestPos, isAddress = true)
+        val saved = listOf(savedRoute(savedHome, work, id = 1L))
+
+        // Different destination from same home -> MUST still be recommended.
+        repeat(3) { i -> repo.recordRoute(savedHome, otherDest, baseTimeMs + i * 60_000L) }
+        val diffDestRec = repo.recommendRoute(saved, baseTimeMs + 5 * 60_000L)
+        assertNotNull(diffDestRec)
+        assertEquals("gym", diffDestRec!!.to.id)
+
+        // Origin > 1 km away to same destination -> MUST still be recommended.
+        val repo2 = RouteHistoryRepository(MemoryHistoryStore(), clock = { baseTimeMs })
+        repeat(3) { i -> repo2.recordRoute(farOrigin, work, baseTimeMs + i * 60_000L) }
+        val farOriginRec = repo2.recommendRoute(saved, baseTimeMs + 5 * 60_000L)
+        assertNotNull(farOriginRec)
+        assertEquals("far", farOriginRec!!.from.id)
+    }
+
+    @Test
+    fun suppressesRecommendationViaSavedPlaceAliasAndIgnoresGpsToSameHomeSelfRoute() {
+        val repo = RouteHistoryRepository(MemoryHistoryStore(), clock = { baseTimeMs })
+        val homePos = GeoPoint(52.0772, 5.1029)
+        val workPos = GeoPoint(52.0851, 5.1342)
+
+        val homePlace = Station(
+            id = "saved_place_home",
+            name = "Van Vollenhovenlaan 655, Utrecht",
+            shortName = "Van Vollenhovenlaan 655",
+            location = homePos,
+            isAddress = true,
+        )
+        val work = Station(
+            id = "addr_work",
+            name = "Ina Boudier-Bakkerhof 64, Utrecht",
+            shortName = "Ina Boudier-Bakkerhof 64",
+            location = workPos,
+            isAddress = true,
+        )
+        val aliasedSavedOrigin = Station(
+            id = "legacy_home_alias",
+            name = "Thuis",
+            shortName = "Thuis",
+            location = null,
+            isAddress = true,
+        )
+        val gpsAtHome = Station(
+            id = Station.CURRENT_LOCATION_ID,
+            name = "Huidige locatie • Van Vollenhovenlaan, Utrecht",
+            shortName = "Van Vollenhovenlaan, Utrecht",
+            location = homePos.offsetBy(90.0, 90.0),
+            isCurrentLocation = true,
+        )
+        val placeLabels = mapOf("saved_place_home" to "Thuis")
+        val knownPlaces = listOf(homePlace)
+
+        // GPS at home -> saved home place is a self-route and must be ignored.
+        assertEquals(
+            RecordRouteResult.IGNORED,
+            repo.recordRoute(gpsAtHome, homePlace, baseTimeMs, placeLabels, knownPlaces),
+        )
+        assertEquals(0, repo.state.value.count)
+
+        // 3x GPS at home -> work is suppressed when saved route uses the custom alias "Thuis".
+        repeat(3) { i -> repo.recordRoute(gpsAtHome, work, baseTimeMs + (i + 1) * 60_000L, placeLabels, knownPlaces) }
+        val saved = listOf(savedRoute(aliasedSavedOrigin, work, id = 1L))
+        assertNull(
+            repo.recommendRoute(
+                savedRoutes = saved,
+                nowMs = baseTimeMs + 10 * 60_000L,
+                placeLabels = placeLabels,
+                knownPlaces = knownPlaces,
+            ),
+        )
+    }
+
+    @Test
+    fun clusteringPreservesExplicitAddressLabelOverGpsStreetLabel() {
+        val repo = RouteHistoryRepository(MemoryHistoryStore(), clock = { baseTimeMs })
+        val homePos = GeoPoint(52.0772, 5.1029)
+        val explicitHome = Station(
+            id = "addr_vollenhoven_655",
+            name = "Van Vollenhovenlaan 655, Utrecht",
+            shortName = "Van Vollenhovenlaan 655",
+            location = homePos,
+            isAddress = true,
+        )
+        val gpsHome = Station(
+            id = Station.CURRENT_LOCATION_ID,
+            name = "Current location • Van Vollenhovenlaan, Utrecht",
+            shortName = "Van Vollenhovenlaan, Utrecht",
+            location = homePos.offsetBy(80.0, 45.0),
+            isCurrentLocation = true,
+        )
+        val work = Station(
+            id = "addr_work",
+            name = "Ina Boudier-Bakkerhof 64, Utrecht",
+            shortName = "Ina Boudier-Bakkerhof 64",
+            location = GeoPoint(52.0851, 5.1342),
+            isAddress = true,
+        )
+
+        assertEquals(RecordRouteResult.RECORDED, repo.recordRoute(explicitHome, work, baseTimeMs))
+        assertEquals(RecordRouteResult.UPDATED, repo.recordRoute(gpsHome, work, baseTimeMs + 60_000L))
+        assertEquals(1, repo.state.value.count)
+        val entry = repo.state.value.entries.single()
+        assertEquals(2, entry.count)
+        assertEquals("Van Vollenhovenlaan 655", entry.from.shortName)
+    }
 }

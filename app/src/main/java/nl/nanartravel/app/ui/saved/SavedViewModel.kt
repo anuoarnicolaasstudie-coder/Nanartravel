@@ -27,7 +27,9 @@ import nl.nanartravel.app.data.repository.RouteHistoryEntry
 import nl.nanartravel.app.data.repository.RouteHistoryRepository
 import nl.nanartravel.app.data.repository.RouteHistoryRetention
 import nl.nanartravel.app.data.repository.RouteHistoryState
+import nl.nanartravel.app.data.repository.RouteMatcher
 import nl.nanartravel.app.data.repository.RouteRecommendation
+import nl.nanartravel.app.data.repository.SavedPlaces
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.SavedRouteRepository
 import nl.nanartravel.app.data.repository.TransitRepository
@@ -65,6 +67,7 @@ class SavedViewModel(
     private val savedRepo: SavedRouteRepository,
     private val nowProvider: () -> LocalDateTime = LocalDateTime::now,
     private val routeHistory: RouteHistoryRepository? = null,
+    private val places: SavedPlaces? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
@@ -83,6 +86,11 @@ class SavedViewModel(
         },
     )
     private val historyFlow = routeHistory?.state ?: flowOf(RouteHistoryState())
+    private val placesContextFlow = places?.let { p ->
+        combine(p.home, p.work, p.extraPlaces, p.placeLabels) { home, work, extra, labels ->
+            labels to (listOfNotNull(home, work) + extra)
+        }
+    } ?: flowOf(emptyMap<String, String>() to emptyList())
 
     @Volatile
     private var cachedItemsKey: Any? = null
@@ -95,8 +103,9 @@ class SavedViewModel(
         minuteTickerFlow(nowProvider),
         transit.dataRefreshEvents,
         combine(isRefreshing, searchResults, isSearching) { r, s, busy -> Triple(r, s, busy) },
-        historyFlow,
-    ) { routes, now, refreshSeq, (refreshing, results, searching), historyState ->
+        historyFlow.combine(placesContextFlow) { history, placesCtx -> history to placesCtx },
+    ) { routes, now, refreshSeq, (refreshing, results, searching), (historyState, placesCtx) ->
+        val (placeLabels, knownPlaces) = placesCtx
         val nowMinute = now.withSecond(0).withNano(0)
         val itemsKey = listOf(routes, nowMinute, refreshSeq)
         val items = if (itemsKey == cachedItemsKey) {
@@ -118,8 +127,31 @@ class SavedViewModel(
                 cachedItems = it
             }
         }
-        val savedKeys = routes.mapTo(HashSet()) { RouteHistoryRepository.routeKey(it.from, it.to) }
-        val recommendation = historyState.recommendRoute(routes, clock())
+        val savedKeys = buildSet {
+            routes.forEach { add(RouteHistoryRepository.routeKey(it.from, it.to)) }
+            historyState.entries.forEach { entry ->
+                if (routes.any { saved ->
+                        RouteMatcher.sameRoute(
+                            fromA = saved.from,
+                            toA = saved.to,
+                            fromB = entry.from,
+                            toB = entry.to,
+                            placeLabels = placeLabels,
+                            knownPlaces = knownPlaces,
+                            bidirectional = false,
+                        )
+                    }
+                ) {
+                    add(entry.key)
+                }
+            }
+        }
+        val recommendation = historyState.recommendRoute(
+            savedRoutes = routes,
+            nowMs = clock(),
+            placeLabels = placeLabels,
+            knownPlaces = knownPlaces,
+        )
         SavedUiState(
             items = items,
             stations = transit.stations,
@@ -232,9 +264,10 @@ class SavedViewModel(
         private val transit: TransitRepository,
         private val savedRepo: SavedRouteRepository,
         private val routeHistory: RouteHistoryRepository? = null,
+        private val places: SavedPlaces? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            SavedViewModel(transit, savedRepo, routeHistory = routeHistory) as T
+            SavedViewModel(transit, savedRepo, routeHistory = routeHistory, places = places) as T
     }
 }

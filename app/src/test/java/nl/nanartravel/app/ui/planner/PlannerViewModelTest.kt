@@ -324,4 +324,53 @@ class PlannerViewModelTest {
         assertTrue(vm.uiState.value.journeys.isEmpty())
         assertNull(vm.uiState.value.nextCommute)
     }
+
+    @Test
+    fun savedAddressRouteSuppressesGpsStreetFrequentRouteRecommendationAndMarksRouteSaved() = runTest {
+        val homePos = GeoPoint(52.0772, 5.1029)
+        val workPos = GeoPoint(52.0851, 5.1342)
+        val savedHome = Station(
+            id = "addr_van_vollenhoven_655",
+            name = "Van Vollenhovenlaan 655, Utrecht",
+            shortName = "Van Vollenhovenlaan 655",
+            location = homePos,
+            isAddress = true,
+        )
+        val work = Station(
+            id = "addr_ina_boudier_64",
+            name = "Ina Boudier-Bakkerhof 64, Utrecht",
+            shortName = "Ina Boudier-Bakkerhof 64",
+            location = workPos,
+            isAddress = true,
+        )
+        val gpsHome = Station(
+            id = Station.CURRENT_LOCATION_ID,
+            name = "Current location • Van Vollenhovenlaan, Utrecht",
+            shortName = "Van Vollenhovenlaan, Utrecht",
+            location = homePos.offsetBy(140.0, 90.0),
+            isCurrentLocation = true,
+        )
+
+        val dynamicStations = mapOf(savedHome.id to savedHome, work.id to work)
+        val dao = FakeSavedRouteDao()
+        val savedRepo = SavedRouteRepository(dao, { id -> dynamicStations[id] ?: transit.station(id) })
+        savedRepo.save(savedHome.id, work.id, pinned = true)
+
+        val history = memoryHistory()
+        val vm = PlannerViewModel(
+            transit = transit,
+            savedRepo = savedRepo,
+            nowProvider = { LocalDateTime.of(2026, 11, 4, 8, 30) },
+            enableLiveTicker = false,
+            routeHistory = history,
+            computeDispatcher = dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        repeat(3) { vm.planRoute(gpsHome, work) }
+
+        assertEquals(1, vm.uiState.value.savedRoutes.size)
+        assertNull(vm.uiState.value.frequentRouteRecommendation)
+        assertTrue(vm.uiState.value.isCurrentRouteSaved)
+    }
 }

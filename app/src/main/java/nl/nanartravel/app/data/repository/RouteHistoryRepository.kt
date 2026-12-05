@@ -65,13 +65,41 @@ data class RouteHistoryState(
     fun recommendRoute(
         savedRoutes: List<SavedRoute>,
         nowMs: Long = System.currentTimeMillis(),
+        placeLabels: Map<String, String> = emptyMap(),
+        knownPlaces: Collection<Station> = emptyList(),
     ): RouteRecommendation? {
+        val dismissedEntries = entries.filter { it.key in dismissedRecommendationKeys }
         val best = entries
             .asSequence()
             .filter { nowMs - it.lastUsedEpochMs < retention.durationMs }
             .filter { it.count >= RouteHistoryRepository.RECOMMENDATION_THRESHOLD }
-            .filter { it.key !in dismissedRecommendationKeys }
-            .filter { entry -> savedRoutes.none { r -> r.from.id == entry.from.id && r.to.id == entry.to.id } }
+            .filter { entry ->
+                entry.key !in dismissedRecommendationKeys &&
+                    dismissedEntries.none { dismissed ->
+                        RouteMatcher.sameRoute(
+                            fromA = dismissed.from,
+                            toA = dismissed.to,
+                            fromB = entry.from,
+                            toB = entry.to,
+                            placeLabels = placeLabels,
+                            knownPlaces = knownPlaces,
+                            bidirectional = false,
+                        )
+                    }
+            }
+            .filter { entry ->
+                savedRoutes.none { r ->
+                    RouteMatcher.sameRoute(
+                        fromA = r.from,
+                        toA = r.to,
+                        fromB = entry.from,
+                        toB = entry.to,
+                        placeLabels = placeLabels,
+                        knownPlaces = knownPlaces,
+                        bidirectional = true,
+                    )
+                }
+            }
             .maxWithOrNull(compareBy<RouteHistoryEntry> { it.count }.thenBy { it.lastUsedEpochMs })
             ?: return null
         return RouteRecommendation(from = best.from, to = best.to, count = best.count, key = best.key)
@@ -115,12 +143,20 @@ class RouteHistoryRepository(
         state = _state.asStateFlow()
     }
 
-    fun recordRoute(from: Station, to: Station, nowMs: Long = clock()): RecordRouteResult = synchronized(lock) {
+    fun recordRoute(
+        from: Station,
+        to: Station,
+        nowMs: Long = clock(),
+        placeLabels: Map<String, String> = emptyMap(),
+        knownPlaces: Collection<Station> = emptyList(),
+    ): RecordRouteResult = synchronized(lock) {
         val current = _state.value
         val pruned = pruneList(current.entries, current.retention, nowMs)
         val normFrom = normalizeEndpoint(from)
         val normTo = normalizeEndpoint(to)
-        if (normFrom == null || normTo == null || normFrom.id == normTo.id) {
+        if (normFrom == null || normTo == null ||
+            RouteMatcher.sameEndpoint(normFrom, normTo, placeLabels, knownPlaces)
+        ) {
             if (pruned.size != current.entries.size) {
                 persistEntries(pruned)
                 _state.value = buildState(pruned, current.retention, current.dismissedRecommendationKeys)
@@ -129,14 +165,25 @@ class RouteHistoryRepository(
         }
         val key = routeKey(normFrom, normTo)
         val existing = pruned.firstOrNull { it.key == key }
+            ?: pruned.firstOrNull { entry ->
+                RouteMatcher.sameRoute(
+                    fromA = entry.from,
+                    toA = entry.to,
+                    fromB = normFrom,
+                    toB = normTo,
+                    placeLabels = placeLabels,
+                    knownPlaces = knownPlaces,
+                    bidirectional = false,
+                )
+            }
         if (existing != null) {
             val updatedEntry = existing.copy(
-                from = normFrom,
-                to = normTo,
+                from = preferRichEndpoint(existing.from, normFrom),
+                to = preferRichEndpoint(existing.to, normTo),
                 count = existing.count + 1,
                 lastUsedEpochMs = maxOf(existing.lastUsedEpochMs, nowMs),
             )
-            val updated = sortEntries(pruned.filterNot { it.key == key } + updatedEntry)
+            val updated = sortEntries(pruned.filterNot { it.key == existing.key } + updatedEntry)
             persistEntries(updated)
             _state.value = buildState(updated, current.retention, current.dismissedRecommendationKeys)
             return@synchronized RecordRouteResult.UPDATED
@@ -208,7 +255,15 @@ class RouteHistoryRepository(
     fun recommendRoute(
         savedRoutes: List<SavedRoute>,
         nowMs: Long = clock(),
-    ): RouteRecommendation? = _state.value.recommendRoute(savedRoutes, nowMs)
+        placeLabels: Map<String, String> = emptyMap(),
+        knownPlaces: Collection<Station> = emptyList(),
+    ): RouteRecommendation? = _state.value.recommendRoute(savedRoutes, nowMs, placeLabels, knownPlaces)
+
+    private fun preferRichEndpoint(existing: Station, incoming: Station): Station {
+        val existingIsGps = existing.id.startsWith("gps_", ignoreCase = true)
+        val incomingIsGps = incoming.id.startsWith("gps_", ignoreCase = true)
+        return if (!existingIsGps && incomingIsGps) existing else incoming
+    }
 
     private fun buildState(
         entries: List<RouteHistoryEntry>,

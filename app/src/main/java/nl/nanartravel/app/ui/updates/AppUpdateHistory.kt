@@ -4,6 +4,35 @@ package nl.nanartravel.app.ui.updates
 object AppUpdateHistory {
     val entries: List<AppUpdateEntry> = listOf(
         AppUpdateEntry(
+            versionCode = 53,
+            versionName = "1.0.0-alpha36",
+            headlineNl = "Soepele routekaart & slimmere routesuggesties",
+            headlineEn = "Smoother route map & smarter route suggestions",
+            items = listOf(
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Scherpere en interactievere routekaart",
+                    detailNl = "Routelijnen hebben beter contrast met duidelijke start-, overstap- en eindpunten, een knop om de route weer te centreren, en ook het lijndiagram kun je nu vrij inzoomen en verschuiven.",
+                    titleEn = "Crisper, more interactive route map",
+                    detailEn = "Route lines now stand out more clearly with start, transfer, and destination markers, a quick recenter button, and full pinch-to-zoom and panning in the route diagram.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.FIXED,
+                    titleNl = "Vloeiender openen en sluiten van de kaart",
+                    detailNl = "De volledige routekaart opent betrouwbaarder op alle telefoons, schuift nu vloeiend weg bij het sluiten en laat je vrij slepen en zoomen zonder terug te springen.",
+                    titleEn = "Cleaner map opening & closing",
+                    detailEn = "The full-screen route map loads more reliably across phones, slides away smoothly when closed, and lets you pan and zoom freely without snapping back.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.FIXED,
+                    titleNl = "Geen dubbele suggesties voor opgeslagen routes",
+                    detailNl = "Routes die je al hebt opgeslagen met een exact adres worden niet meer opnieuw voorgesteld als je vanaf je huidige locatie op dezelfde straat vertrekt.",
+                    titleEn = "No duplicate suggestions for saved routes",
+                    detailEn = "Routes you already saved with an exact address are no longer suggested again when you travel from your current location on the same street.",
+                ),
+            ),
+        ),
+        AppUpdateEntry(
             versionCode = 52,
             versionName = "1.0.0-alpha35",
             headlineNl = "Betrouwbaardere routekaart & snelle terugvaloptie",

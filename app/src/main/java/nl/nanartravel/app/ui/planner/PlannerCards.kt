@@ -47,7 +47,9 @@ import nl.nanartravel.app.data.model.DisruptionType
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.Operator
+import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.onBrandColorFor
+import nl.nanartravel.app.data.repository.RouteMatcher
 import nl.nanartravel.app.data.repository.RouteRecommendation
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.displayName
@@ -82,8 +84,10 @@ import nl.nanartravel.app.util.hhmm
 @Composable
 internal fun SavedRoutePillsRow(
     savedRoutes: List<SavedRoute>,
-    currentFromId: String,
-    currentToId: String,
+    currentFrom: Station,
+    currentTo: Station,
+    placeLabels: Map<String, String>,
+    knownPlaces: List<Station>,
     onSelectRoute: (SavedRoute) -> Unit,
 ) {
     val c = NanarDesign.colors
@@ -99,9 +103,20 @@ internal fun SavedRoutePillsRow(
     ) {
         savedRoutes.forEach { route ->
             val onPickRoute = remember(route, onSelectRoute) { { onSelectRoute(route) } }
+            val isSelected = remember(route, currentFrom, currentTo, placeLabels, knownPlaces) {
+                RouteMatcher.sameRoute(
+                    fromA = route.from,
+                    toA = route.to,
+                    fromB = currentFrom,
+                    toB = currentTo,
+                    placeLabels = placeLabels,
+                    knownPlaces = knownPlaces,
+                    bidirectional = false,
+                )
+            }
             LiquidChip(
                 text = route.label,
-                selected = route.from.id == currentFromId && route.to.id == currentToId,
+                selected = isSelected,
                 onClick = onPickRoute,
                 leadingIcon = if (route.pinned) Icons.Rounded.PushPin else null,
                 leadingIconTint = c.amber,

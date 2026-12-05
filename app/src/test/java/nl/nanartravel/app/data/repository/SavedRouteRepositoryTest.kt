@@ -128,4 +128,37 @@ class SavedRouteRepositoryTest {
         assertEquals("ehv", swapped.from.id)
         assertEquals("ut", swapped.to.id)
     }
+
+    @Test
+    fun rejectsSemanticallyDuplicateAddressRouteUnderDifferentId() = runTest {
+        val dao = FakeSavedRouteDao()
+        val homePos = GeoPoint(52.0772, 5.1029)
+        val savedHome = Station(
+            id = "addr_vollenhoven_655",
+            name = "Van Vollenhovenlaan 655, Utrecht",
+            shortName = "Van Vollenhovenlaan 655",
+            location = homePos,
+            isAddress = true,
+        )
+        val gpsHome = Station(
+            id = "gps_52077_5103",
+            name = "Van Vollenhovenlaan, Utrecht",
+            shortName = "Van Vollenhovenlaan, Utrecht",
+            location = homePos.offsetBy(120.0, 90.0),
+            isAddress = true,
+        )
+        val work = Station(
+            id = "addr_ina_boudier_64",
+            name = "Ina Boudier-Bakkerhof 64, Utrecht",
+            shortName = "Ina Boudier-Bakkerhof 64",
+            location = GeoPoint(52.0851, 5.1342),
+            isAddress = true,
+        )
+        val stations = mapOf(savedHome.id to savedHome, gpsHome.id to gpsHome, work.id to work)
+        val repo = SavedRouteRepository(dao, { id -> stations[id] ?: transit.station(id) })
+
+        assertTrue(repo.save(savedHome.id, work.id))
+        assertFalse(repo.save(gpsHome.id, work.id))
+        assertEquals(1, repo.routes.first().size)
+    }
 }

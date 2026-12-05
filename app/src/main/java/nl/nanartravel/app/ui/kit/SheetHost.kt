@@ -76,12 +76,13 @@ class LiquidSheetHost {
     val progress: Float
         get() = entries.maxOfOrNull { it.motion?.progress ?: 0f } ?: 0f
 
-    /** True while a full-screen page is all the way up, settled, and not pulled back: behind scene is skipped. */
+    /** True while a full-screen page is all the way up, settled, and not pulled back or closing: behind scene is skipped. */
     val pageCovers: Boolean
         get() = entries.any { entry ->
             val m = entry.motion
             entry.page != null &&
                 m != null &&
+                !m.closing &&
                 m.progress >= 0.999f &&
                 m.back <= 0.001f &&
                 !m.morph.isRunning &&
@@ -179,7 +180,7 @@ internal class SheetEntry {
     var sourceHandoff by mutableStateOf(false)
     var originTint by mutableStateOf(Color.Unspecified)
     var originCornerRadiusPx: Float = Float.NaN
-    var hasPlatformMap: Boolean = false
+    var hasPlatformMap by mutableStateOf(false)
     var released by mutableStateOf(false)
     var motion: SheetMotion? by mutableStateOf(null)
 }
@@ -318,6 +319,7 @@ fun LiquidSheetScene(
                     val m = above.motion
                     above.page != null &&
                         m != null &&
+                        !m.closing &&
                         m.progress >= 0.999f &&
                         m.back <= 0.001f &&
                         !m.morph.isRunning &&
@@ -326,7 +328,13 @@ fun LiquidSheetScene(
                 val pageBelow = entries.take(index).any { it.page != null && !it.released }
                 key(entry) {
                     val isSheet = entry.page == null
-                    Box(
+                    val entryModifier = if (entry.hasPlatformMap) {
+                        // Never wrap a GoogleMap SurfaceView in Compose graphicsLayer compositing:
+                        // on some devices (e.g. Samsung One UI / Adreno) it breaks hole-punching and tiles.
+                        Modifier
+                            .fillMaxSize()
+                            .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
+                    } else {
                         Modifier
                             .graphicsLayer {
                                 alpha = if (pageAbove) 0f else 1f
@@ -338,8 +346,9 @@ fun LiquidSheetScene(
                                     translationY = -10.dp.toPx() * stacked
                                 }
                             }
-                            .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier),
-                    ) {
+                            .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
+                    }
+                    Box(entryModifier) {
                         if (entry.page != null) {
                             LiquidPageFrame(entry, host)
                         } else {

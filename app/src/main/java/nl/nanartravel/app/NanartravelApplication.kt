@@ -7,6 +7,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.room.Room
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.maps.MapsInitializer
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -96,6 +99,13 @@ class NanartravelApplication : Application() {
         // First, so a crash while the app is still starting is kept too.
         CrashLog.install(this)
         FieldTraces.install(this)
+        if (BuildConfig.MAPS_API_KEY.isNotBlank()) {
+            runCatching {
+                if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this) == ConnectionResult.SUCCESS) {
+                    MapsInitializer.initialize(this, MapsInitializer.Renderer.LATEST) { }
+                }
+            }
+        }
         container = AppContainer(this)
         container.notifier.createChannel()
         container.appScope.launch {
