@@ -5,6 +5,7 @@ See [HANDOFF.md](HANDOFF.md) for current version, active open items, and recent 
 
 ## Workflow: Gemini App (Planner & Reviewer) vs. Antigravity (Executor)
 - Gemini app handles architecture, planning, and code review; Antigravity executes plans cleanly, verifies builds/tests, updates `HANDOFF.md`, and commits.
+- **Branch sync:** Always commit and push changes to `redesign`, and keep `main` and `gemini_code_integration` fast-forwarded and pushed to the same commit on `origin` so the Gemini app always reads the latest code.
 
 ## Hard Rules
 - **Zero hardcoded UI copy:** All NL/EN strings live in `ui/i18n/` (`AppStrings` composed of `AppStringsSections` + `AppStringsNl`/`AppStringsEn`, plus `LiquidStrings` and sibling groups).
