@@ -443,7 +443,9 @@ fun PlannerScreen(
                     currentTo = state.toStation,
                     placeLabels = state.placeLabels,
                     knownPlaces = knownPlaces,
+                    expanded = state.toStation.isBlank,
                     onSelectRoute = onSelectSavedRoute,
+                    modifier = Modifier.animateItem(itemFade, itemPlace, itemFade),
                 )
             }
         }

@@ -25,8 +25,8 @@ android {
         applicationId = "nl.nanartravel.app"
         minSdk = 37
         targetSdk = 37
-        versionCode = 53
-        versionName = "1.0.0-alpha36"
+        versionCode = 54
+        versionName = "1.0.0-alpha37"
         buildConfigField("String", "NS_API_KEY", "\"$nsApiKey\"")
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsApiKey\"")
         buildConfigField("String", "REQUEST_CONTACT", "\"$requestContact\"")

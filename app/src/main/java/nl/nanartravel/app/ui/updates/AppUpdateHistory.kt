@@ -4,6 +4,21 @@ package nl.nanartravel.app.ui.updates
 object AppUpdateHistory {
     val entries: List<AppUpdateEntry> = listOf(
         AppUpdateEntry(
+            versionCode = 54,
+            versionName = "1.0.0-alpha37",
+            headlineNl = "Overzichtelijkere vastgezette routes op het startscherm",
+            headlineEn = "Clearer pinned routes on the Planner home",
+            items = listOf(
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Grotere kaarten voor je vaste routes",
+                    detailNl = "Op het startscherm van de Planner zie je jouw vastgezette routes voortaan onder elkaar als overzichtelijke knoppen, zodat je ze direct ziet zonder te hoeven scrollen. Zodra je een reis plant, krimpen ze weer naar compacte pills zodat je reisadvies alle ruimte krijgt.",
+                    titleEn = "Larger cards for your saved routes",
+                    detailEn = "On the Planner home screen, your pinned routes now appear stacked as clear, roomy cards so you can see more at a glance without scrolling. As soon as you plan a trip, they shrink back into compact pills so your journey results get full space.",
+                ),
+            ),
+        ),
+        AppUpdateEntry(
             versionCode = 53,
             versionName = "1.0.0-alpha36",
             headlineNl = "Soepele routekaart & slimmere routesuggesties",

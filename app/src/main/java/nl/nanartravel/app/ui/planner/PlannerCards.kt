@@ -1,8 +1,16 @@
 package nl.nanartravel.app.ui.planner
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +25,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
@@ -34,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -55,8 +67,10 @@ import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.displayName
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.DutchTransitBrand
+import nl.nanartravel.app.ui.design.InnerCardShape
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.Squircle
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.duration
 import nl.nanartravel.app.ui.i18n.euro
@@ -77,8 +91,11 @@ import nl.nanartravel.app.ui.kit.fadingScrollEdges
 import nl.nanartravel.app.ui.kit.fullBleedHorizontal
 import nl.nanartravel.app.ui.kit.modeIcon
 import nl.nanartravel.app.ui.kit.squircleSurface
+import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.NanarSprings
+import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
+import nl.nanartravel.app.ui.motion.tactile
 import nl.nanartravel.app.util.hhmm
 
 @Composable
@@ -88,40 +105,187 @@ internal fun SavedRoutePillsRow(
     currentTo: Station,
     placeLabels: Map<String, String>,
     knownPlaces: List<Station>,
+    expanded: Boolean,
     onSelectRoute: (SavedRoute) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = NanarDesign.colors
-    val scroll = rememberScrollState()
+    val still = shouldSnapMotion()
+    AnimatedContent(
+        targetState = expanded,
+        transitionSpec = {
+            (fadeIn(NanarSprings.calm(still)) togetherWith fadeOut(NanarSprings.calm(still))).using(
+                SizeTransform(clip = false) { _, _ -> NanarSprings.fluidMorph(still) },
+            )
+        },
+        modifier = modifier,
+        label = "savedRoutesMode",
+    ) { isExpanded ->
+        if (isExpanded) {
+            LiquidCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = null,
+                        tint = c.amber,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = currentLiquidStrings.myRoutesSectionTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = savedRoutes.size.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textSecondary,
+                        modifier = Modifier
+                            .background(c.cardElevated, Capsule)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    savedRoutes.forEach { route ->
+                        val onPickRoute = remember(route, onSelectRoute) { { onSelectRoute(route) } }
+                        ExpandedSavedRoutePill(
+                            route = route,
+                            placeLabels = placeLabels,
+                            onClick = onPickRoute,
+                        )
+                    }
+                }
+            }
+        } else {
+            val scroll = rememberScrollState()
+            Row(
+                modifier = Modifier
+                    .fullBleedHorizontal(LiquidScreenMargin)
+                    .fadingScrollEdges(scroll, width = 18.dp)
+                    .horizontalScroll(scroll)
+                    .padding(horizontal = LiquidScreenMargin),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                savedRoutes.forEach { route ->
+                    val onPickRoute = remember(route, onSelectRoute) { { onSelectRoute(route) } }
+                    val isSelected = remember(route, currentFrom, currentTo, placeLabels, knownPlaces) {
+                        RouteMatcher.sameRoute(
+                            fromA = route.from,
+                            toA = route.to,
+                            fromB = currentFrom,
+                            toB = currentTo,
+                            placeLabels = placeLabels,
+                            knownPlaces = knownPlaces,
+                            bidirectional = false,
+                        )
+                    }
+                    LiquidChip(
+                        text = "${route.from.displayName(placeLabels)} → ${route.to.displayName(placeLabels)}",
+                        selected = isSelected,
+                        onClick = onPickRoute,
+                        leadingIcon = if (route.pinned) Icons.Rounded.PushPin else null,
+                        leadingIconTint = c.amber,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedSavedRoutePill(
+    route: SavedRoute,
+    placeLabels: Map<String, String>,
+    onClick: () -> Unit,
+) {
+    val c = NanarDesign.colors
+    val fromLabel = route.from.displayName(placeLabels)
+    val toLabel = route.to.displayName(placeLabels)
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
-            .fullBleedHorizontal(LiquidScreenMargin)
-            .fadingScrollEdges(scroll, width = 18.dp)
-            .horizontalScroll(scroll)
-            .padding(horizontal = LiquidScreenMargin),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .fillMaxWidth()
+            .tactile(interaction, TactileSize.Control, NanarHaptic.Press)
+            .clip(InnerCardShape)
+            .background(c.cardElevated, InnerCardShape)
+            .border(0.75.dp, c.hairline, InnerCardShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        savedRoutes.forEach { route ->
-            val onPickRoute = remember(route, onSelectRoute) { { onSelectRoute(route) } }
-            val isSelected = remember(route, currentFrom, currentTo, placeLabels, knownPlaces) {
-                RouteMatcher.sameRoute(
-                    fromA = route.from,
-                    toA = route.to,
-                    fromB = currentFrom,
-                    toB = currentTo,
-                    placeLabels = placeLabels,
-                    knownPlaces = knownPlaces,
-                    bidirectional = false,
-                )
-            }
-            LiquidChip(
-                text = route.label,
-                selected = isSelected,
-                onClick = onPickRoute,
-                leadingIcon = if (route.pinned) Icons.Rounded.PushPin else null,
-                leadingIconTint = c.amber,
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(Capsule)
+                .background(if (route.pinned) c.amberContainer else c.signalContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (route.pinned) Icons.Rounded.PushPin else Icons.Rounded.Bookmark,
+                contentDescription = null,
+                tint = if (route.pinned) c.amber else c.signal,
+                modifier = Modifier.size(16.dp),
             )
         }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = fromLabel,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = c.textTertiary,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = toLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = c.textTertiary,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
