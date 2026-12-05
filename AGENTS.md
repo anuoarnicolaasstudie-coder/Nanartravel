@@ -14,6 +14,7 @@ See [HANDOFF.md](HANDOFF.md) for current version, active open items, and recent 
 - **Keep `maps-compose` pinned to `8.3.1`:** 8.4.0+ requires Kotlin 2.4 (`gradle/libs.versions.toml` uses Kotlin 2.2.10).
 - **Emulator target:** Always pass `adb -s emulator-5554` (user's phone may be attached over wireless ADB).
 - **Release standing rule:** After app code changes meant for the phone, bump `versionCode` + `versionName` in `app/build.gradle.kts`, add a matching entry to `AppUpdateHistory.kt` (`AppUpdatesTest` enforces this), run `./gradlew.bat assembleRelease`, and verify `apksigner verify --print-certs` reports `CN=Anuoar Nicolaas`.
+- **Plain-language update notes (`AppUpdateHistory.kt`):** Keep all NL/EN update notices short, simple, and focused on everyday user benefits (what's new, faster, smaller, or fixed)—never include class/method names, file formats, or internal engineering jargon (`APK`, `WebP`, `enum`, `coroutine`, `redraws`, etc.).
 
 ## Build & Test (Windows PowerShell)
 Set `JAVA_HOME` per command; never run two Gradle builds concurrently:
