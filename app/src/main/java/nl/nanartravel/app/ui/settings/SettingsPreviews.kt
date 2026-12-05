@@ -27,7 +27,6 @@ private fun SettingsPreviewFrame(themeMode: ThemeMode, glassIntensity: GlassInte
                         onSelectLanguage = {},
                         themeMode = themeMode,
                         onSelectTheme = {},
-                        onCycleTheme = {},
                         platformAlertsEnabled = true,
                         onSetPlatformAlerts = {},
                         departureRemindersEnabled = true,

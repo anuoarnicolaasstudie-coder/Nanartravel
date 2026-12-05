@@ -50,7 +50,6 @@ internal fun JourneyMapCard(
     onExpand: (Rect?) -> Unit,
     modifier: Modifier = Modifier,
     livePositions: List<GeoPoint> = emptyList(),
-    @Suppress("UNUSED_PARAMETER") liveVehicles: List<LiveVehicleMarker> = emptyList(),
 ) {
     val c = NanarDesign.colors
     val snapMotion = shouldSnapMotion()

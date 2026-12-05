@@ -8,7 +8,6 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +17,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import nl.nanartravel.app.ui.common.StationSearchController
 import nl.nanartravel.app.data.location.LocationTracker
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.Disruption
@@ -102,10 +102,20 @@ class DeparturesViewModel(
     private val isRefreshing = MutableStateFlow(false)
     private val searchResults = MutableStateFlow<List<Station>>(emptyList())
     private val isSearching = MutableStateFlow(false)
-    private var searchJob: Job? = null
     private var locatingJob: Job? = null
     private var userSelectedStation: Boolean = false
     private val showDisruptionsFlow = settings?.disruptionWarningsEnabled ?: flowOf(true)
+    // An address has no departures of its own.
+    private val searchController = StationSearchController(
+        scope = viewModelScope,
+        transit = transit,
+        filterResults = { results -> results.filterNot { it.isAddress } },
+        onSearchingChanged = { isSearching.value = it },
+        onResults = { results ->
+            searchResults.value = results
+            isSearching.value = false
+        },
+    )
 
     init {
         if (startNearMe) {
@@ -329,20 +339,9 @@ class DeparturesViewModel(
     }
 
     /** Waits for a pause in typing, and drops the search before it so a slow answer cannot overwrite a newer one. */
-    fun searchStations(query: String) {
-        searchJob?.cancel()
-        isSearching.value = query.trim().length >= MIN_SEARCH_LENGTH
-        searchJob = viewModelScope.launch {
-            delay(SEARCH_DEBOUNCE_MS)
-            // An address has no departures of its own.
-            searchResults.value = transit.searchStations(query).filterNot { it.isAddress }
-            isSearching.value = false
-        }
-    }
+    fun searchStations(query: String) = searchController.search(query)
 
     private companion object {
-        const val SEARCH_DEBOUNCE_MS = 250L
-        const val MIN_SEARCH_LENGTH = 2
         const val SAME_PLACE_METERS = 100.0
     }
 

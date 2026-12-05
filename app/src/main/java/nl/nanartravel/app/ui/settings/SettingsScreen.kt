@@ -177,14 +177,12 @@ private class SettingsSheetState(
 }
 
 /** Liquid One UI Settings screen ("Instellingen"). */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SettingsScreen(
     language: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
     themeMode: ThemeMode,
     onSelectTheme: (ThemeMode) -> Unit,
-    onCycleTheme: () -> Unit,
     glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
     onSelectGlassThemeStyle: (GlassThemeStyle) -> Unit = {},
     platformAlertsEnabled: Boolean,
@@ -288,9 +286,9 @@ fun SettingsScreen(
         }
     }
 
-    val backgroundLimited = rememberBackgroundLimited2()
-    val crashReport = rememberCrashReport2()
-    val traces = rememberTraces2()
+    val backgroundLimited = rememberBackgroundLimited()
+    val crashReport = rememberCrashReport()
+    val traces = rememberTraces()
 
     LiquidViewingLayout(
         title = s.settingsTitle,
@@ -301,7 +299,7 @@ fun SettingsScreen(
         minViewingHeight = 96.dp,
         tabLiquid = tabLiquid,
         viewingContent = {
-            SettingsHero2(
+            SettingsHero(
                 versionText = s.versionLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                 onClickVersion = remember(sheets, sheetHost) {
                     { bounds -> sheets.openUpdates(bounds, "settings_version_updates", host = sheetHost) }
@@ -309,7 +307,7 @@ fun SettingsScreen(
             )
         },
     ) {
-        item(key = "lang_header", contentType = "header") { SettingsSectionHeader2(s.languageSectionTitle) }
+        item(key = "lang_header", contentType = "header") { SettingsSectionHeader(s.languageSectionTitle) }
         item(key = "lang_card", contentType = "card") {
             LiquidCard {
                 LiquidSegmented(
@@ -321,7 +319,7 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "theme_header", contentType = "header") { SettingsSectionHeader2(s.themeSectionTitle) }
+        item(key = "theme_header", contentType = "header") { SettingsSectionHeader(s.themeSectionTitle) }
         item(key = "theme_card", contentType = "card") {
             LiquidCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)) {
                 LiquidSegmented(
@@ -395,10 +393,10 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "notif_header", contentType = "header") { SettingsSectionHeader2(s.notificationsSectionTitle) }
+        item(key = "notif_header", contentType = "header") { SettingsSectionHeader(s.notificationsSectionTitle) }
         item(key = "notif_card", contentType = "card") {
             RowGroup {
-                SettingsToggleRow2(
+                SettingsToggleRow(
                     title = s.platformAlertsTitle,
                     subtitle = if (platformAlertsEnabled) s.platformAlertsEnabledSub else s.platformAlertsDisabledSub,
                     checked = platformAlertsEnabled,
@@ -406,7 +404,7 @@ fun SettingsScreen(
                     index = 0,
                     count = 4,
                 )
-                SettingsToggleRow2(
+                SettingsToggleRow(
                     title = s.reminderTitle,
                     subtitle = s.reminderSavesTripHint,
                     checked = departureRemindersEnabled,
@@ -414,7 +412,7 @@ fun SettingsScreen(
                     index = 1,
                     count = 4,
                 )
-                SettingsToggleRow2(
+                SettingsToggleRow(
                     title = s.tripLive.alightingRemindersTitle,
                     subtitle = s.tripLive.alightingRemindersSubtitle,
                     checked = alightingRemindersEnabled,
@@ -422,7 +420,7 @@ fun SettingsScreen(
                     index = 2,
                     count = 4,
                 )
-                SettingsToggleRow2(
+                SettingsToggleRow(
                     title = s.disruptionWarningsTitle,
                     subtitle = s.disruptionWarningsSubtitle,
                     checked = disruptionWarningsEnabled,
@@ -434,12 +432,12 @@ fun SettingsScreen(
         }
 
         if (backgroundLimited) {
-            item(key = "background_limit", contentType = "card") { BackgroundLimitCard2() }
+            item(key = "background_limit", contentType = "card") { BackgroundLimitCard() }
         }
 
-        item(key = "places_header", contentType = "header") { SettingsSectionHeader2(s.placesSectionTitle) }
+        item(key = "places_header", contentType = "header") { SettingsSectionHeader(s.placesSectionTitle) }
         item(key = "places_card", contentType = "card") {
-            PlacesGroup2(
+            PlacesGroup(
                 home = homePlace,
                 work = workPlace,
                 extraPlaces = extraPlaces,
@@ -455,7 +453,7 @@ fun SettingsScreen(
             )
         }
 
-        item(key = "history_header", contentType = "header") { SettingsSectionHeader2(s.history.settingsTitle) }
+        item(key = "history_header", contentType = "header") { SettingsSectionHeader(s.history.settingsTitle) }
         item(key = "history_card", contentType = "card") {
             RouteHistorySettingsCard(
                 retention = routeHistoryRetention,
@@ -465,7 +463,7 @@ fun SettingsScreen(
             )
         }
 
-        item(key = "commute_header", contentType = "header") { SettingsSectionHeader2(s.commuteDefaultsSectionTitle) }
+        item(key = "commute_header", contentType = "header") { SettingsSectionHeader(s.commuteDefaultsSectionTitle) }
         item(key = "commute_card", contentType = "card") {
             RowGroup {
                 LiquidCard(shape = groupedSquircle(0, 4)) {
@@ -473,7 +471,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        SettingsIconDisc2(
+                        SettingsIconDisc(
                             icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
                             tint = c.signal,
                             container = c.signalContainer,
@@ -493,7 +491,7 @@ fun SettingsScreen(
                         onSelect = onSetWalkingSpeed,
                     )
                 }
-                SettingsToggleRow2(
+                SettingsToggleRow(
                     title = s.startAtLocationTitle,
                     subtitle = s.startAtLocationSubtitle,
                     checked = startAtCurrentLocation,
@@ -502,7 +500,7 @@ fun SettingsScreen(
                     count = 4,
                     icon = Icons.Rounded.MyLocation,
                 )
-                SettingsToggleRow2(
+                SettingsToggleRow(
                     title = s.effects.lowPowerTitle,
                     subtitle = s.effects.lowPowerSubtitle,
                     checked = lowPowerCommuteMode,
@@ -532,7 +530,7 @@ fun SettingsScreen(
                         onSelect = onSetGlassIntensity,
                     )
                     Spacer(Modifier.height(12.dp))
-                    GlassIntensityPreviewTile2(
+                    GlassIntensityPreviewTile(
                         intensity = glassIntensity,
                         lowPower = lowPowerCommuteMode || LocalNanarPowerState.current.isLowPowerEffective,
                     )
@@ -540,14 +538,14 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "about_header", contentType = "header") { SettingsSectionHeader2(s.aboutSectionTitle) }
+        item(key = "about_header", contentType = "header") { SettingsSectionHeader(s.aboutSectionTitle) }
         item(key = "updates_row", contentType = "card") {
             val rowBounds = remember { BoundsCapture() }
             ListRow(
                 title = s.updates.settingsRowTitle,
                 subtitle = s.updates.settingsRowSubtitle(BuildConfig.VERSION_NAME),
                 modifier = Modifier.captureBounds(rowBounds).morphSource("settings_row_updates"),
-                leading = { SettingsIconDisc2(Icons.Rounded.AutoAwesome, tint = c.signal, container = c.signalContainer) },
+                leading = { SettingsIconDisc(Icons.Rounded.AutoAwesome, tint = c.signal, container = c.signalContainer) },
                 trailing = {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -583,12 +581,12 @@ fun SettingsScreen(
         }
         crashReport.value?.let { report ->
             item(key = "crash_report", contentType = "card") {
-                CrashReportCard2(text = report, onCleared = { crashReport.value = null })
+                CrashReportCard(text = report, onCleared = { crashReport.value = null })
             }
         }
         if (traces.value.isNotEmpty()) {
             item(key = "field_traces", contentType = "card") {
-                TracesCard2(
+                TracesCard(
                     count = traces.value.size,
                     onShare = { FieldTraces.share(context, ls.tracesShare) },
                     onClear = {
@@ -752,7 +750,7 @@ private fun SettingsSheetsHost(
 }
 
 @Composable
-private fun SettingsHero2(
+private fun SettingsHero(
     versionText: String,
     onClickVersion: (Rect?) -> Unit = {},
 ) {

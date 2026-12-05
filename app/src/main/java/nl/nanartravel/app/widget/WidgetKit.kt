@@ -2,7 +2,6 @@ package nl.nanartravel.app.widget
 
 import android.app.AlarmManager
 import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.util.SizeF
@@ -16,15 +15,10 @@ internal object WidgetKit {
      * One layout per size class: the launcher gets them all and picks while the traveller resizes. [sizes] are in dp,
      * smallest first.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun responsive(
-        manager: AppWidgetManager,
-        id: Int,
         sizes: List<SizeF>,
         build: (SizeF) -> RemoteViews,
-    ): RemoteViews {
-        return RemoteViews(sizes.associateWith(build))
-    }
+    ): RemoteViews = RemoteViews(sizes.associateWith(build))
 
     /** Opens the app, returning null in layout preview environments where PendingIntent is stubbed. */
     fun openApp(context: Context, code: Int, configure: Intent.() -> Unit = {}): PendingIntent? =

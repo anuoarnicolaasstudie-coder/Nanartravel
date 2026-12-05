@@ -49,7 +49,7 @@ class NextTripWidget : AppWidgetProvider() {
             fun draw(state: TripState) = ids.forEach { id ->
                 manager.updateAppWidget(
                     id,
-                    WidgetKit.responsive(manager, id, listOf(NextTripViews.SMALL, NextTripViews.LARGE)) { size ->
+                    WidgetKit.responsive(listOf(NextTripViews.SMALL, NextTripViews.LARGE)) { size ->
                         NextTripViews.render(context, s, theme, state, size)
                     },
                 )

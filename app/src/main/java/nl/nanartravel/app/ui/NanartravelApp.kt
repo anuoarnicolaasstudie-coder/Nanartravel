@@ -12,7 +12,6 @@ import nl.nanartravel.app.data.repository.ThemeMode
 fun NanartravelApp(
     container: AppContainer,
     themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     openTripId: Long? = null,
     onTripOpened: () -> Unit = {},
     openActiveTrip: Boolean = false,
@@ -27,7 +26,6 @@ fun NanartravelApp(
     AppShell(
         container = container,
         themeMode = themeMode,
-        onCycleTheme = onCycleTheme,
         openTripId = openTripId,
         onTripOpened = onTripOpened,
         openActiveTrip = openActiveTrip,

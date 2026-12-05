@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nanartravel.app.alerts.PlatformNotifier
-import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.NanartravelApp
 import nl.nanartravel.app.ui.design.GlassThemeStyle
@@ -78,16 +77,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val onCycleTheme = remember(container) {
-                        {
-                            val next = when (container.settings.appearanceMode.value) {
-                                AppearanceMode.DARK_AMOLED -> AppearanceMode.LIGHT
-                                AppearanceMode.LIGHT -> AppearanceMode.SYSTEM
-                                AppearanceMode.SYSTEM -> AppearanceMode.DARK_AMOLED
-                            }
-                            container.settings.setAppearanceModeAsync(next)
-                        }
-                    }
                     val onTripOpened = remember { { openTripId = null } }
                     val onActiveTripOpened = remember { { openActiveTrip = false } }
                     val onTabOpened = remember { { openTab = null } }
@@ -97,7 +86,6 @@ class MainActivity : ComponentActivity() {
                     NanartravelApp(
                         container = container,
                         themeMode = themeMode,
-                        onCycleTheme = onCycleTheme,
                         openTripId = openTripId,
                         onTripOpened = onTripOpened,
                         openActiveTrip = openActiveTrip,

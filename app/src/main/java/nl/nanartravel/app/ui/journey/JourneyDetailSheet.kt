@@ -499,7 +499,6 @@ private fun JourneyPlanContent(
             journey = mapJourney,
             onExpand = onExpandMap,
             livePositions = livePositions,
-            liveVehicles = liveVehicles,
         )
     }
 }

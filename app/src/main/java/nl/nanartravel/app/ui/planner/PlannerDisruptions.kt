@@ -70,19 +70,17 @@ import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.i18n.platformLabel
 import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.DataSourcePill
+import nl.nanartravel.app.ui.kit.DisruptionDetailBlock
+import nl.nanartravel.app.ui.kit.DisruptionOverviewSheet
 import nl.nanartravel.app.ui.kit.LiquidButton
 import nl.nanartravel.app.ui.kit.LiquidButtonSize
 import nl.nanartravel.app.ui.kit.LiquidButtonStyle
 import nl.nanartravel.app.ui.kit.LiquidCard
-import nl.nanartravel.app.ui.kit.LiquidIconButton
-import nl.nanartravel.app.ui.kit.LiquidSheet
-import nl.nanartravel.app.ui.kit.LocalLiquidSheetDismiss
 import nl.nanartravel.app.ui.kit.LocalLiquidSheetHost
 import nl.nanartravel.app.ui.kit.MorphSourceMode
 import nl.nanartravel.app.ui.kit.StatusBadge
 import nl.nanartravel.app.ui.kit.captureBounds
 import nl.nanartravel.app.ui.kit.morphSource
-import nl.nanartravel.app.ui.kit.sheetInsets
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.TactileSize
@@ -92,7 +90,7 @@ import nl.nanartravel.app.util.hhmm
 private data class HeroStatusSpec(val text: String, val ok: Boolean, val severe: Boolean = false)
 
 @Composable
-internal fun PlannerViewingHeader2(
+internal fun PlannerViewingHeader(
     nextCommute: NextCommuteInfo?,
     fallbackFrom: Station,
     fallbackTo: Station,
@@ -319,7 +317,7 @@ private fun PlannerDisruptionBanner(
             Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 disruptions.forEachIndexed { idx, d ->
                     if (idx > 0) HorizontalDivider(color = fg.copy(alpha = 0.2f), thickness = 0.75.dp)
-                    DisruptionDetailBlock2(disruption = d, textColor = fg)
+                    DisruptionDetailBlock(disruption = d, textColor = fg)
                 }
                 val overviewList = allDisruptions.ifEmpty { disruptions }
                 if (overviewList.size > disruptions.size) {
@@ -343,62 +341,20 @@ private fun PlannerDisruptionBanner(
         }
     }
     if (showOverviewSheet) {
-        DisruptionOverviewSheet2(
+        DisruptionOverviewSheet(
             disruptions = allDisruptions.ifEmpty { disruptions },
             origin = overviewOrigin,
+            originKey = "planner_disruptions",
+            useGlassCloseButton = true,
             onDismiss = { showOverviewSheet = false },
         )
-    }
-}
-
-@Composable
-private fun DisruptionOverviewSheet2(
-    disruptions: List<Disruption>,
-    origin: Rect? = null,
-    onDismiss: () -> Unit,
-) {
-    val c = NanarDesign.colors
-    val s = currentStrings
-    LiquidSheet(
-        onDismissRequest = onDismiss,
-        paneTitle = s.allDisruptionsSheetTitle,
-        origin = origin,
-        originKey = if (origin != null) "planner_disruptions" else null,
-    ) {
-        val dismissSheet = LocalLiquidSheetDismiss.current
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .sheetInsets(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(s.disruptionsBannerTitle(disruptions.size), style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
-                    Text(s.allDisruptionsSheetTitle, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-                }
-                LiquidIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = s.close,
-                    onClick = dismissSheet,
-                    glass = true,
-                )
-            }
-            disruptions.forEach { d -> InlineTripDisruptionCard2(disruption = d, compact = false) }
-        }
     }
 }
 
 private val InlineDisruptionShape = Squircle(14.dp)
 
 @Composable
-internal fun InlineTripDisruptionCard2(
+internal fun InlineTripDisruptionCard(
     disruption: Disruption,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
@@ -434,7 +390,7 @@ internal fun InlineTripDisruptionCard2(
             )
         }
         if (!compact) {
-            DisruptionDetailBlock2(disruption = disruption, textColor = fg)
+            DisruptionDetailBlock(disruption = disruption, textColor = fg)
         } else if (disruption.cause != null || disruption.replacementBusAdvice != null) {
             Text(
                 text = listOfNotNull(disruption.cause, disruption.replacementBusAdvice)
@@ -445,38 +401,6 @@ internal fun InlineTripDisruptionCard2(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-}
-
-@Composable
-private fun DisruptionDetailBlock2(disruption: Disruption, textColor: Color) {
-    val s = currentStrings
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (disruption.cause != null) {
-            Text(
-                text = disruption.cause.replaceFirstChar { it.uppercase() },
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = textColor,
-            )
-        }
-        Text(
-            text = "${s.expectedDurationLabel}: ${disruption.expectedDuration ?: s.durationUnknown}",
-            style = MaterialTheme.typography.bodySmall,
-            color = textColor.copy(alpha = 0.85f),
-        )
-        if (!disruption.replacementBusAdvice.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Rounded.DirectionsBus, contentDescription = null, tint = textColor, modifier = Modifier.size(14.dp))
-                Text(
-                    text = "${s.replacementBusLabel}: ${disruption.replacementBusAdvice}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = textColor,
-                )
-            }
         }
     }
 }

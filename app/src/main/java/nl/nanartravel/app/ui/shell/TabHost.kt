@@ -51,7 +51,6 @@ internal fun ShellTabHost(
     shellBack: ShellBackState,
     container: AppContainer,
     themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     plannerVm: PlannerViewModel,
     departuresVm: DeparturesViewModel,
     savedVm: SavedViewModel,
@@ -81,7 +80,7 @@ internal fun ShellTabHost(
                     },
             ) {
                 tabStates.SaveableStateProvider("peek_planner") {
-                    PlannerTabSlot(plannerVm, themeMode, onCycleTheme, tripControls, permissions)
+                    PlannerTabSlot(plannerVm, tripControls, permissions)
                 }
             }
         }
@@ -106,16 +105,16 @@ internal fun ShellTabHost(
                     Box(modifier = Modifier.fillMaxSize()) {
                         when (tab) {
                             LiquidTab.PLANNER ->
-                                PlannerTabSlot(plannerVm, themeMode, onCycleTheme, tripControls, permissions)
+                                PlannerTabSlot(plannerVm, tripControls, permissions)
                             LiquidTab.DEPARTURES ->
-                                DeparturesTabSlot(departuresVm, container, themeMode, onCycleTheme, tripControls, permissions)
+                                DeparturesTabSlot(departuresVm, container, tripControls, permissions)
                             LiquidTab.SAVED -> SavedTabSlot(
-                                savedVm, plannerVm, tripsVm, container, themeMode, onCycleTheme, showAddRouteSheet,
+                                savedVm, plannerVm, tripsVm, container, showAddRouteSheet,
                                 onDismissAddRouteSheet, addButtonOrigin, requestedTrip, onTripOpened, tripControls,
                                 permissions, onOpenPlanner = onOpenPlanner,
                             )
                             LiquidTab.SETTINGS ->
-                                SettingsTabSlot(container, plannerVm, themeMode, onCycleTheme, permissions)
+                                SettingsTabSlot(container, plannerVm, themeMode, permissions)
                         }
                     }
                 }
@@ -127,8 +126,6 @@ internal fun ShellTabHost(
 @Composable
 private fun PlannerTabSlot(
     plannerVm: PlannerViewModel,
-    themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     tripControls: JourneyTripControls,
     permissions: ShellPermissionActions,
 ) {
@@ -141,8 +138,6 @@ private fun PlannerTabSlot(
     }
     PlannerScreen(
         state = plannerState,
-        themeMode = themeMode,
-        onCycleTheme = onCycleTheme,
         onSwapStations = plannerVm::swapStations,
         onSelectFrom = plannerVm::selectFromStation,
         onSelectTo = plannerVm::selectToStation,
@@ -172,8 +167,6 @@ private fun PlannerTabSlot(
 private fun DeparturesTabSlot(
     departuresVm: DeparturesViewModel,
     container: AppContainer,
-    themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     tripControls: JourneyTripControls,
     permissions: ShellPermissionActions,
 ) {
@@ -210,8 +203,6 @@ private fun DeparturesTabSlot(
     }
     DeparturesScreen(
         state = departuresState,
-        themeMode = themeMode,
-        onCycleTheme = onCycleTheme,
         onSelectStation = departuresVm::selectStation,
         onSelectModeFilter = departuresVm::setModeFilter,
         onSelectBoardMode = departuresVm::setBoardMode,
@@ -229,8 +220,6 @@ private fun SavedTabSlot(
     plannerVm: PlannerViewModel,
     tripsVm: ScheduledTripsViewModel,
     container: AppContainer,
-    themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     showAddSheet: Boolean,
     onDismissAddSheet: () -> Unit,
     addButtonOrigin: Rect?,
@@ -268,8 +257,6 @@ private fun SavedTabSlot(
     }
     SavedScreen(
         state = savedState,
-        themeMode = themeMode,
-        onCycleTheme = onCycleTheme,
         showAddSheet = showAddSheet,
         onDismissAddSheet = onDismissAddSheet,
         onTogglePinned = savedVm::togglePinned,
@@ -310,7 +297,6 @@ private fun SettingsTabSlot(
     container: AppContainer,
     plannerVm: PlannerViewModel,
     themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     permissions: ShellPermissionActions,
 ) {
     val s = currentStrings
@@ -367,7 +353,6 @@ private fun SettingsTabSlot(
         onSelectLanguage = container.settings::setLanguage,
         themeMode = themeMode,
         onSelectTheme = container.settings::setThemeMode,
-        onCycleTheme = onCycleTheme,
         glassThemeStyle = glassThemeStyle,
         onSelectGlassThemeStyle = container.settings::setGlassThemeStyleAsync,
         platformAlertsEnabled = platformAlerts,

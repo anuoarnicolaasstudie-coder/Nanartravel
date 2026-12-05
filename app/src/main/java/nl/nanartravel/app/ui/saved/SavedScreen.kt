@@ -49,7 +49,6 @@ import nl.nanartravel.app.data.repository.RouteHistoryEntry
 import nl.nanartravel.app.data.repository.RouteHistoryRetention
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.ScheduledTrip
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.resolveCanvasFields
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
@@ -89,12 +88,9 @@ private class SavedDetailState {
     val upcomingRowBounds = mutableMapOf<String, BoundsCapture>()
 }
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SavedScreen(
     state: SavedUiState,
-    themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     showAddSheet: Boolean,
     onDismissAddSheet: () -> Unit,
     onTogglePinned: (SavedRoute) -> Unit,
@@ -102,7 +98,6 @@ fun SavedScreen(
     onDeleteRoute: (SavedRoute) -> Unit,
     onAddRoute: (Station, Station, Boolean, Boolean) -> Unit,
     onOpenInPlanner: (SavedRoute) -> Unit,
-    onSimulateAlert: () -> Unit = {},
     modifier: Modifier = Modifier,
     tripControls: JourneyTripControls = JourneyTripControls(),
     onDeleteTrip: (ScheduledTrip) -> Unit = {},

@@ -7,11 +7,9 @@ import androidx.lifecycle.viewModelScope
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +31,7 @@ import nl.nanartravel.app.data.repository.RouteRecommendation
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.SavedRouteRepository
 import nl.nanartravel.app.data.repository.TransitRepository
+import nl.nanartravel.app.ui.common.StationSearchController
 import nl.nanartravel.app.util.minuteTickerFlow
 
 @Immutable
@@ -74,7 +73,15 @@ class SavedViewModel(
     private val isRefreshing = MutableStateFlow(false)
     private val searchResults = MutableStateFlow<List<Station>>(emptyList())
     private val isSearching = MutableStateFlow(false)
-    private var searchJob: Job? = null
+    private val stationSearch = StationSearchController(
+        scope = viewModelScope,
+        transit = transit,
+        onSearchingChanged = { isSearching.value = it },
+        onResults = { results ->
+            searchResults.value = results
+            isSearching.value = false
+        },
+    )
     private val historyFlow = routeHistory?.state ?: flowOf(RouteHistoryState())
 
     @Volatile
@@ -215,18 +222,9 @@ class SavedViewModel(
     }
 
     /** Waits for a pause in typing, and drops the search before it. */
-    fun searchStations(query: String) {
-        searchJob?.cancel()
-        isSearching.value = query.trim().length >= 2
-        searchJob = viewModelScope.launch {
-            delay(SEARCH_DEBOUNCE_MS)
-            searchResults.value = transit.searchStations(query)
-            isSearching.value = false
-        }
-    }
+    fun searchStations(query: String) = stationSearch.search(query)
 
     private companion object {
-        const val SEARCH_DEBOUNCE_MS = 250L
         const val MAX_UPCOMING_PER_ROUTE = 5
     }
 

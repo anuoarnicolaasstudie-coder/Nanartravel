@@ -86,7 +86,6 @@ private class AddButtonOriginRef {
 fun AppShell(
     container: AppContainer,
     themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     openTripId: Long? = null,
     onTripOpened: () -> Unit = {},
     openActiveTrip: Boolean = false,
@@ -123,7 +122,6 @@ fun AppShell(
             AppShellContent(
                 container = container,
                 themeMode = themeMode,
-                onCycleTheme = onCycleTheme,
                 dockHeightPx = dockHeightPx,
                 openTripId = openTripId,
                 onTripOpened = onTripOpened,
@@ -144,7 +142,6 @@ fun AppShell(
 private fun AppShellContent(
     container: AppContainer,
     themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     dockHeightPx: MutableIntState,
     openTripId: Long?,
     onTripOpened: () -> Unit,
@@ -289,7 +286,6 @@ private fun AppShellContent(
                     shellBack = shellBack,
                     container = container,
                     themeMode = themeMode,
-                    onCycleTheme = onCycleTheme,
                     plannerVm = plannerVm,
                     departuresVm = departuresVm,
                     savedVm = savedVm,

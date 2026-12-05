@@ -71,6 +71,8 @@ import nl.nanartravel.app.ui.kit.LiquidChip
 import nl.nanartravel.app.ui.kit.LiquidScreenMargin
 import nl.nanartravel.app.ui.kit.LiquidSkeleton
 import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
+import nl.nanartravel.app.ui.kit.fadingScrollEdges
+import nl.nanartravel.app.ui.kit.fullBleedHorizontal
 import nl.nanartravel.app.ui.kit.modeIcon
 import nl.nanartravel.app.ui.kit.squircleSurface
 import nl.nanartravel.app.ui.motion.NanarSprings
@@ -78,7 +80,7 @@ import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
 
 @Composable
-internal fun SavedRoutePillsRow2(
+internal fun SavedRoutePillsRow(
     savedRoutes: List<SavedRoute>,
     currentFromId: String,
     currentToId: String,
@@ -88,8 +90,8 @@ internal fun SavedRoutePillsRow2(
     val scroll = rememberScrollState()
     Row(
         modifier = Modifier
-            .plannerFullBleed(LiquidScreenMargin)
-            .plannerFadingScrollEdges(scroll, width = 18.dp)
+            .fullBleedHorizontal(LiquidScreenMargin)
+            .fadingScrollEdges(scroll, width = 18.dp)
             .horizontalScroll(scroll)
             .padding(horizontal = LiquidScreenMargin),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -183,7 +185,7 @@ internal fun FrequentRouteRecommendationCard(
 }
 
 @Composable
-internal fun PlannerSectionHeader2(title: String, modifier: Modifier = Modifier) {
+internal fun PlannerSectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
@@ -198,7 +200,7 @@ internal fun PlannerSectionHeader2(title: String, modifier: Modifier = Modifier)
 private val NoticeShape = Squircle(14.dp)
 
 @Composable
-internal fun PlannerStaleNotice2(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun PlannerStaleNotice(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
     val s = currentStrings
     Row(
@@ -219,7 +221,7 @@ internal fun PlannerStaleNotice2(onRetry: (() -> Unit)?, modifier: Modifier = Mo
 }
 
 @Composable
-internal fun ResultsPagerButton2(
+internal fun ResultsPagerButton(
     text: String,
     icon: ImageVector,
     enabled: Boolean,
@@ -276,7 +278,7 @@ internal fun CompactJourneySkeletonCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun JourneyOptionCard2(
+internal fun JourneyOptionCard(
     journey: Journey,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

@@ -179,7 +179,6 @@ private fun PlannerPreviewFrame(themeMode: ThemeMode) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         PlannerScreen(
                             state = remember { previewPlannerState() },
-                            themeMode = themeMode,
                             onSwapStations = {},
                             onSelectFrom = {},
                             onSelectTo = {},
@@ -239,7 +238,7 @@ private fun CompactCardsShowcaseFrame(themeMode: ThemeMode) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     journeys.forEach { journey ->
-                        JourneyOptionCard2(journey = journey, onClick = {})
+                        JourneyOptionCard(journey = journey, onClick = {})
                     }
                 }
             }

@@ -70,7 +70,7 @@ import nl.nanartravel.app.ui.motion.shouldSnapMotion
 
 /** Dock-origin station picker sheet for the Departures board. */
 @Composable
-internal fun DeparturesStationSheet2(
+internal fun DeparturesStationSheet(
     title: String,
     stations: List<Station>,
     searchResults: List<Station>,
@@ -205,7 +205,7 @@ internal fun DeparturesStationSheet2(
                                 dismissSheet()
                             }
                         }
-                        StationResultRow2(
+                        StationResultRow(
                             station = station,
                             selected = station.id == selectedStationId,
                             index = index,
@@ -281,7 +281,7 @@ private fun LiquidStationSearchField(
 }
 
 @Composable
-private fun StationResultRow2(
+private fun StationResultRow(
     station: Station,
     selected: Boolean,
     index: Int,

@@ -111,7 +111,7 @@ import nl.nanartravel.app.util.FieldTraces
 import nl.nanartravel.app.util.openAppSettings
 
 @Composable
-internal fun SettingsSectionHeader2(title: String, modifier: Modifier = Modifier) {
+internal fun SettingsSectionHeader(title: String, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
     Text(
         text = title,
@@ -123,7 +123,7 @@ internal fun SettingsSectionHeader2(title: String, modifier: Modifier = Modifier
 }
 
 @Composable
-internal fun SettingsIconDisc2(
+internal fun SettingsIconDisc(
     icon: ImageVector,
     tint: Color,
     container: Color,
@@ -143,7 +143,7 @@ internal fun SettingsIconDisc2(
 }
 
 @Composable
-internal fun SettingsToggleRow2(
+internal fun SettingsToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -185,7 +185,7 @@ internal fun SettingsToggleRow2(
         count = count,
         onClick = { onCheckedChange(!checked) },
         leading = {
-            SettingsIconDisc2(
+            SettingsIconDisc(
                 icon = icon,
                 tint = iconTint,
                 container = iconBg,
@@ -206,7 +206,7 @@ internal fun SettingsToggleRow2(
 }
 
 @Composable
-internal fun PlacesGroup2(
+internal fun PlacesGroup(
     home: Station?,
     work: Station?,
     extraPlaces: List<Station> = emptyList(),
@@ -238,7 +238,7 @@ internal fun PlacesGroup2(
             count = totalCount,
             onClick = { onEditHome(homeBounds.boundsInRoot()) },
             modifier = Modifier.captureBounds(homeBounds).morphSource("settings_place_home", MorphSourceMode.Recess),
-            leading = { SettingsIconDisc2(Icons.Rounded.Home, tint = c.signal, container = c.signalContainer) },
+            leading = { SettingsIconDisc(Icons.Rounded.Home, tint = c.signal, container = c.signalContainer) },
             trailing = home?.let {
                 {
                     PlaceRowActions(
@@ -257,7 +257,7 @@ internal fun PlacesGroup2(
             count = totalCount,
             onClick = { onEditWork(workBounds.boundsInRoot()) },
             modifier = Modifier.captureBounds(workBounds).morphSource("settings_place_work", MorphSourceMode.Recess),
-            leading = { SettingsIconDisc2(Icons.Rounded.Work, tint = c.signal, container = c.signalContainer) },
+            leading = { SettingsIconDisc(Icons.Rounded.Work, tint = c.signal, container = c.signalContainer) },
             trailing = work?.let {
                 {
                     PlaceRowActions(
@@ -279,7 +279,7 @@ internal fun PlacesGroup2(
                 count = totalCount,
                 onClick = { onEditExtraPlace(idx, bounds.boundsInRoot()) },
                 modifier = Modifier.captureBounds(bounds).morphSource("settings_place_extra_$idx", MorphSourceMode.Recess),
-                leading = { SettingsIconDisc2(Icons.Rounded.Place, tint = c.signal, container = c.signalContainer) },
+                leading = { SettingsIconDisc(Icons.Rounded.Place, tint = c.signal, container = c.signalContainer) },
                 trailing = {
                     PlaceRowActions(
                         label = title,
@@ -297,7 +297,7 @@ internal fun PlacesGroup2(
             count = totalCount,
             onClick = { onAddExtraPlace(addBounds.boundsInRoot()) },
             modifier = Modifier.captureBounds(addBounds).morphSource("settings_place_add", MorphSourceMode.Recess),
-            leading = { SettingsIconDisc2(Icons.Rounded.Add, tint = c.signal, container = c.signalContainer) },
+            leading = { SettingsIconDisc(Icons.Rounded.Add, tint = c.signal, container = c.signalContainer) },
         )
     }
 }
@@ -418,7 +418,7 @@ internal fun RouteHistorySettingsCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SettingsIconDisc2(Icons.Rounded.History, tint = c.signal, container = c.signalContainer)
+            SettingsIconDisc(Icons.Rounded.History, tint = c.signal, container = c.signalContainer)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(h.settingsTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 Text(h.settingsSubtitle(count, maxRoutes), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -469,7 +469,7 @@ internal fun RouteHistorySettingsCard(
 }
 
 @Composable
-internal fun GlassIntensityPreviewTile2(
+internal fun GlassIntensityPreviewTile(
     intensity: GlassIntensity,
     lowPower: Boolean,
     modifier: Modifier = Modifier,
@@ -550,23 +550,23 @@ internal fun GlassIntensityPreviewTile2(
     }
 }
 
-private fun Context.mayRunInBackground2(): Boolean =
+private fun Context.mayRunInBackground(): Boolean =
     getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) ?: true
 
 @Composable
-internal fun rememberBackgroundLimited2(): Boolean {
+internal fun rememberBackgroundLimited(): Boolean {
     if (LocalInspectionMode.current) return false
     val context = LocalContext.current
-    var limited by remember { mutableStateOf(!context.mayRunInBackground2()) }
+    var limited by remember { mutableStateOf(!context.mayRunInBackground()) }
     LifecycleResumeEffect(context) {
-        limited = !context.mayRunInBackground2()
+        limited = !context.mayRunInBackground()
         onPauseOrDispose {}
     }
     return limited
 }
 
 @Composable
-internal fun BackgroundLimitCard2(modifier: Modifier = Modifier) {
+internal fun BackgroundLimitCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val c = NanarDesign.colors
     val s = currentStrings
@@ -587,7 +587,7 @@ internal fun BackgroundLimitCard2(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun rememberCrashReport2(): MutableState<String?> {
+internal fun rememberCrashReport(): MutableState<String?> {
     if (LocalInspectionMode.current) return remember { mutableStateOf(null) }
     val context = LocalContext.current
     val state = remember { mutableStateOf<String?>(null) }
@@ -598,7 +598,7 @@ internal fun rememberCrashReport2(): MutableState<String?> {
 }
 
 @Composable
-internal fun CrashReportCard2(text: String, onCleared: () -> Unit, modifier: Modifier = Modifier) {
+internal fun CrashReportCard(text: String, onCleared: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val c = NanarDesign.colors
     val s = currentStrings
@@ -631,7 +631,7 @@ internal fun CrashReportCard2(text: String, onCleared: () -> Unit, modifier: Mod
 }
 
 @Composable
-internal fun rememberTraces2(): MutableState<List<FieldTraceEntry>> {
+internal fun rememberTraces(): MutableState<List<FieldTraceEntry>> {
     if (LocalInspectionMode.current) return remember { mutableStateOf(emptyList()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -646,7 +646,7 @@ internal fun rememberTraces2(): MutableState<List<FieldTraceEntry>> {
 }
 
 @Composable
-internal fun TracesCard2(
+internal fun TracesCard(
     count: Int,
     onShare: () -> Unit,
     onClear: () -> Unit,

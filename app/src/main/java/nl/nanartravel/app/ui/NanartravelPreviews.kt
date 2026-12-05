@@ -104,7 +104,7 @@ private fun PreviewShell(themeMode: ThemeMode, tab: LiquidTab, screen: @Composab
 private fun PlannerPreviewContent(themeMode: ThemeMode) {
     PreviewShell(themeMode, LiquidTab.PLANNER) {
         PlannerScreen(
-            state = samplePlannerState(), themeMode = themeMode, onCycleTheme = {},
+            state = samplePlannerState(),
             onSwapStations = {}, onSelectFrom = {}, onSelectTo = {}, onSelectSavedRoute = {},
             onSetQueryMoment = { _, _ -> }, onStepTimeMinutes = {}, onResetTimeNow = {},
             onApplyOptions = {}, onLoadEarlier = {}, onLoadLater = {},
@@ -136,7 +136,7 @@ private fun DeparturesPreviewContent(themeMode: ThemeMode) {
                 departures = deps, availableModes = deps.map { it.mode }.toSet(),
                 platformChangeCount = deps.count { it.platformChanged }, delayedCount = deps.count { it.delayMin > 0 },
             ),
-            themeMode = themeMode, onCycleTheme = {}, onSelectStation = {}, onSelectModeFilter = {},
+            onSelectStation = {}, onSelectModeFilter = {},
         )
     }
 }
@@ -165,9 +165,9 @@ private fun SavedPreviewContent(themeMode: ThemeMode) {
                 ),
                 stations = previewRepo.stations, pinnedCount = 2, alertsEnabledCount = 1, isLoaded = true,
             ),
-            themeMode = themeMode, onCycleTheme = {}, showAddSheet = false, onDismissAddSheet = {},
+            showAddSheet = false, onDismissAddSheet = {},
             onTogglePinned = {}, onTogglePlatformAlerts = { _, _ -> }, onDeleteRoute = {},
-            onAddRoute = { _, _, _, _ -> }, onOpenInPlanner = {}, onSimulateAlert = {},
+            onAddRoute = { _, _, _, _ -> }, onOpenInPlanner = {},
         )
     }
 }

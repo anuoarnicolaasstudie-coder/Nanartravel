@@ -74,6 +74,7 @@ import nl.nanartravel.app.ui.kit.LiquidIconButton
 import nl.nanartravel.app.ui.kit.LiquidSheet
 import nl.nanartravel.app.ui.kit.ListRow
 import nl.nanartravel.app.ui.kit.LocalLiquidSheetDismiss
+import nl.nanartravel.app.ui.kit.fadingScrollEdges
 import nl.nanartravel.app.ui.kit.sheetInsets
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
@@ -225,7 +226,7 @@ fun StationPickerSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .plannerFadingScrollEdges(actionScroll, width = 16.dp)
+                        .fadingScrollEdges(actionScroll, width = 16.dp)
                         .horizontalScroll(actionScroll)
                         .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -273,7 +274,7 @@ fun StationPickerSheet(
                 }
             }
             if ((onSetPlace != null || onAddExtraPlace != null) && (query.isBlank() || assigning != null || addingExtra)) {
-                PlaceShortcuts2(
+                PlaceShortcuts(
                     home = homePlace,
                     work = workPlace,
                     extraPlaces = extraPlaces,
@@ -300,7 +301,7 @@ fun StationPickerSheet(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                 )
             }
-            StationResultsList2(
+            StationResultsList(
                 savedEntries = matchingSaved,
                 filtered = filtered,
                 onSelect = pickAndDismiss,
@@ -378,7 +379,7 @@ internal fun PlaceNameField(
 }
 
 @Composable
-private fun StationResultsList2(
+private fun StationResultsList(
     savedEntries: List<SavedPlaceEntry>,
     filtered: List<Station>,
     onSelect: (Station) -> Unit,
@@ -414,7 +415,7 @@ private fun StationResultsList2(
                     index = index,
                     count = savedEntries.size,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    leading = { StationIconDisc2(entry.icon, tint = c.signal, container = c.signalContainer) },
+                    leading = { StationIconDisc(entry.icon, tint = c.signal, container = c.signalContainer) },
                     onClick = onPickSaved,
                     modifier = Modifier.animateItem(itemFade, itemPlace, itemFade),
                 )
@@ -452,7 +453,7 @@ private fun StationResultsList2(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 leading = {
                     val isBus = station.isBusStop && !station.isCurrentLocation
-                    StationIconDisc2(
+                    StationIconDisc(
                         icon = stationIcon(station),
                         tint = if (isBus) c.amber else c.signal,
                         container = if (isBus) c.amberContainer else c.signalContainer,
@@ -469,7 +470,7 @@ private fun StationResultsList2(
 }
 
 @Composable
-private fun StationIconDisc2(icon: ImageVector, tint: Color, container: Color) {
+private fun StationIconDisc(icon: ImageVector, tint: Color, container: Color) {
     Box(
         modifier = Modifier.size(38.dp).clip(Capsule).background(container, Capsule),
         contentAlignment = Alignment.Center,
@@ -479,7 +480,7 @@ private fun StationIconDisc2(icon: ImageVector, tint: Color, container: Color) {
 }
 
 @Composable
-private fun PlaceShortcuts2(
+private fun PlaceShortcuts(
     home: Station?,
     work: Station?,
     extraPlaces: List<Station>,
@@ -499,7 +500,7 @@ private fun PlaceShortcuts2(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .plannerFadingScrollEdges(chipScroll)
+                .fadingScrollEdges(chipScroll)
                 .horizontalScroll(chipScroll)
                 .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

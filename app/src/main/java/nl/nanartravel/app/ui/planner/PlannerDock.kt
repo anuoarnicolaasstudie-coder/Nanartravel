@@ -87,6 +87,7 @@ import nl.nanartravel.app.ui.kit.LiquidDock
 import nl.nanartravel.app.ui.kit.LiquidIconButton
 import nl.nanartravel.app.ui.kit.MorphSourceMode
 import nl.nanartravel.app.ui.kit.captureBounds
+import nl.nanartravel.app.ui.kit.fadingScrollEdges
 import nl.nanartravel.app.ui.kit.modeIcon
 import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.liquid.LiquidState
@@ -241,7 +242,7 @@ private fun ExpandedSearchContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                StationFieldRow2(
+                StationFieldRow(
                     label = s.fromLabel,
                     station = fromStation,
                     dotColor = c.signal,
@@ -251,7 +252,7 @@ private fun ExpandedSearchContent(
                     modifier = Modifier.captureBounds(fromBounds).morphSource("planner_from", MorphSourceMode.Recess),
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 20.dp), color = c.hairline, thickness = 0.75.dp)
-                StationFieldRow2(
+                StationFieldRow(
                     label = s.toLabel,
                     station = toStation,
                     dotColor = c.amber,
@@ -287,12 +288,12 @@ private fun ExpandedSearchContent(
             }
         }
         Spacer(Modifier.height(8.dp))
-        QuickPlacesRow2(
+        QuickPlacesRow(
             fromStation, toStation, options, homePlace, workPlace, extraPlaces, placeLabels,
             onUseCurrentLocation, onQuickSelectPlace, onQuickSelectExtraPlace, onOpenOptions,
         )
         Spacer(Modifier.height(8.dp))
-        TimeStepperRow2(timeLabel, isCustomTime, onStepMinutes, onOpenTimeSheet)
+        TimeStepperRow(timeLabel, isCustomTime, onStepMinutes, onOpenTimeSheet)
     }
 }
 
@@ -342,7 +343,7 @@ private fun DockSaveRouteButton(
 }
 
 @Composable
-private fun StationFieldRow2(
+private fun StationFieldRow(
     label: String,
     station: Station,
     dotColor: Color,
@@ -420,7 +421,7 @@ private fun StationFieldRow2(
 }
 
 @Composable
-private fun QuickPlacesRow2(
+private fun QuickPlacesRow(
     fromStation: Station,
     toStation: Station,
     options: JourneyOptions,
@@ -448,7 +449,7 @@ private fun QuickPlacesRow2(
             modifier = Modifier
                 .weight(1f)
                 .padding(end = 8.dp)
-                .plannerFadingScrollEdges(chipScroll, width = 18.dp)
+                .fadingScrollEdges(chipScroll, width = 18.dp)
                 .horizontalScroll(chipScroll),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -490,12 +491,12 @@ private fun QuickPlacesRow2(
                 )
             }
         }
-        OptionsPill2(options.firstMile, options.lastMile, options.changedCount, onOpenOptions)
+        OptionsPill(options.firstMile, options.lastMile, options.changedCount, onOpenOptions)
     }
 }
 
 @Composable
-private fun OptionsPill2(
+private fun OptionsPill(
     firstMile: AccessMode,
     lastMile: AccessMode,
     changedCount: Int,
@@ -575,7 +576,7 @@ private fun OptionsPill2(
 }
 
 @Composable
-private fun TimeStepperRow2(
+private fun TimeStepperRow(
     timeLabel: String,
     isCustomTime: Boolean,
     onStepMinutes: (Long) -> Unit,
@@ -618,7 +619,7 @@ private fun TimeStepperRow2(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        TimeStepCapsule2(label = "−15 min", semanticsLabel = s.fifteenMinutesEarlier, onClick = stepEarlier)
+        TimeStepCapsule(label = "−15 min", semanticsLabel = s.fifteenMinutesEarlier, onClick = stepEarlier)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -658,12 +659,12 @@ private fun TimeStepperRow2(
                 )
             }
         }
-        TimeStepCapsule2(label = "+15 min", semanticsLabel = s.fifteenMinutesLater, onClick = stepLater)
+        TimeStepCapsule(label = "+15 min", semanticsLabel = s.fifteenMinutesLater, onClick = stepLater)
     }
 }
 
 @Composable
-private fun TimeStepCapsule2(label: String, semanticsLabel: String, onClick: () -> Unit) {
+private fun TimeStepCapsule(label: String, semanticsLabel: String, onClick: () -> Unit) {
     val c = NanarDesign.colors
     val interactionSource = remember { MutableInteractionSource() }
     Box(

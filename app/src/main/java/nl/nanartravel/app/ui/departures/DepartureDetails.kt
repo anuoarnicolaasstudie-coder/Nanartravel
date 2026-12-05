@@ -68,7 +68,7 @@ typealias TrainDetailsLoader = suspend (Departure) -> TrainDetails?
 
 /** Expandable stops & carriage composition panel under a train departure row. */
 @Composable
-internal fun DepartureDetails2(
+internal fun DepartureDetails(
     expanded: Boolean,
     departure: Departure,
     load: TrainDetailsLoader,
@@ -124,7 +124,7 @@ internal fun DepartureDetails2(
             },
             label = "departureDetailsLoaded",
         ) { (details, loading, loaded) ->
-            DepartureExpandedDetailsContent2(
+            DepartureExpandedDetailsContent(
                 details = details,
                 isLoading = loading,
                 hasLoaded = loaded,
@@ -136,7 +136,7 @@ internal fun DepartureDetails2(
 }
 
 @Composable
-private fun DepartureExpandedDetailsContent2(
+private fun DepartureExpandedDetailsContent(
     details: TrainDetails?,
     isLoading: Boolean,
     hasLoaded: Boolean,
@@ -166,7 +166,7 @@ private fun DepartureExpandedDetailsContent2(
             return@Column
         }
         if (details.carriages != null) {
-            TrainStrip2(details = details, accentColor = c.signal)
+            TrainStrip(details = details, accentColor = c.signal)
         }
         if (details.stops.isNotEmpty()) {
             Text(
@@ -195,7 +195,7 @@ private fun DepartureExpandedDetailsContent2(
 }
 
 @Composable
-private fun TrainStrip2(
+private fun TrainStrip(
     details: TrainDetails,
     modifier: Modifier = Modifier,
     accentColor: Color = NanarDesign.colors.signal,

@@ -73,7 +73,7 @@ import nl.nanartravel.app.ui.motion.shouldSnapMotion
 private const val MaxDaysAhead = 30L
 
 @Composable
-internal fun DateTimePickerSheet2(
+internal fun DateTimePickerSheet(
     initialMode: TimeMode,
     initialMoment: LocalDateTime,
     today: LocalDate,
@@ -115,7 +115,7 @@ internal fun DateTimePickerSheet2(
                 Text(":", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
                 LiquidWheelPicker(60, minute, s.minuteLabel, onSelectMinute, Modifier.width(96.dp))
             }
-            DateStepper2(date = date, today = today, onChange = onSelectDate)
+            DateStepper(date = date, today = today, onChange = onSelectDate)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LiquidButton(s.now, { onNow(mode); dismissSheet() }, style = LiquidButtonStyle.Plain, size = LiquidButtonSize.S, contentColor = c.signal)
                 Spacer(Modifier.weight(1f))
@@ -127,7 +127,7 @@ internal fun DateTimePickerSheet2(
 }
 
 @Composable
-private fun DateStepper2(date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit) {
+private fun DateStepper(date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit) {
     val c = NanarDesign.colors
     val s = currentStrings
     val reduced = shouldSnapMotion()
@@ -203,7 +203,7 @@ private class JourneyOptionsDraft(initial: JourneyOptions) {
 }
 
 @Composable
-internal fun JourneyOptionsSheet2(
+internal fun JourneyOptionsSheet(
     initial: JourneyOptions,
     onApply: (JourneyOptions) -> Unit,
     onDismiss: () -> Unit,
@@ -256,10 +256,10 @@ internal fun JourneyOptionsSheet2(
             item(key = "header", contentType = "header") {
                 Text(s.optionsHeading, style = MaterialTheme.typography.headlineSmall, color = c.textPrimary, modifier = Modifier.padding(horizontal = 8.dp))
             }
-            item(key = "access", contentType = "access") { AccessModesCard2(draft, isEn) }
-            item(key = "via_class_discount", contentType = "via_class_discount") { ViaClassDiscountCard2(draft, isEn, onOpenVia) }
-            item(key = "toggles", contentType = "toggles") { RoutingTogglesCard2(draft) }
-            item(key = "extra_transfer", contentType = "extra_transfer") { ExtraTransferCard2(draft) }
+            item(key = "access", contentType = "access") { AccessModesCard(draft, isEn) }
+            item(key = "via_class_discount", contentType = "via_class_discount") { ViaClassDiscountCard(draft, isEn, onOpenVia) }
+            item(key = "toggles", contentType = "toggles") { RoutingTogglesCard(draft) }
+            item(key = "extra_transfer", contentType = "extra_transfer") { ExtraTransferCard(draft) }
         }
     }
     ViaStationPickerHost(draft, stations, searchResults, isSearching, onSearchStations)
@@ -298,22 +298,22 @@ private fun ViaStationPickerHost(
 }
 
 @Composable
-private fun AccessModesCard2(draft: JourneyOptionsDraft, isEn: Boolean) {
+private fun AccessModesCard(draft: JourneyOptionsDraft, isEn: Boolean) {
     val s = currentStrings
     val accessLabel = remember(isEn) { { mode: AccessMode -> if (isEn) mode.labelEn else mode.labelNl } }
     val onFirstMile = remember(draft) { { mode: AccessMode -> draft.firstMile = mode } }
     val onLastMile = remember(draft) { { mode: AccessMode -> draft.lastMile = mode } }
     LiquidCard {
-        OptionLabel2(s.startOption)
+        OptionLabel(s.startOption)
         LiquidSegmented(JourneyOptions.FirstMileChoices, draft.firstMile, accessLabel, onFirstMile)
         Spacer(Modifier.height(12.dp))
-        OptionLabel2(s.endOption)
+        OptionLabel(s.endOption)
         LiquidSegmented(JourneyOptions.LastMileChoices, draft.lastMile, accessLabel, onLastMile)
     }
 }
 
 @Composable
-private fun ViaClassDiscountCard2(
+private fun ViaClassDiscountCard(
     draft: JourneyOptionsDraft,
     isEn: Boolean,
     onPickVia: (Rect?) -> Unit,
@@ -327,7 +327,7 @@ private fun ViaClassDiscountCard2(
     val onSelectClass = remember(draft) { { tc: TravelClass -> draft.travelClass = tc } }
     val onSelectDiscount = remember(draft) { { d: FareDiscount -> draft.discount = d } }
     LiquidCard {
-        OptionLabel2(s.viaStationLabel)
+        OptionLabel(s.viaStationLabel)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -348,16 +348,16 @@ private fun ViaClassDiscountCard2(
             }
         }
         Spacer(Modifier.height(12.dp))
-        OptionLabel2(s.travelClassLabel)
+        OptionLabel(s.travelClassLabel)
         LiquidSegmented(JourneyOptions.TravelClassChoices, draft.travelClass, classLabel, onSelectClass)
         Spacer(Modifier.height(12.dp))
-        OptionLabel2(s.discountLabel)
+        OptionLabel(s.discountLabel)
         LiquidSegmented(JourneyOptions.DiscountChoices, draft.discount, discountLabel, onSelectDiscount)
     }
 }
 
 @Composable
-private fun RoutingTogglesCard2(draft: JourneyOptionsDraft) {
+private fun RoutingTogglesCard(draft: JourneyOptionsDraft) {
     val c = NanarDesign.colors
     val s = currentStrings
     val onShortest = remember(draft) { { v: Boolean -> draft.shortestTravelTime = v } }
@@ -366,35 +366,35 @@ private fun RoutingTogglesCard2(draft: JourneyOptionsDraft) {
     val onAccessible = remember(draft) { { v: Boolean -> draft.accessibleJourney = v } }
     val onStopsNearby = remember(draft) { { v: Boolean -> draft.stopsNearby = v } }
     LiquidCard {
-        OptionToggleRow2(s.routingOptions.shortestTravelTimeTitle, s.routingOptions.shortestTravelTimeSubtitle, draft.shortestTravelTime, onShortest)
+        OptionToggleRow(s.routingOptions.shortestTravelTimeTitle, s.routingOptions.shortestTravelTimeSubtitle, draft.shortestTravelTime, onShortest)
         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.hairline, thickness = 0.75.dp)
-        OptionToggleRow2(s.routingOptions.fewestTransfersTitle, s.routingOptions.fewestTransfersSubtitle, draft.fewestTransfers, onFewest)
+        OptionToggleRow(s.routingOptions.fewestTransfersTitle, s.routingOptions.fewestTransfersSubtitle, draft.fewestTransfers, onFewest)
         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.hairline, thickness = 0.75.dp)
-        OptionToggleRow2(s.routingOptions.leastWalkingTitle, s.routingOptions.leastWalkingSubtitle, draft.leastWalking, onLeastWalk)
+        OptionToggleRow(s.routingOptions.leastWalkingTitle, s.routingOptions.leastWalkingSubtitle, draft.leastWalking, onLeastWalk)
         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.hairline, thickness = 0.75.dp)
-        OptionToggleRow2(s.accessibleTripTitle, s.accessibleTripSubtitle, draft.accessibleJourney, onAccessible)
+        OptionToggleRow(s.accessibleTripTitle, s.accessibleTripSubtitle, draft.accessibleJourney, onAccessible)
         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = c.hairline, thickness = 0.75.dp)
-        OptionToggleRow2(s.stopsNearbyTitle, s.stopsNearbySubtitle, draft.stopsNearby, onStopsNearby)
+        OptionToggleRow(s.stopsNearbyTitle, s.stopsNearbySubtitle, draft.stopsNearby, onStopsNearby)
     }
 }
 
 @Composable
-private fun ExtraTransferCard2(draft: JourneyOptionsDraft) {
+private fun ExtraTransferCard(draft: JourneyOptionsDraft) {
     val s = currentStrings
     val onExtraTransfer = remember(draft) { { mins: Int -> draft.extraTransferMinutes = mins } }
     LiquidCard {
-        OptionLabel2(s.extraTransferLabel)
+        OptionLabel(s.extraTransferLabel)
         LiquidSegmented(JourneyOptions.ExtraTransferChoices, draft.extraTransferMinutes, ExtraTransferLabel, onExtraTransfer)
     }
 }
 
 @Composable
-private fun OptionLabel2(text: String) {
+private fun OptionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = NanarDesign.colors.textPrimary, modifier = Modifier.padding(bottom = 8.dp))
 }
 
 @Composable
-private fun OptionToggleRow2(
+private fun OptionToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,

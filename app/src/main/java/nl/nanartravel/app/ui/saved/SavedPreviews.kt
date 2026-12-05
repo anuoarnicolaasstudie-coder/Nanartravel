@@ -67,8 +67,6 @@ private fun SavedPreviewContent(themeMode: ThemeMode) {
                     LivingCanvas(Modifier.fillMaxSize()) {}
                     SavedScreen(
                         state = state,
-                        themeMode = themeMode,
-                        onCycleTheme = {},
                         showAddSheet = false,
                         onDismissAddSheet = {},
                         onTogglePinned = {},

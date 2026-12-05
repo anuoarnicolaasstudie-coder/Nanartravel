@@ -10,7 +10,6 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +42,7 @@ import nl.nanartravel.app.data.repository.SettingsRepository
 import nl.nanartravel.app.data.repository.TransitRepository
 import nl.nanartravel.app.data.repository.asSavedPlaceStation
 import nl.nanartravel.app.data.repository.toSavedPlace
+import nl.nanartravel.app.ui.common.StationSearchController
 import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.util.minuteTickerFlow
@@ -182,7 +182,16 @@ class PlannerViewModel(
         ),
     )
 
-    private var searchJob: Job? = null
+    private val stationSearch = StationSearchController(
+        scope = viewModelScope,
+        transit = transit,
+        onSearchingChanged = { searching ->
+            queryParams.update { it.copy(isSearchingStations = searching) }
+        },
+        onResults = { results ->
+            queryParams.update { it.copy(stationSearchResults = results, isSearchingStations = false) }
+        },
+    )
     private var searchActionSeq: Long = 0L
     private var lastRecordedAtSearchSeq: Long = -1L
 
@@ -816,21 +825,11 @@ class PlannerViewModel(
     }
 
     /** Waits for a pause in typing, and drops the search before it so a slow answer cannot overwrite a newer one. */
-    fun searchStations(query: String) {
-        searchJob?.cancel()
-        queryParams.update { it.copy(isSearchingStations = query.trim().length >= MIN_SEARCH_LENGTH) }
-        searchJob = viewModelScope.launch {
-            delay(SEARCH_DEBOUNCE_MS)
-            val results = transit.searchStations(query)
-            queryParams.update { it.copy(stationSearchResults = results, isSearchingStations = false) }
-        }
-    }
+    fun searchStations(query: String) = stationSearch.search(query)
 
     private companion object {
         /** Keeps the per-second recalculation cheap, as every page is another search. */
         const val MAX_EXTRA_PAGES = 6
-        const val SEARCH_DEBOUNCE_MS = 250L
-        const val MIN_SEARCH_LENGTH = 2
         const val SAME_PLACE_METERS = 100.0
         const val NEW_START_AFTER_MS = 30 * 60_000L
         const val STALE_POSITION_AFTER_MS = 2 * 60_000L

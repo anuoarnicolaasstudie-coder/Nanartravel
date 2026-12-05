@@ -57,8 +57,6 @@ private fun DeparturesPreviewFrame(themeMode: ThemeMode, disrupted: Boolean = fa
                 CompositionLocalProvider(LocalTabLiquid provides tabLiquid) {
                     DeparturesScreen(
                         state = previewDeparturesState(disrupted),
-                        themeMode = themeMode,
-                        onCycleTheme = {},
                         onSelectStation = {},
                         onSelectModeFilter = {},
                         onRefresh = {},

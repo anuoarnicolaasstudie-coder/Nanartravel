@@ -50,7 +50,7 @@ class DeparturesWidget : AppWidgetProvider() {
             fun draw(state: BoardState) = ids.forEach { id ->
                 manager.updateAppWidget(
                     id,
-                    WidgetKit.responsive(manager, id, BoardViews.SIZES) { size -> BoardViews.render(context, s, theme, state, size) },
+                    WidgetKit.responsive(BoardViews.SIZES) { size -> BoardViews.render(context, s, theme, state, size) },
                 )
             }
             // The board Departures opens on: the last one chosen, else its first built-in station.

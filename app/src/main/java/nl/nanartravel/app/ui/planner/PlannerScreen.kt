@@ -43,7 +43,6 @@ import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.SavedRoute
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.data.repository.displayName
 import nl.nanartravel.app.ui.design.LivingCanvasMood
 import nl.nanartravel.app.ui.design.NanarDesign
@@ -158,8 +157,6 @@ fun PlannerScreen(
     onSelectJourney: (Journey) -> Unit,
     onDismissJourney: () -> Unit,
     modifier: Modifier = Modifier,
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
-    onCycleTheme: () -> Unit = {},
     tripControls: JourneyTripControls = JourneyTripControls(),
     onRefresh: (() -> Unit)? = null,
     onUseCurrentLocation: (Boolean) -> Unit = {},
@@ -340,7 +337,7 @@ fun PlannerScreen(
         tabLiquid = tabLiquid,
         listState = listState,
         viewingContent = {
-            PlannerViewingHeader2(
+            PlannerViewingHeader(
                 nextCommute = state.nextCommute,
                 fallbackFrom = state.fromStation,
                 fallbackTo = state.toStation,
@@ -433,7 +430,7 @@ fun PlannerScreen(
     ) {
         if (state.savedRoutes.isNotEmpty()) {
             item(key = "saved_pills", contentType = "saved_pills") {
-                SavedRoutePillsRow2(state.savedRoutes, state.fromStation.id, state.toStation.id, onSelectSavedRoute)
+                SavedRoutePillsRow(state.savedRoutes, state.fromStation.id, state.toStation.id, onSelectSavedRoute)
             }
         }
         state.frequentRouteRecommendation?.let { recommendation ->
@@ -449,7 +446,7 @@ fun PlannerScreen(
         }
         if (!state.toStation.isBlank) {
             item(key = "results_header", contentType = "section_header") {
-                PlannerSectionHeader2(title = s.travelAdviceHeader(state.journeys.size))
+                PlannerSectionHeader(title = s.travelAdviceHeader(state.journeys.size))
             }
         }
         if (state.journeys.isEmpty()) {
@@ -479,10 +476,10 @@ fun PlannerScreen(
             }
         } else {
             if (state.dataSource == DataSourceStatus.OFFLINE) {
-                item(key = "stale_notice", contentType = "note") { PlannerStaleNotice2(onRefresh, Modifier.animateItem(itemFade, itemPlace, itemFade)) }
+                item(key = "stale_notice", contentType = "note") { PlannerStaleNotice(onRefresh, Modifier.animateItem(itemFade, itemPlace, itemFade)) }
             }
             item(key = "load_earlier", contentType = "pager") {
-                ResultsPagerButton2(s.earlier, Icons.Rounded.KeyboardArrowUp, state.canLoadEarlier, onLoadEarlier, Modifier.animateItem(itemFade, itemPlace, itemFade))
+                ResultsPagerButton(s.earlier, Icons.Rounded.KeyboardArrowUp, state.canLoadEarlier, onLoadEarlier, Modifier.animateItem(itemFade, itemPlace, itemFade))
             }
             itemsIndexed(items = state.journeys, key = { _, j -> j.id }, contentType = { _, _ -> "journey" }) { index, journey ->
                 val bounds = remember(journey.id) { BoundsCapture() }
@@ -507,7 +504,7 @@ fun PlannerScreen(
                         }
                     }
                 }
-                JourneyOptionCard2(
+                JourneyOptionCard(
                     journey = journey,
                     onClick = onCardClick,
                     modifier = Modifier
@@ -518,7 +515,7 @@ fun PlannerScreen(
                 )
             }
             item(key = "load_later", contentType = "pager") {
-                ResultsPagerButton2(s.later, Icons.Rounded.KeyboardArrowDown, state.canLoadLater, onLoadLater, Modifier.animateItem(itemFade, itemPlace, itemFade))
+                ResultsPagerButton(s.later, Icons.Rounded.KeyboardArrowDown, state.canLoadLater, onLoadLater, Modifier.animateItem(itemFade, itemPlace, itemFade))
             }
             if (hasEstimatedFare) {
                 item(key = "fare_note", contentType = "note") {
@@ -593,7 +590,7 @@ private fun PlannerSheetsHost(
         )
     }
     if (sheets.showTimeSheet) {
-        DateTimePickerSheet2(
+        DateTimePickerSheet(
             initialMode = state.timeMode,
             initialMoment = state.queryDateTime,
             today = state.today,
@@ -606,7 +603,7 @@ private fun PlannerSheetsHost(
         )
     }
     if (sheets.showOptionsSheet) {
-        JourneyOptionsSheet2(
+        JourneyOptionsSheet(
             initial = state.options,
             onApply = onApplyOptions,
             onDismiss = { sheets.showOptionsSheet = false },

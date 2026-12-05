@@ -73,7 +73,6 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.StationFacilities
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.repository.DataSourceStatus
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.design.CardShape
 import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.InnerCardShape
@@ -108,11 +107,12 @@ import nl.nanartravel.app.ui.kit.OperatorBadge
 import nl.nanartravel.app.ui.kit.PlatformBadge
 import nl.nanartravel.app.ui.kit.StatusBadge
 import nl.nanartravel.app.ui.kit.captureBounds
+import nl.nanartravel.app.ui.kit.fadingScrollEdges
+import nl.nanartravel.app.ui.kit.fullBleedHorizontal
 import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.pourIn
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
-import nl.nanartravel.app.ui.planner.fadingScrollEdges
 import nl.nanartravel.app.util.hhmm
 
 @Stable
@@ -138,12 +138,9 @@ private class DeparturesSheetState(showStationSearch: Boolean = false) {
 private data class DepartureHeroStatusSpec(val text: String, val ok: Boolean, val severe: Boolean = false)
 
 /** Liquid One UI live departures/arrivals board for the chosen station. */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun DeparturesScreen(
     state: DeparturesUiState,
-    themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     onSelectStation: (Station) -> Unit,
     onSelectModeFilter: (TransitMode?) -> Unit,
     modifier: Modifier = Modifier,
@@ -211,10 +208,10 @@ fun DeparturesScreen(
         canvasFields = canvasFields,
         tabLiquid = tabLiquid,
         viewingContent = {
-            DeparturesHero2(state = state, facilities = stationFacilities)
+            DeparturesHero(state = state, facilities = stationFacilities)
         },
         bottomDock = { collapsed, expand ->
-            DeparturesDock2(
+            DeparturesDock(
                 collapsed = collapsed,
                 onExpand = expand,
                 stations = state.boardStations,
@@ -241,7 +238,7 @@ fun DeparturesScreen(
         }
         if (state.availableModes.size > 1 || state.selectedModeFilter != null) {
             item(key = "mode_filters", contentType = "mode_filters") {
-                ModeFilterRow2(
+                ModeFilterRow(
                     selectedMode = state.selectedModeFilter,
                     availableModes = state.availableModes,
                     onSelectMode = onSelectModeFilter,
@@ -253,7 +250,7 @@ fun DeparturesScreen(
             item(key = "empty", contentType = "empty") {
                 val emptyMod = Modifier.animateItem(itemFade, itemPlace, itemFade)
                 when (state.dataSource) {
-                    DataSourceStatus.LOADING -> LoadingDeparturesList2(s.loadingDepartures, emptyMod)
+                    DataSourceStatus.LOADING -> LoadingDeparturesList(s.loadingDepartures, emptyMod)
                     DataSourceStatus.OFFLINE -> LiquidEmptyState(
                         icon = Icons.Rounded.CloudOff,
                         title = s.offlineTitle,
@@ -272,7 +269,7 @@ fun DeparturesScreen(
             }
         } else if (state.dataSource == DataSourceStatus.OFFLINE) {
             item(key = "stale_notice", contentType = "note") {
-                StaleDataBanner2(onRetry = onRefresh, modifier = Modifier.animateItem(itemFade, itemPlace, itemFade).padding(bottom = 12.dp))
+                StaleDataBanner(onRetry = onRefresh, modifier = Modifier.animateItem(itemFade, itemPlace, itemFade).padding(bottom = 12.dp))
             }
         }
 
@@ -281,10 +278,8 @@ fun DeparturesScreen(
             key = { _, departure -> departure.tripId },
             contentType = { _, _ -> "departure" },
         ) { index, departure ->
-            DepartureRow2(
+            DepartureRow(
                 departure = departure,
-                index = index,
-                count = state.departures.size,
                 loadTrainDetails = loadTrainDetails,
                 modifier = Modifier
                     .animateItem(itemFade, itemPlace, itemFade)
@@ -317,7 +312,7 @@ private fun DeparturesStationSheetHost(
         state.allStations.ifEmpty { state.boardStations }
     }
     val onDismiss = remember(sheets) { { sheets.showStationSearch = false } }
-    DeparturesStationSheet2(
+    DeparturesStationSheet(
         title = s.searchStationPlaceholder,
         stations = stations,
         searchResults = state.stationSearchResults,
@@ -333,7 +328,7 @@ private fun DeparturesStationSheetHost(
 }
 
 @Composable
-private fun DeparturesHero2(
+private fun DeparturesHero(
     state: DeparturesUiState,
     facilities: StationFacilities?,
 ) {
@@ -405,7 +400,7 @@ private fun DeparturesHero2(
             if (spec != null) StatusBadge(text = spec.text, ok = spec.ok, severe = spec.severe)
         }
         if (state.activeDisruptions.isNotEmpty()) {
-            DepartureDisruptionBanner2(
+            DepartureDisruptionBanner(
                 disruptions = state.activeDisruptions,
                 allDisruptions = state.allDisruptions,
                 modifier = Modifier.padding(top = 4.dp),
@@ -415,7 +410,7 @@ private fun DeparturesHero2(
 }
 
 @Composable
-private fun DeparturesDock2(
+private fun DeparturesDock(
     collapsed: Boolean,
     onExpand: () -> Unit,
     stations: List<Station>,
@@ -503,7 +498,7 @@ private fun DeparturesDock2(
 }
 
 @Composable
-private fun ModeFilterRow2(
+private fun ModeFilterRow(
     selectedMode: TransitMode?,
     availableModes: Set<TransitMode>,
     onSelectMode: (TransitMode?) -> Unit,
@@ -541,7 +536,7 @@ private fun ModeFilterRow2(
 }
 
 @Composable
-private fun LoadingDeparturesList2(label: String, modifier: Modifier = Modifier) {
+private fun LoadingDeparturesList(label: String, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -555,7 +550,7 @@ private fun LoadingDeparturesList2(label: String, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun StaleDataBanner2(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun StaleDataBanner(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
     val s = currentStrings
     Row(
@@ -586,19 +581,9 @@ private fun StaleDataBanner2(onRetry: (() -> Unit)?, modifier: Modifier = Modifi
     }
 }
 
-private fun Modifier.fullBleedHorizontal(margin: Dp): Modifier = layout { measurable, constraints ->
-    val extra = (margin * 2).roundToPx()
-    val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + extra))
-    layout((placeable.width - extra).coerceAtLeast(constraints.minWidth), placeable.height) {
-        placeable.place(-extra / 2, 0)
-    }
-}
-
 @Composable
-private fun DepartureRow2(
+private fun DepartureRow(
     departure: Departure,
-    index: Int,
-    count: Int,
     loadTrainDetails: TrainDetailsLoader?,
     modifier: Modifier = Modifier,
 ) {
@@ -805,7 +790,7 @@ private fun DepartureRow2(
             }
         }
         if (detailsEverExpanded && hasRouteDetails) {
-            DepartureDetails2(
+            DepartureDetails(
                 expanded = expanded,
                 departure = departure,
                 load = loadTrainDetails,
