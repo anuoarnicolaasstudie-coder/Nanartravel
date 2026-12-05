@@ -2,8 +2,8 @@ package nl.nanartravel.app.data.repository
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,7 +77,7 @@ class SharedPrefsPlaceStore(context: Context) : PlaceStore {
     private val prefs = context.getSharedPreferences("nanartravel_places", Context.MODE_PRIVATE)
     override fun read(key: String): String? = prefs.getString(key, null)
     override fun write(key: String, value: String?) {
-        prefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+        prefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.commit()
     }
 }
 
@@ -108,7 +108,7 @@ class SavedPlaces(private val store: PlaceStore) {
         save(KEY_HOME, station, _home)
         val kept = _home.value
         if (previousId != null && previousId != kept?.id) pruneLabelIfUnused(previousId)
-        if (kept != null) updateLabel(kept.id, customName)
+        if (kept != null && customName != null) updateLabel(kept.id, customName)
     }
 
     fun setWork(station: Station?, customName: String? = null) {
@@ -116,7 +116,7 @@ class SavedPlaces(private val store: PlaceStore) {
         save(KEY_WORK, station, _work)
         val kept = _work.value
         if (previousId != null && previousId != kept?.id) pruneLabelIfUnused(previousId)
-        if (kept != null) updateLabel(kept.id, customName)
+        if (kept != null && customName != null) updateLabel(kept.id, customName)
     }
 
     fun saveHomePlace(place: SavedPlace?) = setHome(place?.toStation(), place?.customName)
@@ -128,7 +128,7 @@ class SavedPlaces(private val store: PlaceStore) {
         val updated = _extraPlaces.value.filterNot { it.id == kept.id } + kept
         _extraPlaces.value = updated
         persistPlaceList(KEY_EXTRA, updated)
-        updateLabel(kept.id, customName)
+        if (customName != null) updateLabel(kept.id, customName)
     }
 
     fun updateExtraPlace(index: Int, station: Station, customName: String? = null) {
@@ -146,7 +146,7 @@ class SavedPlaces(private val store: PlaceStore) {
         _extraPlaces.value = updated
         persistPlaceList(KEY_EXTRA, updated)
         if (previousId != kept.id) pruneLabelIfUnused(previousId)
-        updateLabel(kept.id, customName)
+        if (customName != null) updateLabel(kept.id, customName)
     }
 
     fun renamePlace(stationId: String, customName: String?) {
@@ -210,24 +210,28 @@ class SavedPlaces(private val store: PlaceStore) {
     private fun loadLabels(): Map<String, String> {
         val raw = store.read(KEY_LABELS) ?: return emptyMap()
         return runCatching {
-            val type = object : TypeToken<Map<String, String>>() {}.type
-            val parsed: Map<String, String>? = gson.fromJson(raw, type)
-            parsed.orEmpty()
-                .mapNotNull { (k, v) ->
+            val obj = JsonParser.parseString(raw).takeIf { it.isJsonObject }?.asJsonObject ?: return emptyMap()
+            buildMap {
+                for ((k, v) in obj.entrySet()) {
                     val key = k.trim()
-                    val value = v.trim()
-                    if (key.isEmpty() || value.isEmpty()) null else key to value
+                    val value = if (v.isJsonPrimitive) v.asString.trim() else ""
+                    if (key.isNotEmpty() && value.isNotEmpty()) put(key, value)
                 }
-                .toMap()
+            }
         }.getOrDefault(emptyMap())
     }
 
     private fun persistLabels(labels: Map<String, String>) {
-        store.write(KEY_LABELS, if (labels.isEmpty()) null else gson.toJson(labels))
+        if (labels.isEmpty()) {
+            store.write(KEY_LABELS, null)
+            return
+        }
+        val obj = JsonObject()
+        labels.forEach { (k, v) -> obj.addProperty(k, v) }
+        store.write(KEY_LABELS, obj.toString())
     }
 
     private companion object {
-        val gson = Gson()
         const val KEY_HOME = "home"
         const val KEY_WORK = "work"
         const val KEY_RECENT = "recent"

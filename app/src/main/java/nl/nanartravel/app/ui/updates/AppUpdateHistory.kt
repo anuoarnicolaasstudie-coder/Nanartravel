@@ -4,6 +4,35 @@ package nl.nanartravel.app.ui.updates
 object AppUpdateHistory {
     val entries: List<AppUpdateEntry> = listOf(
         AppUpdateEntry(
+            versionCode = 49,
+            versionName = "1.0.0-alpha32",
+            headlineNl = "Halte-overzichten voor elk vervoermiddel, betrouwbaardere bustijden & opgeschoonde schermen",
+            headlineEn = "Route stops for every vehicle, honest live status & planner/saved polish",
+            items = listOf(
+                UpdateItem(
+                    kind = UpdateKind.NEW,
+                    titleNl = "Route & tussenstops bij elke bus, tram, metro en trein",
+                    detailNl = "Tik bij Vertrektijden op een vertrek (of het pijltje) om meteen alle aankomende haltes en tijden van dat voertuig te bekijken.",
+                    titleEn = "Stop-by-stop route on every departure",
+                    detailEn = "Tap any bus, tram, metro, or train in Departures to expand its upcoming stops and live times.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Eerlijke live status, wis-knop bestemming & strakkere kaarten",
+                    detailNl = "Bussen zonder live GPS tonen voortaan 'Gepland' in plaats van 'Op tijd', Vertrektijden heeft nu vloeiende One UI-kaarten, en in de Planner wis je de bestemming met één tik op X.",
+                    titleEn = "Honest scheduled vs. live status, clear destination & card polish",
+                    detailEn = "Vehicles without live telemetry now show 'Scheduled' with KV78/OVapi fallback for regional stops, Departures cards match the rounded press glow, and the Planner 'To' field has a quick X clear button.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.FIXED,
+                    titleNl = "Opgeslagen plaatsnamen blijven behouden & rustiger Opgeslagen-tabblad",
+                    detailNl = "Aangepaste plaatsnamen blijven nu bewaard na updates, de Planner start schoon zonder ongevraagde afteltimer en je kunt de storingsmelding-tip op Opgeslagen permanent sluiten.",
+                    titleEn = "Custom place names survive updates & cleaner Saved tab",
+                    detailEn = "Fixed custom place labels resetting on app updates, kept the blank Planner home clean, removed repeated headings on Saved, and made the platform-alerts hint dismissible.",
+                ),
+            ),
+        ),
+        AppUpdateEntry(
             versionCode = 48,
             versionName = "1.0.0-alpha31",
             headlineNl = "Hele knoppen en kaarten veranderen vloeiend in vensters",

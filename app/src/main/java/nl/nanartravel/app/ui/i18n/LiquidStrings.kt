@@ -46,6 +46,11 @@ data class LiquidStrings(
     val savePlaceName: String,
     val savedPlacesSectionTitle: String,
     val stationsSectionTitle: String,
+    val clearDestination: String,
+    val scheduledOnlyLabel: String,
+    val loadingVehicleRoute: String,
+    val vehicleRouteUnavailable: String,
+    val dismissAlertsHint: String,
 )
 
 private val DutchLiquidStrings = LiquidStrings(
@@ -116,7 +121,7 @@ private val DutchLiquidStrings = LiquidStrings(
     addPlace = "Plaats toevoegen",
     editPlace = "Plaats wijzigen",
     chooseExtraPlaceHint = "Kies hieronder een station, halte of adres om op te slaan",
-    savedRoutesSectionTitle = "Opgeslagen reizen",
+    savedRoutesSectionTitle = "Geplande reizen",
     savedRoutesEmptyHint = "Bewaar een geplande reis voor een specifiek tijdstip. Tik op het hartje in een reisadvies en je vindt hem hier terug.",
     myRoutesSectionTitle = "Mijn routes",
     swapRouteDirection = "Richting omdraaien",
@@ -129,6 +134,11 @@ private val DutchLiquidStrings = LiquidStrings(
     savePlaceName = "Opslaan",
     savedPlacesSectionTitle = "Opgeslagen plaatsen",
     stationsSectionTitle = "Stations & haltes",
+    clearDestination = "Bestemming wissen",
+    scheduledOnlyLabel = "Gepland",
+    loadingVehicleRoute = "Route laden…",
+    vehicleRouteUnavailable = "Halteoverzicht niet beschikbaar",
+    dismissAlertsHint = "Melding verbergen",
 )
 
 private val EnglishLiquidStrings = LiquidStrings(
@@ -192,7 +202,7 @@ private val EnglishLiquidStrings = LiquidStrings(
     addPlace = "Add place",
     editPlace = "Edit place",
     chooseExtraPlaceHint = "Pick a station, stop or address below to save it",
-    savedRoutesSectionTitle = "Saved routes",
+    savedRoutesSectionTitle = "Saved trips",
     savedRoutesEmptyHint = "Save a planned route for a specific time. Tap the heart icon in a travel plan and you'll find it here.",
     myRoutesSectionTitle = "My routes",
     swapRouteDirection = "Reverse direction",
@@ -205,6 +215,11 @@ private val EnglishLiquidStrings = LiquidStrings(
     savePlaceName = "Save",
     savedPlacesSectionTitle = "Saved places",
     stationsSectionTitle = "Stations & stops",
+    clearDestination = "Clear destination",
+    scheduledOnlyLabel = "Scheduled",
+    loadingVehicleRoute = "Loading route…",
+    vehicleRouteUnavailable = "Route stops unavailable",
+    dismissAlertsHint = "Dismiss notice",
 )
 
 val AppStrings.liquid: LiquidStrings

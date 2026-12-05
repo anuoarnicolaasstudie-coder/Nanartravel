@@ -55,6 +55,7 @@ import nl.nanartravel.app.data.model.CarriageUnit
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.QuantizedBlurMath
@@ -79,6 +80,7 @@ internal fun DepartureDetails2(
     val unveil = remember(departure.tripId) { Animatable(if (expanded) 1f else 0f) }
     var cachedDetails by remember(departure.tripId) { mutableStateOf<TrainDetails?>(null) }
     var isLoadingDetails by remember(departure.tripId) { mutableStateOf(false) }
+    var hasLoaded by remember(departure.tripId) { mutableStateOf(false) }
 
     LaunchedEffect(expanded, departure.tripId, still) {
         val target = if (expanded) 1f else 0f
@@ -86,9 +88,10 @@ internal fun DepartureDetails2(
     }
 
     LaunchedEffect(expanded, departure.tripId) {
-        if (expanded && cachedDetails == null) {
+        if (expanded && !hasLoaded) {
             isLoadingDetails = true
-            load(departure)?.let { cachedDetails = it }
+            cachedDetails = load(departure)
+            hasLoaded = true
             isLoadingDetails = false
         }
     }
@@ -101,7 +104,7 @@ internal fun DepartureDetails2(
             fadeOut(NanarSprings.calm(still)),
     ) {
         AnimatedContent(
-            targetState = cachedDetails to isLoadingDetails,
+            targetState = Triple(cachedDetails, isLoadingDetails, hasLoaded),
             transitionSpec = {
                 val transform = if (still) {
                     fadeIn(snap()) togetherWith fadeOut(snap())
@@ -120,8 +123,14 @@ internal fun DepartureDetails2(
                 }
             },
             label = "departureDetailsLoaded",
-        ) { (details, loading) ->
-            DepartureExpandedDetailsContent2(details, loading, modifier)
+        ) { (details, loading, loaded) ->
+            DepartureExpandedDetailsContent2(
+                details = details,
+                isLoading = loading,
+                hasLoaded = loaded,
+                isTrain = departure.mode.isTrain,
+                modifier = modifier,
+            )
         }
     }
 }
@@ -130,16 +139,29 @@ internal fun DepartureDetails2(
 private fun DepartureExpandedDetailsContent2(
     details: TrainDetails?,
     isLoading: Boolean,
+    hasLoaded: Boolean,
+    isTrain: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val ls = currentLiquidStrings
     val typo = MaterialTheme.typography
     val stopTimeStyle = remember(typo) { typo.bodySmall.merge(TextStyle(fontFeatureSettings = "tnum")) }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (details == null) {
-            if (isLoading) {
-                Text(s.loadingTrainDetails, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        val emptyDetails = details == null || (details.stops.isEmpty() && details.carriages == null)
+        if (emptyDetails) {
+            when {
+                isLoading -> Text(
+                    text = if (isTrain) s.loadingTrainDetails else ls.loadingVehicleRoute,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary,
+                )
+                hasLoaded -> Text(
+                    text = ls.vehicleRouteUnavailable,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary,
+                )
             }
             return@Column
         }

@@ -245,6 +245,14 @@ class SettingsRepository(
         _lowPowerCommuteMode.value = enabled
     }
 
+    private val _alertsHintDismissed = MutableStateFlow(prefs.getBoolean(KEY_ALERTS_HINT_DISMISSED, false))
+    val alertsHintDismissed: StateFlow<Boolean> = _alertsHintDismissed.asStateFlow()
+
+    fun dismissAlertsHint() {
+        prefs.edit().putBoolean(KEY_ALERTS_HINT_DISMISSED, true).apply()
+        _alertsHintDismissed.value = true
+    }
+
     /** The last search as written by [nl.nanartravel.app.data.local.JourneyCodec], or null for none. */
     val lastFromStationJson: String? get() = prefs.getString(KEY_LAST_FROM, null)
     val lastToStationJson: String? get() = prefs.getString(KEY_LAST_TO, null)
@@ -254,6 +262,10 @@ class SettingsRepository(
             fromJson?.let { putString(KEY_LAST_FROM, it) }
             toJson?.let { putString(KEY_LAST_TO, it) }
         }.apply()
+    }
+
+    fun clearLastToStation() {
+        prefs.edit().remove(KEY_LAST_TO).apply()
     }
 
     /**
@@ -308,6 +320,7 @@ class SettingsRepository(
         const val KEY_NOTIFIED_ALERTS = "notified_alert_keys"
         const val KEY_BOARD_STATION = "board_station"
         const val KEY_LAST_SEEN_UPDATE_VERSION = "last_seen_update_version"
+        const val KEY_ALERTS_HINT_DISMISSED = "alerts_hint_dismissed"
         const val ALERT_KEY_SEPARATOR = "\n"
     }
 }

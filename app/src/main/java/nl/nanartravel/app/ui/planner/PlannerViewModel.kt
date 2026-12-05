@@ -302,7 +302,7 @@ class PlannerViewModel(
             else -> transit.dataSourceForRoute(params.from.id, params.to.id)
         }
 
-        val primaryRoute = savedRoutes.firstOrNull { it.pinned } ?: savedRoutes.firstOrNull()
+        val primaryRoute = if (params.to.isBlank) null else savedRoutes.firstOrNull { it.pinned } ?: savedRoutes.firstOrNull()
         val commuteKey = if (primaryRoute != null) {
             listOf(primaryRoute.id, primaryRoute.from.id, primaryRoute.to.id, nowMinute, params.options, refreshSeq)
         } else {
@@ -434,6 +434,11 @@ class PlannerViewModel(
     /** Applies a change to the search itself, which starts the Eerder/Later paging over. */
     private fun updateSearch(change: (QueryParams) -> QueryParams) {
         queryParams.update { change(it).copy(earlierPages = 0, laterPages = 0) }
+    }
+
+    fun clearToStation() {
+        updateSearch { it.copy(to = Station.Empty, selectedJourney = null) }
+        settings?.clearLastToStation()
     }
 
     fun swapStations() {

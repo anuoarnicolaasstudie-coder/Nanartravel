@@ -168,6 +168,7 @@ fun PlannerScreen(
     onAddExtraPlace: (Station, String?) -> Unit = { _, _ -> },
     onAcceptRouteRecommendation: () -> Unit = {},
     onDismissRouteRecommendation: () -> Unit = {},
+    onClearTo: () -> Unit = {},
     tabLiquid: LiquidState? = LocalTabLiquid.current,
 ) {
     val c = NanarDesign.colors
@@ -390,6 +391,7 @@ fun PlannerScreen(
                         sheets.openPicker(StationPickerTarget.TO, origin, "planner_to", NanarRadii.Small, sourceHandoff = false, host = sheetHost)
                     }
                 },
+                onClearTo = onClearTo,
                 onUseCurrentLocation = remember(requestCurrentLocation) { { requestCurrentLocation(true) } },
                 onQuickSelectPlace = remember(sheets, sheetHost) {
                     { slot, origin ->

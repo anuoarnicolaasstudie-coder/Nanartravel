@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,6 +58,7 @@ import nl.nanartravel.app.ui.i18n.relativeMoment
 import nl.nanartravel.app.ui.journey.JourneyDetailSheet
 import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.LiquidEmptyState
+import nl.nanartravel.app.ui.kit.LiquidIconButton
 import nl.nanartravel.app.ui.kit.LiquidViewingLayout
 import nl.nanartravel.app.ui.kit.LocalLiquidSheetHost
 import nl.nanartravel.app.ui.kit.LocalTabLiquid
@@ -117,6 +119,8 @@ fun SavedScreen(
     onSetHistoryRetention: (RouteHistoryRetention) -> Unit = {},
     onAcceptRouteRecommendation: () -> Unit = {},
     onDismissRouteRecommendation: () -> Unit = {},
+    alertsHintDismissed: Boolean = false,
+    onDismissAlertsHint: () -> Unit = {},
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
@@ -141,7 +145,7 @@ fun SavedScreen(
 
     LiquidViewingLayout(
         title = s.tabSaved,
-        compactTitle = "${s.savedRoutesEyebrow} ($routeCount)",
+        compactTitle = "${s.tabSaved} ($routeCount)",
         modifier = modifier,
         viewingFraction = 0.22f,
         minViewingHeight = 120.dp,
@@ -158,20 +162,20 @@ fun SavedScreen(
             SavedHero(
                 eyebrow = nextTrip?.let { trip ->
                     s.nextSavedTripEyebrow("${trip.journey.from.shortName} → ${trip.journey.to.shortName}")
-                } ?: s.savedRoutesEyebrow,
+                },
                 title = when {
                     nextTrip != null -> s.relativeMoment(nextTrip.journey.departure, today)
                     state.isLoaded -> s.savedRoutesTitle(routeCount)
                     else -> s.tabSaved
                 },
-                statusText = if (!state.isLoaded) {
-                    null
-                } else if (state.alertsEnabledCount > 0) {
-                    s.alertsActive(state.alertsEnabledCount)
-                } else {
-                    s.enableAlertsHint
+                statusText = when {
+                    !state.isLoaded -> null
+                    state.alertsEnabledCount > 0 -> s.alertsActive(state.alertsEnabledCount)
+                    !alertsHintDismissed -> s.enableAlertsHint
+                    else -> null
                 },
                 alertsOk = state.alertsEnabledCount > 0,
+                onDismissAlertsHint = onDismissAlertsHint,
             )
         },
     ) {
@@ -484,20 +488,24 @@ private fun SavedDetailHost(
 
 @Composable
 private fun SavedHero(
-    eyebrow: String,
+    eyebrow: String?,
     title: String,
     statusText: String?,
     alertsOk: Boolean,
+    onDismissAlertsHint: () -> Unit = {},
 ) {
     val c = NanarDesign.colors
+    val ls = currentLiquidStrings
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = c.signal, modifier = Modifier.size(16.dp))
-            Text(eyebrow, style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+        if (eyebrow != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = c.signal, modifier = Modifier.size(16.dp))
+                Text(eyebrow, style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+            }
         }
         Text(
             text = title,
@@ -515,7 +523,26 @@ private fun SavedHero(
             },
             label = "savedHeroStatus",
         ) { status ->
-            if (status != null) StatusBadge(text = status.first, ok = status.second)
+            if (status != null) {
+                if (status.second) {
+                    StatusBadge(text = status.first, ok = true)
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        StatusBadge(text = status.first, ok = false)
+                        LiquidIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = ls.dismissAlertsHint,
+                            onClick = onDismissAlertsHint,
+                            tint = c.textSecondary,
+                            size = 28.dp,
+                            iconSize = 14.dp,
+                        )
+                    }
+                }
+            }
         }
     }
 }

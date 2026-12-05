@@ -50,6 +50,9 @@ interface TransitousApiService {
         @Query("n") count: Int = 30,
     ): TransitousStoptimesResponse
 
+    @GET("api/v1/trip")
+    suspend fun trip(@Query("tripId") tripId: String): TransitousItineraryDto
+
     companion object {
         const val BASE_URL = "https://api.transitous.org/"
 

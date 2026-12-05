@@ -203,4 +203,61 @@ class TransitousMappersTest {
         assertEquals("B", board.single().platform)
         assertEquals("Tram 2", board.single().lineName)
     }
+
+    @Test
+    fun mapStoptimeAndMapLegPropagateRealTimeFlagAndRawTripId() {
+        val stop = Station("stop-1", "Utrecht CS Jaarbeurszijde", "Jaarbeurszijde", isBusStop = true, stopCode = "nl-stop-1")
+        val scheduledBus = TransitousMappers.mapStoptime(
+            TransitousStopEventDto(
+                place = TransitousPlaceDto(scheduledDeparture = "2026-11-05T10:42:00Z", departure = "2026-11-05T10:42:00Z"),
+                mode = "BUS",
+                realTime = false,
+                routeShortName = "28",
+                tripId = "trip-uov-28",
+            ),
+            stop,
+        )!!
+        assertFalse(scheduledBus.isRealTime)
+        assertEquals("trip-uov-28", scheduledBus.rawTripId)
+
+        val scheduledLeg = trainLeg.copy(mode = "BUS", realTime = false, routeShortName = "28")
+        val journey = TransitousMappers.mapItinerary(TransitousItineraryDto(legs = listOf(scheduledLeg)), ut, ehv) { null }!!
+        assertFalse(journey.legs.single().isRealTime)
+    }
+
+    @Test
+    fun mapTripToDetailsSlicesUpcomingStopsForBusDeparture() {
+        val stop = Station("stop-2", "Utrecht, Neude", "Neude", isBusStop = true, stopCode = "stop-neude")
+        val dep = TransitousMappers.mapStoptime(
+            TransitousStopEventDto(
+                place = TransitousPlaceDto(
+                    stopId = "stop-neude",
+                    scheduledDeparture = "2026-11-05T10:10:00Z",
+                    departure = "2026-11-05T10:10:00Z",
+                ),
+                mode = "BUS",
+                realTime = true,
+                routeShortName = "28",
+                tripId = "trip-28",
+            ),
+            stop,
+        )!!
+        val itinerary = TransitousItineraryDto(
+            legs = listOf(
+                TransitousLegDto(
+                    mode = "BUS",
+                    tripId = "trip-28",
+                    from = TransitousPlaceDto(name = "Utrecht Centraal", stopId = "stop-cs", scheduledDeparture = "2026-11-05T10:05:00Z"),
+                    intermediateStops = listOf(
+                        TransitousPlaceDto(name = "Utrecht, Neude", stopId = "stop-neude", scheduledDeparture = "2026-11-05T10:10:00Z"),
+                        TransitousPlaceDto(name = "Stadsschouwburg", stopId = "stop-ssb", scheduledDeparture = "2026-11-05T10:14:00Z", departure = "2026-11-05T10:16:00Z"),
+                    ),
+                    to = TransitousPlaceDto(name = "De Uithof WKZ", stopId = "stop-wkz", scheduledArrival = "2026-11-05T10:25:00Z"),
+                ),
+            ),
+        )
+        val details = TransitousMappers.mapTripToDetails(itinerary, dep)!!
+        assertEquals(listOf("Stadsschouwburg", "De Uithof WKZ"), details.stops.map { it.name })
+        assertEquals(2, details.stops.first().delayMin)
+    }
 }

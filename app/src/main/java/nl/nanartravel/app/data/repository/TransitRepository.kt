@@ -9,6 +9,7 @@ import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.model.TrainDetails
 
 enum class DataSourceStatus(val labelNl: String, val isLive: Boolean) {
     LIVE_NS("Live NS", true),
@@ -120,6 +121,9 @@ interface TransitRepository {
 
     /** Registers a dynamically discovered stop or GPS station so `station(id)` resolves it. */
     fun registerDynamicStation(station: Station) {}
+
+    /** Loads upcoming stops (and carriage info when available) for a tapped departure. */
+    suspend fun departureRouteDetails(departure: Departure): TrainDetails? = null
 }
 
 private val DefaultRefreshEvents = MutableStateFlow(0L)

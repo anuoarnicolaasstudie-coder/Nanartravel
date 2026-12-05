@@ -104,7 +104,13 @@ internal fun JourneySheetHeader(
                         maxLines = 1,
                     )
                 }
-                DelayChip(delayMin = journey.maxDelayMin, showOnTime = true, changeKey = journey.id)
+                val hasRealTime = journey.transitLegs.isEmpty() || journey.transitLegs.any { it.isRealTime }
+                DelayChip(
+                    delayMin = journey.maxDelayMin,
+                    showOnTime = true,
+                    changeKey = journey.id,
+                    isRealTime = hasRealTime,
+                )
             }
             Text(
                 text = metaLine,

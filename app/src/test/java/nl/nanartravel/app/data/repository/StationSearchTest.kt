@@ -6,6 +6,7 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.remote.TransitousApiService
 import nl.nanartravel.app.data.remote.TransitousAreaDto
 import nl.nanartravel.app.data.remote.TransitousGeocodeMatchDto
+import nl.nanartravel.app.data.remote.TransitousItineraryDto
 import nl.nanartravel.app.data.remote.TransitousPlanResponse
 import nl.nanartravel.app.data.remote.TransitousStoptimesResponse
 import org.junit.Assert.assertEquals
@@ -39,6 +40,7 @@ class StationSearchTest {
 
         override suspend fun stoptimes(stopId: String, time: String?, count: Int) = TransitousStoptimesResponse()
         override suspend fun nearbyStoptimes(center: String, radius: Int, count: Int) = TransitousStoptimesResponse()
+        override suspend fun trip(tripId: String) = TransitousItineraryDto()
     }
 
     private fun address(name: String, town: String, lat: Double = 52.0) = TransitousGeocodeMatchDto(

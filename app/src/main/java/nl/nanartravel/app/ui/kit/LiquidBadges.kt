@@ -82,6 +82,7 @@ import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.DutchTransitBrand
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
 import nl.nanartravel.app.ui.i18n.platformLabel
@@ -348,9 +349,15 @@ private fun LivePlatformBadge(
     }
 }
 
-/** Delay chip (`+4 min` / `On time`) using amber <= 3 min and red beyond. */
+/** Delay chip (`+4 min` / `On time` / `Scheduled`) using amber <= 3 min and red beyond. */
 @Composable
-fun DelayChip(delayMin: Int, modifier: Modifier = Modifier, showOnTime: Boolean = false, changeKey: Any? = null) {
+fun DelayChip(
+    delayMin: Int,
+    modifier: Modifier = Modifier,
+    showOnTime: Boolean = false,
+    changeKey: Any? = null,
+    isRealTime: Boolean = true,
+) {
     val shownDelay = delayMin.coerceAtLeast(0)
     val tracker = remember { LiveChangeTracker(changeKey, shownDelay) }
     val hasLiveChange = changeKey != null && tracker.peek(changeKey, shownDelay)
@@ -358,37 +365,45 @@ fun DelayChip(delayMin: Int, modifier: Modifier = Modifier, showOnTime: Boolean 
     if (shownDelay <= 0 && !showOnTime) return
     val reduced = NanarDesign.reducedMotion
     if (!hasLiveChange) {
-        DelayChipText(shownDelay, modifier)
+        DelayChipText(shownDelay, isRealTime, modifier)
     } else {
         AnimatedContent(
-            targetState = shownDelay,
+            targetState = shownDelay to isRealTime,
             transitionSpec = {
                 if (reduced) fadeIn(snap()) togetherWith fadeOut(snap())
                 else fadeIn(NanarSprings.calm()) togetherWith fadeOut(NanarSprings.calm())
             },
             label = "delayChip",
             modifier = modifier,
-        ) { delay -> DelayChipText(delay) }
+        ) { (delay, realTime) -> DelayChipText(delay, realTime) }
     }
 }
 
 @Composable
-private fun DelayChipText(delay: Int, modifier: Modifier = Modifier) {
+private fun DelayChipText(delay: Int, isRealTime: Boolean = true, modifier: Modifier = Modifier) {
+    val c = NanarDesign.colors
     val s = currentStrings
+    val ls = currentLiquidStrings
     val late = delay > 0
     val minor = late && delay <= MINOR_DELAY_MINUTES
     val bg = when {
         minor -> DutchTransitBrand.StatusDelay.copy(alpha = 0.18f)
         late -> DutchTransitBrand.StatusDisruption.copy(alpha = 0.18f)
+        !isRealTime -> c.cardElevated
         else -> DutchTransitBrand.StatusOnTime.copy(alpha = 0.18f)
     }
     val fg = when {
         minor -> DutchTransitBrand.StatusDelay
         late -> DutchTransitBrand.StatusDisruption
+        !isRealTime -> c.textSecondary
         else -> DutchTransitBrand.StatusOnTime
     }
     Text(
-        text = if (late) "+$delay min" else s.onTime,
+        text = when {
+            late -> "+$delay min"
+            isRealTime -> s.onTime
+            else -> ls.scheduledOnlyLabel
+        },
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,
         color = fg,

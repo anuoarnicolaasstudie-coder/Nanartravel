@@ -302,4 +302,26 @@ class PlannerViewModelTest {
         vm.onAppResumed(awayMs = 90_000L)
         assertTrue("Resuming after >= 60s should check freshness even without GPS", planCalls > beforeResume)
     }
+
+    @Test
+    fun clearToStationResetsDestinationAndHidesUnsolicitedNextCommute() = runTest {
+        val dao = FakeSavedRouteDao()
+        val savedRepo = SavedRouteRepository(dao, transit::station)
+        savedRepo.save("ut", "ehv")
+        val vm = PlannerViewModel(
+            transit = transit,
+            savedRepo = savedRepo,
+            nowProvider = { LocalDateTime.of(2026, 11, 4, 8, 30) },
+            enableLiveTicker = false,
+            computeDispatcher = dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        assertNotNull(vm.uiState.value.nextCommute)
+        vm.clearToStation()
+
+        assertTrue(vm.uiState.value.toStation.isBlank)
+        assertTrue(vm.uiState.value.journeys.isEmpty())
+        assertNull(vm.uiState.value.nextCommute)
+    }
 }

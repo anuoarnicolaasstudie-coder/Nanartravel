@@ -27,6 +27,7 @@ import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.model.stationNameKey
 import nl.nanartravel.app.data.remote.NsApiMappers
 import nl.nanartravel.app.data.remote.NsApiService
@@ -102,6 +103,7 @@ class LiveTransitRepository(
     private val tripsCache = ConcurrentHashMap<TripKey, CacheEntry<List<Journey>>>()
     private val departuresCache = ConcurrentHashMap<String, CacheEntry<List<Departure>>>()
     private val arrivalsCache = ConcurrentHashMap<String, CacheEntry<List<Departure>>>()
+    private val tripDetailsCache = ConcurrentHashMap<String, CacheEntry<TrainDetails?>>()
     private val inFlightTrips = ConcurrentHashMap<String, Deferred<List<Journey>?>>()
     private val inFlightBoards = ConcurrentHashMap<String, Deferred<List<Departure>?>>()
     private val inFlightDisruptions = ConcurrentHashMap<String, Deferred<Unit>>()
@@ -814,11 +816,68 @@ class LiveTransitRepository(
             }
         }
         val motisDepartures = fromMotis?.getOrNull()
-        if (!motisDepartures.isNullOrEmpty()) return motisDepartures
+        if (!motisDepartures.isNullOrEmpty()) {
+            return mergeOvApiRealTime(motisDepartures, stopCode, station)
+        }
         val fromOvApi = ovApi?.let { api ->
-            attempt { OvApiService.parseStopDepartures(api.getTpcDepartures(stopCode), station) }
+            attempt { OvApiService.parseStopDepartures(api.getTpcDepartures(ovApiTpc(stopCode)), station) }
         }
         return fromOvApi?.getOrNull() ?: emptyList<Departure>().takeIf { fromMotis?.isSuccess == true }
+    }
+
+    override suspend fun departureRouteDetails(departure: Departure): TrainDetails? = withContext(Dispatchers.IO) {
+        val rawTripId = departure.rawTripId ?: return@withContext null
+        val nowMs = System.currentTimeMillis()
+        tripDetailsCache[departure.tripId]
+            ?.takeIf { nowMs - it.fetchedAtMs < TRIP_DETAILS_TTL_MS }
+            ?.let { return@withContext it.data }
+        val api = transitousApi ?: return@withContext null
+        val itinerary = attempt { api.trip(rawTripId) }.getOrNull() ?: return@withContext null
+        val details = TransitousMappers.mapTripToDetails(itinerary, departure)
+        if (tripDetailsCache.size > MAX_TRIP_DETAILS_CACHE) {
+            tripDetailsCache.entries.removeIf { nowMs - it.value.fetchedAtMs > TRIP_DETAILS_TTL_MS }
+        }
+        tripDetailsCache[departure.tripId] = CacheEntry(details, nowMs)
+        details
+    }
+
+    private suspend fun mergeOvApiRealTime(
+        motisDepartures: List<Departure>,
+        stopCode: String,
+        station: Station,
+    ): List<Departure> {
+        val api = ovApi ?: return motisDepartures
+        if (motisDepartures.none { !it.isRealTime }) return motisDepartures
+        val ovDeps = attempt {
+            OvApiService.parseStopDepartures(api.getTpcDepartures(ovApiTpc(stopCode)), station)
+        }?.getOrNull().orEmpty()
+        if (ovDeps.isEmpty()) return motisDepartures
+        return motisDepartures.map { dep ->
+            if (dep.isRealTime) {
+                dep
+            } else {
+                val match = ovDeps.firstOrNull { ov ->
+                    ov.badgeLabel.equals(dep.badgeLabel, ignoreCase = true) &&
+                        abs(Duration.between(dep.plannedTime, ov.plannedTime).toMinutes()) <= 1
+                }
+                if (match == null) {
+                    dep
+                } else {
+                    dep.copy(
+                        delayMin = match.delayMin,
+                        cancelled = match.cancelled,
+                        isRealTime = true,
+                        platform = match.platform.takeUnless { it == "—" } ?: dep.platform,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun ovApiTpc(stopCode: String): String {
+        if (stopCode.all { it.isDigit() }) return stopCode
+        val tail = stopCode.substringAfterLast('_').substringAfterLast(':')
+        return if (tail.length >= 6 && tail.all { it.isDigit() }) tail else stopCode
     }
 
     /**
@@ -915,6 +974,8 @@ class LiveTransitRepository(
         private const val MAX_BACKOFF_STEPS = 3
         private const val MAX_LAST_RESULTS = 40
         private const val MAX_BOARD_CACHE = 30
+        private const val MAX_TRIP_DETAILS_CACHE = 60
+        private const val TRIP_DETAILS_TTL_MS = 120_000L
         private const val MAX_SEARCHED_STATIONS = 200
         private const val NS_INDEX_TIMEOUT_MS = 4_000L
         private const val STALE_BEFORE_MINUTES = 5L

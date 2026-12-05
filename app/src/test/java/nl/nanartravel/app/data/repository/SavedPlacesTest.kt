@@ -170,4 +170,23 @@ class SavedPlacesTest {
         assertEquals(listOf("legacy-1"), recovered.extraPlaces.value.map { it.id })
         assertEquals(emptyMap<String, String>(), recovered.placeLabels.value)
     }
+
+    @Test
+    fun resavingExistingPlaceWithoutCustomNamePreservesLabelAndLegacyStationJsonDecodes() {
+        val store = MemoryStore()
+        val places = SavedPlaces(store)
+        val home = Station("saved_place_home", "Stationsstraat 107, Sittard", "Stationsstraat 107", location = GeoPoint(51.0, 5.86), isAddress = true)
+        places.setHome(home, customName = "Thuis Sittard")
+        // Updating the place slot without a new customName must not erase the saved custom label.
+        places.setHome(home, customName = null)
+
+        val reopened = SavedPlaces(store)
+        assertEquals("Thuis Sittard", reopened.displayNameFor(home))
+
+        // Legacy StoredStation JSON missing optional/newer fields still decodes cleanly.
+        val legacyJson = """{"id":"legacy-station","name":"Stationsstraat 107, Sittard","shortName":"Stationsstraat 107"}"""
+        val decoded = nl.nanartravel.app.data.local.JourneyCodec.decodeStation(legacyJson)
+        assertEquals("Stationsstraat 107, Sittard", decoded?.name)
+        assertEquals("Stationsstraat 107", decoded?.shortName)
+    }
 }

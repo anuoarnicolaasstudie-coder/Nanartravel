@@ -35,30 +35,35 @@ object JourneyCodec {
 private data class StoredPoint(val lat: Double, val lng: Double)
 
 private data class StoredStation(
-    val id: String,
-    val name: String,
-    val shortName: String,
-    val isBusStop: Boolean,
-    val transferWalkMinutes: Int,
+    val id: String?,
+    val name: String?,
+    val shortName: String?,
+    val isBusStop: Boolean?,
+    val transferWalkMinutes: Int?,
     val location: StoredPoint?,
     // Absent in trips saved by older versions, which then read as false and null.
-    val isCurrentLocation: Boolean,
+    val isCurrentLocation: Boolean?,
     val stopCode: String?,
-    val isAddress: Boolean,
+    val isAddress: Boolean?,
     val nsCode: String?,
 ) {
-    fun toStation() = Station(
-        id = id,
-        name = name,
-        shortName = shortName,
-        isBusStop = isBusStop,
-        transferWalkMinutes = transferWalkMinutes,
-        location = location?.let { GeoPoint(it.lat, it.lng) },
-        isCurrentLocation = isCurrentLocation || id == Station.CURRENT_LOCATION_ID,
-        stopCode = stopCode,
-        isAddress = isAddress,
-        nsCode = nsCode,
-    )
+    fun toStation(): Station {
+        val safeId = id.orEmpty()
+        val safeName = name.orEmpty()
+        val safeShort = shortName?.takeIf { it.isNotEmpty() } ?: safeName.substringBefore(",").trim()
+        return Station(
+            id = safeId,
+            name = safeName,
+            shortName = safeShort,
+            isBusStop = isBusStop ?: false,
+            transferWalkMinutes = transferWalkMinutes ?: 3,
+            location = location?.let { GeoPoint(it.lat, it.lng) },
+            isCurrentLocation = (isCurrentLocation ?: false) || safeId == Station.CURRENT_LOCATION_ID,
+            stopCode = stopCode,
+            isAddress = isAddress ?: false,
+            nsCode = nsCode,
+        )
+    }
 
     companion object {
         fun of(s: Station) = StoredStation(
@@ -99,6 +104,7 @@ private data class StoredLeg(
     val trainType: String? = null,
     val connectionMissed: Boolean = false,
     val cancelled: Boolean = false,
+    val isRealTime: Boolean? = null,
 ) {
     fun toLeg() = JourneyLeg(
         tripId = tripId,
@@ -129,6 +135,7 @@ private data class StoredLeg(
         connectionMissed = connectionMissed,
         cancelled = cancelled,
         trainType = trainType,
+        isRealTime = isRealTime ?: true,
     )
 
     companion object {
@@ -161,6 +168,7 @@ private data class StoredLeg(
             trainType = l.trainType,
             connectionMissed = l.connectionMissed,
             cancelled = l.cancelled,
+            isRealTime = l.isRealTime,
         )
     }
 }

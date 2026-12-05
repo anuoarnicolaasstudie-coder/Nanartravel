@@ -4,6 +4,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.GeoPoint
@@ -11,7 +12,10 @@ import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.model.UpcomingStop
+import nl.nanartravel.app.data.model.stationNameKey
 import nl.nanartravel.app.data.planning.withoutWalksInsideStops
 
 internal object TransitousMappers {
@@ -112,6 +116,8 @@ internal object TransitousMappers {
             note = dto.agencyName,
             cancelled = dto.cancelled == true || dto.tripCancelled == true,
             routeColor = parseRouteColor(dto.routeColor),
+            rawTripId = dto.tripId?.trim()?.takeIf { it.isNotEmpty() },
+            isRealTime = dto.realTime == true,
         )
     }
 
@@ -206,6 +212,7 @@ internal object TransitousMappers {
             operatorName = leg.agencyName?.trim()?.removeSuffix("-eu")?.takeIf { operator == Operator.OTHER && it.isNotEmpty() },
             trainNumber = leg.tripShortName?.trim()?.takeIf { mode.isTrain && it.isNotEmpty() },
             routeColor = if (isAccess) null else parseRouteColor(leg.routeColor),
+            isRealTime = if (isAccess) true else leg.realTime == true,
         )
     }
 
@@ -244,5 +251,70 @@ internal object TransitousMappers {
         "SUBWAY", "METRO" -> TransitMode.METRO
         "REGIONAL_RAIL", "SUBURBAN" -> regionalTrainMode(route)
         else -> TransitMode.INTERCITY
+    }
+
+    private data class MappedTripStop(
+        val stopId: String?,
+        val stop: UpcomingStop,
+    )
+
+    fun mapTripToDetails(itinerary: TransitousItineraryDto, departure: Departure): TrainDetails? {
+        val legs = itinerary.legs.orEmpty()
+        val leg = legs.firstOrNull { !departure.rawTripId.isNullOrBlank() && it.tripId == departure.rawTripId }
+            ?: legs.firstOrNull {
+                val m = mapMode(it.mode, it.routeShortName)
+                m != TransitMode.WALK && m != TransitMode.BIKE
+            }
+            ?: return null
+        val rawPlaces = listOfNotNull(leg.from) + leg.intermediateStops.orEmpty() + listOfNotNull(leg.to)
+        val entries = rawPlaces.mapNotNull { place ->
+            val name = place.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val planned = parseIsoInstant(
+                place.scheduledDeparture ?: place.scheduledArrival ?: place.departure ?: place.arrival,
+            ) ?: return@mapNotNull null
+            val actual = parseIsoInstant(place.departure ?: place.arrival) ?: planned
+            val delay = Duration.between(planned, actual).toMinutes().toInt().coerceAtLeast(0)
+            val platform = place.track?.trim()?.takeIf { it.isNotEmpty() }
+                ?: place.scheduledTrack?.trim()?.takeIf { it.isNotEmpty() }
+            MappedTripStop(
+                stopId = place.stopId?.trim()?.takeIf { it.isNotEmpty() },
+                stop = UpcomingStop(name, planned, delay, platform, place.cancelled == true),
+            )
+        }
+        if (entries.isEmpty()) return null
+        val stops = sliceUpcomingStops(entries, departure)
+        return TrainDetails(stops = stops).takeIf { stops.isNotEmpty() }
+    }
+
+    private fun sliceUpcomingStops(entries: List<MappedTripStop>, departure: Departure): List<UpcomingStop> {
+        val code = departure.station.stopCode
+        val byCode = if (!code.isNullOrBlank()) {
+            entries.withIndex().filter { it.value.stopId == code }
+                .minByOrNull { abs(Duration.between(it.value.stop.plannedTime, departure.plannedTime).toMinutes()) }
+                ?.index
+        } else {
+            null
+        }
+        val targetName = if (departure.station.isCurrentLocation) {
+            departure.note?.substringBefore(" · ")?.trim()
+        } else {
+            departure.station.name
+        }
+        val byName = if (byCode == null && !targetName.isNullOrBlank()) {
+            val key = targetName.stationNameKey()
+            entries.withIndex().filter { it.value.stop.name.stationNameKey() == key }
+                .minByOrNull { abs(Duration.between(it.value.stop.plannedTime, departure.plannedTime).toMinutes()) }
+                ?.index
+        } else {
+            null
+        }
+        val matchIdx = byCode ?: byName
+        if (matchIdx != null) return entries.drop(matchIdx + 1).map { it.stop }
+        val cutoff = departure.plannedTime.minusMinutes(2)
+        val firstAfter = entries.indexOfFirst { !it.stop.plannedTime.isBefore(cutoff) }
+        if (firstAfter < 0) return emptyList()
+        val dropOne = !entries[firstAfter].stop.plannedTime.isAfter(departure.plannedTime.plusMinutes(1))
+        val sliceFrom = if (dropOne) firstAfter + 1 else firstAfter
+        return entries.drop(sliceFrom).map { it.stop }
     }
 }

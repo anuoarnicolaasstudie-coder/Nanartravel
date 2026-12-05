@@ -151,6 +151,7 @@ class LiveTransitCoalescingTest {
                     ),
                 )
             }
+            override suspend fun trip(tripId: String) = TransitousItineraryDto()
         }
         val repo = LiveTransitRepository(nsApi = BaseNsApi(), transitousApi = transitous, apiKeyProvider = { "" })
         val gps1 = Station(Station.CURRENT_LOCATION_ID, "Near me", "Near me", location = GeoPoint(52.080, 5.110), isCurrentLocation = true)

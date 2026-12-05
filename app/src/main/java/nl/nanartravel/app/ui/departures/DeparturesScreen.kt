@@ -74,12 +74,13 @@ import nl.nanartravel.app.data.model.StationFacilities
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.ui.design.CardShape
 import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.InnerCardShape
 import nl.nanartravel.app.ui.design.LivingCanvasMood
 import nl.nanartravel.app.ui.design.NanarDesign
-import nl.nanartravel.app.ui.design.groupedSquircle
 import nl.nanartravel.app.ui.design.resolveCanvasFields
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.serviceMessage
 import nl.nanartravel.app.ui.kit.BoundsCapture
@@ -288,7 +289,7 @@ fun DeparturesScreen(
                 modifier = Modifier
                     .animateItem(itemFade, itemPlace, itemFade)
                     .pourIn(index)
-                    .padding(bottom = if (index < state.departures.lastIndex) 2.dp else 0.dp),
+                    .padding(bottom = if (index < state.departures.lastIndex) 8.dp else 0.dp),
             )
         }
     }
@@ -603,6 +604,7 @@ private fun DepartureRow2(
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val ls = currentLiquidStrings
     val typo = MaterialTheme.typography
     val titleLargeTnum = remember(typo) { typo.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")) }
     val bodySmallTnum = remember(typo) { typo.bodySmall.merge(TextStyle(fontFeatureSettings = "tnum")) }
@@ -640,8 +642,8 @@ private fun DepartureRow2(
         animationSpec = NanarSprings.calm(still),
         label = "depTimeColor",
     )
-    val hasTrainDetails = departure.trainNumber != null && loadTrainDetails != null
-    val canExpand = departure.note != null || departure.via != null || hasTrainDetails
+    val hasRouteDetails = (departure.trainNumber != null || departure.rawTripId != null) && loadTrainDetails != null
+    val canExpand = departure.note != null || departure.via != null || hasRouteDetails
     val onRowClick = remember(canExpand, departure.tripId) {
         if (canExpand) {
             {
@@ -656,7 +658,7 @@ private fun DepartureRow2(
 
     LiquidCard(
         modifier = modifier.fillMaxWidth(),
-        shape = groupedSquircle(index, count),
+        shape = CardShape,
         contentPadding = PaddingValues(0.dp),
         onClick = onRowClick,
     ) {
@@ -713,11 +715,18 @@ private fun DepartureRow2(
                         maxLines = 1,
                     )
                     DelayChip(delayMin = departure.delayMin, changeKey = departure.tripId)
-                } else {
+                } else if (departure.isRealTime) {
                     Text(
                         text = s.onTime,
                         style = MaterialTheme.typography.bodySmall,
                         color = c.onTime,
+                        maxLines = 1,
+                    )
+                } else {
+                    Text(
+                        text = ls.scheduledOnlyLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary,
                         maxLines = 1,
                     )
                 }
@@ -795,7 +804,7 @@ private fun DepartureRow2(
                 }
             }
         }
-        if (detailsEverExpanded && loadTrainDetails != null && departure.trainNumber != null) {
+        if (detailsEverExpanded && hasRouteDetails) {
             DepartureDetails2(
                 expanded = expanded,
                 departure = departure,

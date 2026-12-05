@@ -110,7 +110,7 @@ internal fun ShellTabHost(
                             LiquidTab.DEPARTURES ->
                                 DeparturesTabSlot(departuresVm, container, themeMode, onCycleTheme, tripControls, permissions)
                             LiquidTab.SAVED -> SavedTabSlot(
-                                savedVm, plannerVm, tripsVm, themeMode, onCycleTheme, showAddRouteSheet,
+                                savedVm, plannerVm, tripsVm, container, themeMode, onCycleTheme, showAddRouteSheet,
                                 onDismissAddRouteSheet, addButtonOrigin, requestedTrip, onTripOpened, tripControls,
                                 permissions, onOpenPlanner = onOpenPlanner,
                             )
@@ -164,6 +164,7 @@ private fun PlannerTabSlot(
         onAddExtraPlace = plannerVm::addExtraPlace,
         onAcceptRouteRecommendation = plannerVm::acceptFrequentRouteRecommendation,
         onDismissRouteRecommendation = plannerVm::dismissFrequentRouteRecommendation,
+        onClearTo = plannerVm::clearToStation,
     )
 }
 
@@ -181,15 +182,25 @@ private fun DeparturesTabSlot(
     val loadTrainDetails: TrainDetailsLoader = remember(container) {
         { departure ->
             val number = departure.trainNumber
-            if (number == null) {
-                null
-            } else {
+            val nsDetails = if (number != null) {
                 withContext(Dispatchers.IO) {
                     TrainDetails.of(
                         runCatching { container.trainInfo.getJourney(number) }.getOrNull(),
                         runCatching { container.trainInfo.getComposition(number) }.getOrNull(),
                         departure.station.name,
                     )
+                }
+            } else {
+                null
+            }
+            if (nsDetails != null && nsDetails.stops.isNotEmpty()) {
+                nsDetails
+            } else {
+                val motisDetails = container.transit.departureRouteDetails(departure)
+                when {
+                    nsDetails != null && motisDetails != null -> nsDetails.copy(stops = motisDetails.stops)
+                    nsDetails != null && nsDetails.carriages != null -> nsDetails
+                    else -> motisDetails
                 }
             }
         }
@@ -217,6 +228,7 @@ private fun SavedTabSlot(
     savedVm: SavedViewModel,
     plannerVm: PlannerViewModel,
     tripsVm: ScheduledTripsViewModel,
+    container: AppContainer,
     themeMode: ThemeMode,
     onCycleTheme: () -> Unit,
     showAddSheet: Boolean,
@@ -229,6 +241,7 @@ private fun SavedTabSlot(
     onOpenPlanner: () -> Unit,
 ) {
     val savedState by savedVm.uiState.collectAsStateWithLifecycle()
+    val alertsHintDismissed by container.settings.alertsHintDismissed.collectAsStateWithLifecycle()
     val onTogglePlatformAlerts = remember(savedVm, permissions) {
         { route: nl.nanartravel.app.data.repository.SavedRoute, enabled: Boolean ->
             if (enabled) permissions.requestNotificationPermissionIfNeeded()
@@ -279,6 +292,8 @@ private fun SavedTabSlot(
         onSetHistoryRetention = savedVm::setHistoryRetention,
         onAcceptRouteRecommendation = savedVm::acceptFrequentRouteRecommendation,
         onDismissRouteRecommendation = savedVm::dismissFrequentRouteRecommendation,
+        alertsHintDismissed = alertsHintDismissed,
+        onDismissAlertsHint = container.settings::dismissAlertsHint,
     )
 }
 

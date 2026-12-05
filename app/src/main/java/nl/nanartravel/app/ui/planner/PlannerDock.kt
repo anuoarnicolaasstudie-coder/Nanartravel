@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MyLocation
@@ -114,6 +115,7 @@ internal fun PlannerSearchDock(
     placeLabels: Map<String, String> = emptyMap(),
     onPickFrom: (Rect?) -> Unit,
     onPickTo: (Rect?) -> Unit,
+    onClearTo: () -> Unit = {},
     onUseCurrentLocation: () -> Unit,
     onQuickSelectPlace: (PlaceSlot, Rect?) -> Unit,
     onQuickSelectExtraPlace: (Station) -> Unit = {},
@@ -165,7 +167,7 @@ internal fun PlannerSearchDock(
         expandedContent = {
             ExpandedSearchContent(
                 fromStation, toStation, timeLabel, isCustomTime, options, isSaved, homePlace, workPlace,
-                extraPlaces, placeLabels, onPickFrom, onPickTo, onUseCurrentLocation, onQuickSelectPlace,
+                extraPlaces, placeLabels, onPickFrom, onPickTo, onClearTo, onUseCurrentLocation, onQuickSelectPlace,
                 onQuickSelectExtraPlace, onSwap, onOpenTimeSheet, onOpenOptions, onStepMinutes, onToggleSave,
             )
         },
@@ -186,6 +188,7 @@ private fun ExpandedSearchContent(
     placeLabels: Map<String, String> = emptyMap(),
     onPickFrom: (Rect?) -> Unit,
     onPickTo: (Rect?) -> Unit,
+    onClearTo: () -> Unit = {},
     onUseCurrentLocation: () -> Unit,
     onQuickSelectPlace: (PlaceSlot, Rect?) -> Unit,
     onQuickSelectExtraPlace: (Station) -> Unit = {},
@@ -256,6 +259,7 @@ private fun ExpandedSearchContent(
                     placeholder = currentLiquidStrings.destinationPlaceholder,
                     customLabel = placeLabels[toStation.id],
                     slideDir = -1,
+                    onClear = if (!toStation.isBlank) onClearTo else null,
                     modifier = Modifier.captureBounds(toBounds).morphSource("planner_to", MorphSourceMode.Recess),
                 )
             }
@@ -347,6 +351,7 @@ private fun StationFieldRow2(
     placeholder: String = "",
     customLabel: String? = null,
     slideDir: Int = 1,
+    onClear: (() -> Unit)? = null,
 ) {
     val c = NanarDesign.colors
     val still = shouldSnapMotion()
@@ -394,6 +399,15 @@ private fun StationFieldRow2(
         }
         if (station.isCurrentLocation && station.location == null) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = c.signal, strokeWidth = 2.dp)
+        } else if (!station.isBlank && onClear != null) {
+            LiquidIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = currentLiquidStrings.clearDestination,
+                onClick = onClear,
+                tint = c.textSecondary,
+                size = 32.dp,
+                iconSize = 16.dp,
+            )
         } else {
             Icon(
                 imageVector = stationIcon(station),

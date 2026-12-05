@@ -127,6 +127,8 @@ data class JourneyLeg(
     val routeColor: Long? = null,
     /** Rolling stock family when known (e.g. `ICNG`, `SNG`, `SLT`, `VIRM`). */
     val trainType: String? = null,
+    /** False when live GTFS-RT/KV78 telemetry was not attached (scheduled timetable only). */
+    val isRealTime: Boolean = true,
 ) {
     val actualDeparture: LocalDateTime = plannedDeparture.plusMinutes(departureDelayMin.toLong())
     val actualArrival: LocalDateTime = plannedArrival.plusMinutes(arrivalDelayMin.toLong())
@@ -244,6 +246,10 @@ data class Departure(
     val trainNumber: String? = null,
     /** Line colour from the feed (e.g. Transitous `routeColor`) as an opaque ARGB Long. */
     val routeColor: Long? = null,
+    /** Raw MOTIS tripId for fetching full stop-by-stop vehicle route details (`/api/v1/trip`). */
+    val rawTripId: String? = null,
+    /** False when live GTFS-RT/KV78 telemetry was not attached (scheduled timetable only). */
+    val isRealTime: Boolean = true,
 ) {
     val actualTime: LocalDateTime = plannedTime.plusMinutes(delayMin.toLong())
     val platformChanged: Boolean = platform != plannedPlatform
