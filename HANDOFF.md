@@ -1,18 +1,19 @@
 # Nanartravel — Active Handoff
 
 - **Active branch:** `redesign` (`minSdk 37` / Android 17+)
-- **Current version:** `1.0.0-alpha32` (`versionCode = 49`) — Phase C cleanup targeting `1.0.0-alpha33` (`versionCode = 50`)
+- **Current version:** `1.0.0-alpha33` (`versionCode = 50`) — Phase C cleanup complete
 - **Signing key:** `release.jks` (`CN=Anuoar Nicolaas`, SHA-1 `78:C5:6F:ED:5B:57:87:92:FC:1A:0F:A9:17:F0:7B:F4:B0:1F:40:82`)
 
 ## Open Items (Real-Phone Verification)
 - [ ] **Google Cloud Maps API key restriction:** Add release SHA-1 and restrict key to `Maps SDK for Android` only.
-- [ ] **Real-phone smoke check (`alpha32`/`alpha33`):**
+- [ ] **Real-phone smoke check (`alpha33`):**
   - Tap bus, tram, metro, and train departures to verify all-mode upcoming stops + `Scheduled` vs `On time` badges.
   - Planner: verify blank home (`Where do you want to go?` without unsolicited commute hero) and trailing `X` clear button.
   - Saved & Places: verify renamed places survive an APK upgrade and the alerts hint `X` dismissal persists.
   - Live trip battery & now-bar check (`TripTrackingService`, `AlightingReminders`, widgets).
 
 ## Recent Completed Milestones
+- **Phase C (`1.0.0-alpha33`, 50):** Repo & binary bloat purge (~49 MB untracked/deleted), `AGENTS.md`/`HANDOFF.md` consolidation, `*2` migration suffix & dead-parameter removal, DataStore removal (`SharedPreferences`-only `SettingsRepository`), hot-path `!!` removal in glass/UI, `appScope` injection, and decomposition of `AppStrings`, `LiveTransitRepository` (`StationDirectory`, `DisruptionFeed`), `DeparturesScreen` (`DepartureRow`, `DeparturesHeaderDock`), and `PlannerViewModel` (`PlannerLocationController`).
 - **R29 (`1.0.0-alpha32`, 49):** Departures `CardShape` rows + `8.dp` spacing; all-mode vehicle route plans via `/api/v1/trip` (`TransitousMappers.mapTripToDetails`, `LiveTransitRepository.departureRouteDetails`); `isRealTime` propagation + OVapi/KV78 merge + honest `Scheduled` badge; blank Planner home without unsolicited `nextCommute` + `clearToStation` `X` button; R8-safe `JsonParser`/`JsonObject` label persistence in `SavedPlaces`; Saved copy cleanup + permanently dismissible `alertsHintDismissed`.
 - **R28 (`1.0.0-alpha28`–`alpha31`, 45–48):** Low-power `Modifier.tactile` fix, 11 `GlassThemeStyle` themes, compact `JourneyOptionCard`, cached `LiquidShader`/blur optimization, and unified container-morphing bubble/sheet transitions.
 - **R27 (`1.0.0-alpha27`, 44):** 19-model 3D vehicle fleet (`hero`, `track`, `map2d`, `map3d` `xxxhdpi` sprites) and shared `VehicleModels` resolver.

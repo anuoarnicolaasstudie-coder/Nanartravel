@@ -7,7 +7,7 @@ See [HANDOFF.md](HANDOFF.md) for current version, active open items, and recent 
 - Gemini app handles architecture, planning, and code review; Antigravity executes plans cleanly, verifies builds/tests, updates `HANDOFF.md`, and commits.
 
 ## Hard Rules
-- **Zero hardcoded UI copy:** All NL/EN strings live in `ui/i18n/` (`AppStrings`, `LiquidStrings`, and sibling groups). Currently `AppStrings` is a 245-field `data class` (JVM `copy` limit)—Phase C4 decomposes it; until then keep new copy in `LiquidStrings` or domain sub-objects.
+- **Zero hardcoded UI copy:** All NL/EN strings live in `ui/i18n/` (`AppStrings` composed of `AppStringsSections` + `AppStringsNl`/`AppStringsEn`, plus `LiquidStrings` and sibling groups).
 - **No mock data in production:** `MockTransitRepository` is for tests and `@Preview`s only.
 - **Secrets:** Never print or commit `local.properties` (`NS_API_KEY`, `MAPS_API_KEY`), `keystore.properties`, `release.jks`, or `*.apk`.
 - **Keep `maps-compose` pinned to `8.3.1`:** 8.4.0+ requires Kotlin 2.4 (`gradle/libs.versions.toml` uses Kotlin 2.2.10).

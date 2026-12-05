@@ -4,6 +4,28 @@ package nl.nanartravel.app.ui.updates
 object AppUpdateHistory {
     val entries: List<AppUpdateEntry> = listOf(
         AppUpdateEntry(
+            versionCode = 50,
+            versionName = "1.0.0-alpha33",
+            headlineNl = "Opgeschoonde architectuur, snellere instellingen & minder achtergrondwerk",
+            headlineEn = "Internal cleanup, leaner storage & smoother glass rendering",
+            items = listOf(
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Eenvoudigere opslag van voorkeuren & opgeschoond tekensysteem",
+                    detailNl = "Voorkeuren voor weergave en thema lopen voortaan via één snelle opslaglaag en de teksten zijn overzichtelijk opgesplitst per scherm.",
+                    titleEn = "Unified preferences & cleaner localization",
+                    detailEn = "Consolidated theme and glass preferences onto one synchronous store and decomposed the monolithic strings table by feature.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.FIXED,
+                    titleNl = "Veiligere glaseffecten & gedeelde zoek- en verbindingslogica",
+                    detailNl = "Onveilige null-checks in de vloeibare glaspijplijn verwijderd en dubbele code voor haltes, storingen en locatie netjes gebundeld.",
+                    titleEn = "Null-safe glass pipeline & unified background scopes",
+                    detailEn = "Replaced non-null assertions in hot glass drawing paths, injected the app coroutine scope into repositories, and deduplicated search and location controllers.",
+                ),
+            ),
+        ),
+        AppUpdateEntry(
             versionCode = 49,
             versionName = "1.0.0-alpha32",
             headlineNl = "Halte-overzichten voor elk vervoermiddel, betrouwbaardere bustijden & opgeschoonde schermen",

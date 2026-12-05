@@ -9,7 +9,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -661,52 +660,60 @@ class PlannerViewModel(
         }
     }
 
+    private val locationController by lazy {
+        PlannerLocationController(
+            scope = viewModelScope,
+            locationTracker = locationTracker,
+            defaultFrom = defaultFrom,
+            defaultTo = defaultTo,
+            startAtLocationEnabled = startAtLocationEnabled,
+            locationLabel = { locationLabel },
+            currentEnds = { queryParams.value.let { it.from to it.to } },
+            onStartLocate = { asOrigin, clearDestination, placeholder ->
+                val current = queryParams.value
+                val targetEnd = if (asOrigin) current.from else current.to
+                queryParams.update { state ->
+                    val withOrigin = if (!targetEnd.isCurrentLocation) {
+                        if (asOrigin) state.copy(from = placeholder) else state.copy(to = placeholder)
+                    } else {
+                        state
+                    }
+                    val withDest = if (clearDestination) withOrigin.copy(to = Station.Empty) else withOrigin
+                    withDest.copy(earlierPages = 0, laterPages = 0)
+                }
+            },
+            onApplyPosition = ::applyPosition,
+            onRestoreFallback = { beforeFrom, beforeTo, clearDestination ->
+                queryParams.update { current ->
+                    current.copy(
+                        from = if (current.from.awaitsPosition) beforeFrom else current.from,
+                        to = if (current.to.awaitsPosition || (clearDestination && current.to.isBlank)) beforeTo else current.to,
+                    )
+                }
+            },
+            onSetPlace = ::setPlace,
+            onAddExtraPlace = ::addExtraPlace,
+            onUpdateExtraPlace = ::updateExtraPlace,
+        )
+    }
+
     /**
      * The location chip. Shows the phone's last position at once and a new fix after it, like the start does.
      * @param onUnavailable called when there is no position, which leaves the search as it was.
      */
-    fun useCurrentLocation(asOrigin: Boolean = true, onUnavailable: () -> Unit = {}) {
-        val tracker = locationTracker
-        if (tracker == null) {
-            onUnavailable()
-            return
-        }
-        locatingJob?.cancel()
-        locate(tracker, asOrigin, onUnavailable)
-    }
+    fun useCurrentLocation(asOrigin: Boolean = true, onUnavailable: () -> Unit = {}) =
+        locationController.useCurrentLocation(asOrigin, onUnavailable)
 
     /** Resolves GPS and stores the resulting address as Home or Work. */
-    fun useCurrentLocationForPlace(slot: PlaceSlot, customName: String? = null, onUnavailable: () -> Unit = {}) {
-        val labelPrefix = locationLabel
-        viewModelScope.launch {
-            val resolved = locationTracker?.refreshLocation(labelPrefix)
-            if (resolved == null) {
-                onUnavailable()
-                return@launch
-            }
-            setPlace(slot, resolved, customName)
-        }
-    }
+    fun useCurrentLocationForPlace(slot: PlaceSlot, customName: String? = null, onUnavailable: () -> Unit = {}) =
+        locationController.useCurrentLocationForPlace(slot, customName, onUnavailable)
 
     /** Resolves GPS and adds or updates a saved extra place. */
     fun useCurrentLocationForExtraPlace(
         editIndex: Int? = null,
         customName: String? = null,
         onUnavailable: () -> Unit = {},
-    ) {
-        val labelPrefix = locationLabel
-        viewModelScope.launch {
-            val resolved = locationTracker?.refreshLocation(labelPrefix)
-            if (resolved == null) {
-                onUnavailable()
-                return@launch
-            }
-            if (editIndex != null) updateExtraPlace(editIndex, resolved, customName) else addExtraPlace(resolved, customName)
-        }
-    }
-
-    private var startedAtLocation = false
-    private var locatingJob: Job? = null
+    ) = locationController.useCurrentLocationForExtraPlace(editIndex, customName, onUnavailable)
 
     /**
      * Opens the search at the GPS position, as the traveller is most likely leaving from where they are. The phone's
@@ -716,64 +723,11 @@ class PlannerViewModel(
      * Runs once per app start. [again] is for coming back after a long time away.
      * @param onUnavailable called when no position was found, which puts the search back as it was.
      */
-    fun startAtCurrentLocation(again: Boolean = false, onUnavailable: () -> Unit = {}) {
-        val tracker = locationTracker ?: return
-        if (startedAtLocation && !again) return
-        startedAtLocation = true
-        if (!startAtLocationEnabled() || !tracker.hasPermission() || locatingJob?.isActive == true) return
-        locate(tracker, asOrigin = true, onUnavailable = onUnavailable, clearDestination = true)
-    }
-
-    /**
-     * Puts the GPS position at one end of the search. Until the phone knows where it is, that end is a placeholder
-     * and the list shows its loading cards. Without any position the end goes back to what it was.
-     */
-    private fun locate(
-        tracker: LocationTracker,
-        asOrigin: Boolean,
-        onUnavailable: () -> Unit,
-        clearDestination: Boolean = false,
-    ) {
-        val label = locationLabel
-        val initial = queryParams.value
-        val before = if (asOrigin) initial.from else initial.to
-        val beforeFrom = initial.from.takeUnless { it.isCurrentLocation || it.isBlank } ?: defaultFrom
-        val beforeTo = initial.to.takeUnless { it.isCurrentLocation } ?: defaultTo
-        locatingJob = viewModelScope.launch {
-            if (!before.isCurrentLocation || clearDestination) {
-                val placeholder = Station(Station.CURRENT_LOCATION_ID, label, label, isCurrentLocation = true)
-                queryParams.update { current ->
-                    val withOrigin = if (!before.isCurrentLocation) {
-                        if (asOrigin) current.copy(from = placeholder) else current.copy(to = placeholder)
-                    } else {
-                        current
-                    }
-                    val withDest = if (clearDestination) withOrigin.copy(to = Station.Empty) else withOrigin
-                    withDest.copy(earlierPages = 0, laterPages = 0)
-                }
-            }
-            val quick = tracker.lastKnown(label)
-            if (quick != null) applyPosition(quick)
-            val fresh = tracker.freshLocation(label)
-            when {
-                fresh != null -> applyPosition(if (fresh.isNear(quick)) fresh.copy(location = quick?.location) else fresh)
-                quick == null -> {
-                    queryParams.update { current ->
-                        current.copy(
-                            from = if (current.from.awaitsPosition) beforeFrom else current.from,
-                            to = if (current.to.awaitsPosition || (clearDestination && current.to.isBlank)) beforeTo else current.to,
-                        )
-                    }
-                    onUnavailable()
-                }
-            }
-        }
-    }
+    fun startAtCurrentLocation(again: Boolean = false, onUnavailable: () -> Unit = {}) =
+        locationController.startAtCurrentLocation(again, onUnavailable)
 
     /** For a start that already says where to go: a reminder or a shortcut. The search is then left alone. */
-    fun skipStartAtCurrentLocation() {
-        startedAtLocation = true
-    }
+    fun skipStartAtCurrentLocation() = locationController.skipStartAtCurrentLocation()
 
     /** Puts a new position in whichever end of the search is the GPS position. */
     private fun applyPosition(position: Station) {
@@ -791,12 +745,6 @@ class PlannerViewModel(
         }
     }
 
-    private fun Station.isNear(other: Station?): Boolean {
-        val here = location ?: return false
-        val there = other?.location ?: return false
-        return here.distanceMetersTo(there) <= SAME_PLACE_METERS
-    }
-
     /**
      * Back on screen after [awayMs]. After a long time it is a new start: from here, leaving now. After a shorter
      * break, refreshes GPS if used and triggers a cache-respecting live check for the displayed route.
@@ -810,10 +758,7 @@ class PlannerViewModel(
             return
         }
         if (tracker != null && awayMs >= STALE_POSITION_AFTER_MS && (params.from.isCurrentLocation || params.to.isCurrentLocation)) {
-            if (locatingJob?.isActive != true) {
-                val label = locationLabel
-                locatingJob = viewModelScope.launch { tracker.refreshLocation(label)?.let(::applyPosition) }
-            }
+            locationController.refreshIfActive()
         }
         if (awayMs >= STALE_RESULTS_AFTER_MS && !params.from.isBlank && !params.to.isBlank &&
             !params.from.awaitsPosition && !params.to.awaitsPosition
@@ -830,7 +775,6 @@ class PlannerViewModel(
     private companion object {
         /** Keeps the per-second recalculation cheap, as every page is another search. */
         const val MAX_EXTRA_PAGES = 6
-        const val SAME_PLACE_METERS = 100.0
         const val NEW_START_AFTER_MS = 30 * 60_000L
         const val STALE_POSITION_AFTER_MS = 2 * 60_000L
         const val STALE_RESULTS_AFTER_MS = 60_000L

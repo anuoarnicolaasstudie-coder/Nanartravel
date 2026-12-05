@@ -10,789 +10,283 @@ enum class AppLanguage(val code: String, val label: String) {
 }
 
 @Immutable
-data class AppStrings(
-    val language: AppLanguage,
-    val tabPlanner: String,
-    val tabDepartures: String,
-    val tabSaved: String,
-    val tabSettings: String,
-    val fromLabel: String,
-    val toLabel: String,
-    val swapLabel: String,
-    val saveRouteLabel: String,
-    val routeSavedLabel: String,
-    val startOption: String,
-    val endOption: String,
-    val optionsTitle: String,
-    val optionsHeading: String,
-    val accessibleTripTitle: String,
-    val accessibleTripSubtitle: String,
-    val stopsNearbyTitle: String,
-    val stopsNearbySubtitle: String,
-    val extraTransferLabel: String,
-    val cancel: String,
-    val apply: String,
-    val now: String,
-    val ok: String,
-    val earlier: String,
-    val later: String,
-    val travelAdviceHeader: (Int) -> String,
-    val noJourneysTitle: String,
-    val noJourneysMessage: String,
-    val directConnection: String,
-    val transfersCount: (Int, String?) -> String,
-    val estimatedFareNote: String,
-    val currentLocation: String,
-    val useCurrentLocation: String,
-    val pickOriginTitle: String,
-    val pickDestinationTitle: String,
-    val searchStationPlaceholder: String,
-    val trainStationSubtitle: String,
-    val busTramStopSubtitle: String,
-    val nextTripPrefix: String,
-    val inPrefix: String,
-    val leaveInPrefix: String,
-    val onTime: String,
-    val noDelaysOnRoute: String,
-    val platformChangedBadge: String,
-    val stepByStepTitle: String,
-    val reminderTitle: String,
-    val reminderSavesTripHint: String,
-    val reminderTooSoonHint: String,
-    val reminderOff: String,
-    val transferAlertsTitle: String,
-    val transferAlertsSubtitle: String,
-    val testReminderButton: String,
-    val navigateInGoogleMaps: String,
-    val showRoute: String,
-    val toYourDestination: String,
-    val towardsPrefix: String,
-    /** How many stops are passed, and whether they are train stations. */
-    val intermediateStopsLabel: (Int, Boolean) -> String,
-    val transferAtPrefix: String,
-    val allModesFilter: String,
-    val liveDeparturesEyebrow: (String) -> String,
-    val allDeparturesOnTime: String,
-    val noDeparturesTitle: String,
-    val noDeparturesMessage: String,
-    val savedRoutesEyebrow: String,
-    val savedRoutesTitle: (Int) -> String,
-    val myScheduledTripsHeader: String,
-    val routesHeader: String,
-    val noSavedRoutesTitle: String,
-    val noSavedRoutesMessage: String,
-    val platformAlertsTitle: String,
-    val platformAlertsEnabledSub: String,
-    val platformAlertsDisabledSub: String,
-    val addFavoriteRouteTitle: String,
-    val pinInPlannerLabel: String,
-    val saveRouteButton: String,
-    val settingsTitle: String,
-    val languageSectionTitle: String,
-    val themeSectionTitle: String,
-    val notificationsSectionTitle: String,
-    val commuteDefaultsSectionTitle: String,
-    val disruptionWarningsTitle: String,
-    val disruptionWarningsSubtitle: String,
-    val defaultWalkingSpeedLabel: String,
-    val disruptionsBannerTitle: (Int) -> String,
-    val replacementBusLabel: String,
-    val expectedDurationLabel: String,
-    val hourUnit: String,
-    val platformWord: String,
-    val stopWord: String,
-    val today: String,
-    val tomorrow: String,
-    val unknownDestination: String,
-    val durationUnknown: String,
-    val cancelledLabel: String,
-    val back: String,
-    val close: String,
-    val toWord: String,
-    val arrivalLabel: String,
-    val hourLabel: String,
-    val minuteLabel: String,
-    val previousDay: String,
-    val nextDay: String,
-    val wheelOneLower: String,
-    val wheelOneHigher: String,
-    val fifteenMinutesEarlier: String,
-    val fifteenMinutesLater: String,
-    val chooseDateTime: String,
-    val nsNotice: (String) -> String,
-    val delayAndPlatformChange: (Int) -> String,
-    val delayOnRoute: (Int) -> String,
-    val platformChangeOnRoute: String,
-    val platformChangedFrom: (String, String) -> String,
-    val crowdLabel: String,
-    val saveTrip: String,
-    val removeSavedTrip: String,
-    val directShort: String,
-    val transfersShort: (Int) -> String,
-    val expanded: String,
-    val collapsed: String,
-    val transferWalkSummary: (Int, Long) -> String,
-    val walkingTime: (Int) -> String,
-    val tightTransfer: String,
-    val missedConnection: String,
-    val nextSavedTripEyebrow: (String) -> String,
-    val pinToPlannerHint: String,
-    val homeLabel: String,
-    val workLabel: String,
-    val setHome: String,
-    val setWork: String,
-    val chooseHomeHint: String,
-    val chooseWorkHint: String,
-    val searchHomePlaceholder: String,
-    val searchWorkPlaceholder: String,
-    val clearSavedPlace: String,
-    val expandPlanner: String,
-    val recentPlacesHeader: String,
-    val allStationsHeader: String,
-    val clearPlace: String,
-    val placesSectionTitle: String,
-    val searchingPlaces: String,
-    val noPlacesFound: String,
-    val showMore: String,
-    val aboutSectionTitle: String,
-    val versionLabel: (String, Int) -> String,
-    val backgroundLimitTitle: String,
-    val backgroundLimitBody: String,
-    val openSettingsLabel: String,
-    val crashReportTitle: String,
-    val crashReportBody: String,
-    val shareCrashReport: String,
-    val clearCrashReport: String,
-    val dataSourcesBody: String,
-    val transitousSourcesLink: String,
-    val openStreetMapLink: String,
-    val smoothTransfer: String,
-    val relaxedTransfer: (Long) -> String,
-    val toPlace: (String) -> String,
-    val showRouteOnMap: String,
-    val exactAlarmHint: String,
-    val exactAlarmButton: String,
-    val expandMap: String,
-    val schematicMap: String,
-    val noMapsApp: String,
-    val alertsActive: (Int) -> String,
-    val enableAlertsHint: String,
-    val openInPlanner: String,
-    val showItinerary: String,
-    val pin: String,
-    val unpin: String,
-    val deleteRoute: String,
-    val alertsForRoute: (String) -> String,
-    val deleteTrip: String,
-    val tripReminderSummary: (Int) -> String,
-    val transferAlertsOn: String,
-    val noReminder: String,
-    val platformChangesAtStation: (Int) -> String,
-    val delayedDepartures: (Int) -> String,
-    val cancelledDepartures: (Int) -> String,
-    val addRouteLabel: String,
-    val routesWithAlerts: (Int) -> String,
-    val platformChangeTitle: (String) -> String,
-    /** Line, direction, planned time, new platform, old platform. */
-    val platformChangeText: (String, String, String, String, String) -> String,
-    val dismissAlert: String,
-    val notificationsOff: String,
-    val channelPlatformName: String,
-    val channelPlatformDesc: String,
-    val channelReminderName: String,
-    val channelReminderDesc: String,
-    /** How long until leaving, and the route. */
-    val leaveInTitle: (String, String) -> String,
-    /** Line, direction, time, platform or null. */
-    val boardingSentence: (String, String, String, String?) -> String,
-    /** The stretch, such as "6 min (400m) walk", and the stop it leads to. */
-    val accessSentence: (String, String) -> String,
-    val transferSoonTitle: (String) -> String,
-    val channelTripName: String,
-    val channelTripDesc: String,
-    val startTrip: String,
-    val stopTrip: String,
-    val tripGoToStopTitle: (String) -> String,
-    val tripBoardTitle: (String, String) -> String,
-    val tripTransferTitle: (String) -> String,
-    val tripMovingTitle: (String, String) -> String,
-    val tripWalkTitle: (String) -> String,
-    /** Stop, time and platform or null. */
-    val tripGetOffText: (String, String, String?) -> String,
-    val tripArrivedTitle: String,
-    val replanFrom: (String) -> String,
-    val nearMe: String,
-    val callsAtHeader: String,
-    /** Carriages, and the length in metres or null. */
-    val carriagesLabel: (Int, Int?) -> String,
-    val shorterTrain: String,
-    val facilityLabels: Map<String, String>,
-    val loadingTrainDetails: String,
-    val locationUnavailable: String,
-    val allowLocationInSettings: String,
-    val startAtLocationTitle: String,
-    val startAtLocationSubtitle: String,
-    val addressSubtitle: String,
-    val loadingJourneys: String,
-    val loadingDepartures: String,
-    val loadingLiveTimes: String,
-    val offlineTitle: String,
-    val offlineMessage: String,
-    val offlineStatus: String,
-    val staleDataNotice: String,
-    val retry: String,
-    val ovFietsStock: (Int) -> String,
-    val allDisruptionsButton: (Int) -> String,
-    val allDisruptionsSheetTitle: String,
-    val viaStationLabel: String,
-    val chooseViaStation: String,
-    val clearViaStation: String,
-    val travelClassLabel: String,
-    val discountLabel: String,
-    val shareTrip: String,
-    val addToCalendar: String,
-    val arrivalsBoardLabel: String,
-    val departuresBoardLabel: String,
-    val mapOverview2d: String,
-    val mapChase3d: String,
-    val mapTitle: String,
-    val mapShowLegs: String,
-    val mapHideLegs: String,
-    val effects: EffectsStrings,
-    val lowPowerChipOn: String,
-    val lowPowerChipOff: String,
-    val lowPowerChipOs: String,
-)
+class AppStrings(
+    val common: CommonStrings,
+    val planner: PlannerStrings,
+    val departures: DeparturesStrings,
+    val saved: SavedStrings,
+    val settings: SettingsStrings,
+    val journey: JourneyStrings,
+    val alerts: AlertsStrings,
+) {
+    val language: AppLanguage get() = common.language
+    val tabPlanner: String get() = common.tabPlanner
+    val tabDepartures: String get() = common.tabDepartures
+    val tabSaved: String get() = common.tabSaved
+    val tabSettings: String get() = common.tabSettings
+    val fromLabel: String get() = planner.fromLabel
+    val toLabel: String get() = planner.toLabel
+    val swapLabel: String get() = planner.swapLabel
+    val saveRouteLabel: String get() = planner.saveRouteLabel
+    val routeSavedLabel: String get() = planner.routeSavedLabel
+    val startOption: String get() = planner.startOption
+    val endOption: String get() = planner.endOption
+    val optionsTitle: String get() = planner.optionsTitle
+    val optionsHeading: String get() = planner.optionsHeading
+    val accessibleTripTitle: String get() = planner.accessibleTripTitle
+    val accessibleTripSubtitle: String get() = planner.accessibleTripSubtitle
+    val stopsNearbyTitle: String get() = planner.stopsNearbyTitle
+    val stopsNearbySubtitle: String get() = planner.stopsNearbySubtitle
+    val extraTransferLabel: String get() = planner.extraTransferLabel
+    val cancel: String get() = common.cancel
+    val apply: String get() = common.apply
+    val now: String get() = common.now
+    val ok: String get() = common.ok
+    val earlier: String get() = planner.earlier
+    val later: String get() = planner.later
+    val travelAdviceHeader: (Int) -> String get() = planner.travelAdviceHeader
+    val noJourneysTitle: String get() = planner.noJourneysTitle
+    val noJourneysMessage: String get() = planner.noJourneysMessage
+    val directConnection: String get() = planner.directConnection
+    val transfersCount: (Int, String?) -> String get() = planner.transfersCount
+    val estimatedFareNote: String get() = planner.estimatedFareNote
+    val currentLocation: String get() = common.currentLocation
+    val useCurrentLocation: String get() = common.useCurrentLocation
+    val pickOriginTitle: String get() = planner.pickOriginTitle
+    val pickDestinationTitle: String get() = planner.pickDestinationTitle
+    val searchStationPlaceholder: String get() = planner.searchStationPlaceholder
+    val trainStationSubtitle: String get() = planner.trainStationSubtitle
+    val busTramStopSubtitle: String get() = planner.busTramStopSubtitle
+    val nextTripPrefix: String get() = planner.nextTripPrefix
+    val inPrefix: String get() = planner.inPrefix
+    val leaveInPrefix: String get() = planner.leaveInPrefix
+    val onTime: String get() = planner.onTime
+    val noDelaysOnRoute: String get() = planner.noDelaysOnRoute
+    val platformChangedBadge: String get() = planner.platformChangedBadge
+    val stepByStepTitle: String get() = journey.stepByStepTitle
+    val reminderTitle: String get() = alerts.reminderTitle
+    val reminderSavesTripHint: String get() = alerts.reminderSavesTripHint
+    val reminderTooSoonHint: String get() = alerts.reminderTooSoonHint
+    val reminderOff: String get() = alerts.reminderOff
+    val transferAlertsTitle: String get() = alerts.transferAlertsTitle
+    val transferAlertsSubtitle: String get() = alerts.transferAlertsSubtitle
+    val testReminderButton: String get() = alerts.testReminderButton
+    val navigateInGoogleMaps: String get() = journey.navigateInGoogleMaps
+    val showRoute: String get() = journey.showRoute
+    val toYourDestination: String get() = journey.toYourDestination
+    val towardsPrefix: String get() = journey.towardsPrefix
+    val intermediateStopsLabel: (Int, Boolean) -> String get() = journey.intermediateStopsLabel
+    val transferAtPrefix: String get() = journey.transferAtPrefix
+    val allModesFilter: String get() = departures.allModesFilter
+    val liveDeparturesEyebrow: (String) -> String get() = departures.liveDeparturesEyebrow
+    val allDeparturesOnTime: String get() = departures.allDeparturesOnTime
+    val noDeparturesTitle: String get() = departures.noDeparturesTitle
+    val noDeparturesMessage: String get() = departures.noDeparturesMessage
+    val savedRoutesEyebrow: String get() = saved.savedRoutesEyebrow
+    val savedRoutesTitle: (Int) -> String get() = saved.savedRoutesTitle
+    val myScheduledTripsHeader: String get() = saved.myScheduledTripsHeader
+    val routesHeader: String get() = saved.routesHeader
+    val noSavedRoutesTitle: String get() = saved.noSavedRoutesTitle
+    val noSavedRoutesMessage: String get() = saved.noSavedRoutesMessage
+    val platformAlertsTitle: String get() = settings.platformAlertsTitle
+    val platformAlertsEnabledSub: String get() = settings.platformAlertsEnabledSub
+    val platformAlertsDisabledSub: String get() = settings.platformAlertsDisabledSub
+    val addFavoriteRouteTitle: String get() = saved.addFavoriteRouteTitle
+    val pinInPlannerLabel: String get() = saved.pinInPlannerLabel
+    val saveRouteButton: String get() = saved.saveRouteButton
+    val settingsTitle: String get() = settings.settingsTitle
+    val languageSectionTitle: String get() = settings.languageSectionTitle
+    val themeSectionTitle: String get() = settings.themeSectionTitle
+    val notificationsSectionTitle: String get() = settings.notificationsSectionTitle
+    val commuteDefaultsSectionTitle: String get() = settings.commuteDefaultsSectionTitle
+    val disruptionWarningsTitle: String get() = settings.disruptionWarningsTitle
+    val disruptionWarningsSubtitle: String get() = settings.disruptionWarningsSubtitle
+    val defaultWalkingSpeedLabel: String get() = settings.defaultWalkingSpeedLabel
+    val disruptionsBannerTitle: (Int) -> String get() = departures.disruptionsBannerTitle
+    val replacementBusLabel: String get() = departures.replacementBusLabel
+    val expectedDurationLabel: String get() = departures.expectedDurationLabel
+    val hourUnit: String get() = common.hourUnit
+    val platformWord: String get() = common.platformWord
+    val stopWord: String get() = common.stopWord
+    val today: String get() = common.today
+    val tomorrow: String get() = common.tomorrow
+    val unknownDestination: String get() = departures.unknownDestination
+    val durationUnknown: String get() = departures.durationUnknown
+    val cancelledLabel: String get() = departures.cancelledLabel
+    val back: String get() = common.back
+    val close: String get() = common.close
+    val toWord: String get() = common.toWord
+    val arrivalLabel: String get() = planner.arrivalLabel
+    val hourLabel: String get() = planner.hourLabel
+    val minuteLabel: String get() = planner.minuteLabel
+    val previousDay: String get() = planner.previousDay
+    val nextDay: String get() = planner.nextDay
+    val wheelOneLower: String get() = planner.wheelOneLower
+    val wheelOneHigher: String get() = planner.wheelOneHigher
+    val fifteenMinutesEarlier: String get() = planner.fifteenMinutesEarlier
+    val fifteenMinutesLater: String get() = planner.fifteenMinutesLater
+    val chooseDateTime: String get() = planner.chooseDateTime
+    val nsNotice: (String) -> String get() = journey.nsNotice
+    val delayAndPlatformChange: (Int) -> String get() = journey.delayAndPlatformChange
+    val delayOnRoute: (Int) -> String get() = journey.delayOnRoute
+    val platformChangeOnRoute: String get() = journey.platformChangeOnRoute
+    val platformChangedFrom: (String, String) -> String get() = journey.platformChangedFrom
+    val crowdLabel: String get() = journey.crowdLabel
+    val saveTrip: String get() = journey.saveTrip
+    val removeSavedTrip: String get() = journey.removeSavedTrip
+    val directShort: String get() = journey.directShort
+    val transfersShort: (Int) -> String get() = journey.transfersShort
+    val expanded: String get() = common.expanded
+    val collapsed: String get() = common.collapsed
+    val transferWalkSummary: (Int, Long) -> String get() = journey.transferWalkSummary
+    val walkingTime: (Int) -> String get() = journey.walkingTime
+    val tightTransfer: String get() = journey.tightTransfer
+    val missedConnection: String get() = journey.missedConnection
+    val nextSavedTripEyebrow: (String) -> String get() = saved.nextSavedTripEyebrow
+    val pinToPlannerHint: String get() = saved.pinToPlannerHint
+    val homeLabel: String get() = planner.homeLabel
+    val workLabel: String get() = planner.workLabel
+    val setHome: String get() = planner.setHome
+    val setWork: String get() = planner.setWork
+    val chooseHomeHint: String get() = planner.chooseHomeHint
+    val chooseWorkHint: String get() = planner.chooseWorkHint
+    val searchHomePlaceholder: String get() = planner.searchHomePlaceholder
+    val searchWorkPlaceholder: String get() = planner.searchWorkPlaceholder
+    val clearSavedPlace: String get() = planner.clearSavedPlace
+    val expandPlanner: String get() = planner.expandPlanner
+    val recentPlacesHeader: String get() = planner.recentPlacesHeader
+    val allStationsHeader: String get() = planner.allStationsHeader
+    val clearPlace: String get() = planner.clearPlace
+    val placesSectionTitle: String get() = settings.placesSectionTitle
+    val searchingPlaces: String get() = planner.searchingPlaces
+    val noPlacesFound: String get() = planner.noPlacesFound
+    val showMore: String get() = planner.showMore
+    val aboutSectionTitle: String get() = settings.aboutSectionTitle
+    val versionLabel: (String, Int) -> String get() = settings.versionLabel
+    val backgroundLimitTitle: String get() = settings.backgroundLimitTitle
+    val backgroundLimitBody: String get() = settings.backgroundLimitBody
+    val openSettingsLabel: String get() = settings.openSettingsLabel
+    val crashReportTitle: String get() = settings.crashReportTitle
+    val crashReportBody: String get() = settings.crashReportBody
+    val shareCrashReport: String get() = settings.shareCrashReport
+    val clearCrashReport: String get() = settings.clearCrashReport
+    val dataSourcesBody: String get() = settings.dataSourcesBody
+    val transitousSourcesLink: String get() = settings.transitousSourcesLink
+    val openStreetMapLink: String get() = settings.openStreetMapLink
+    val smoothTransfer: String get() = journey.smoothTransfer
+    val relaxedTransfer: (Long) -> String get() = journey.relaxedTransfer
+    val toPlace: (String) -> String get() = journey.toPlace
+    val showRouteOnMap: String get() = journey.showRouteOnMap
+    val exactAlarmHint: String get() = alerts.exactAlarmHint
+    val exactAlarmButton: String get() = alerts.exactAlarmButton
+    val expandMap: String get() = journey.expandMap
+    val schematicMap: String get() = journey.schematicMap
+    val noMapsApp: String get() = journey.noMapsApp
+    val alertsActive: (Int) -> String get() = saved.alertsActive
+    val enableAlertsHint: String get() = saved.enableAlertsHint
+    val openInPlanner: String get() = saved.openInPlanner
+    val showItinerary: String get() = saved.showItinerary
+    val pin: String get() = saved.pin
+    val unpin: String get() = saved.unpin
+    val deleteRoute: String get() = saved.deleteRoute
+    val alertsForRoute: (String) -> String get() = saved.alertsForRoute
+    val deleteTrip: String get() = saved.deleteTrip
+    val tripReminderSummary: (Int) -> String get() = saved.tripReminderSummary
+    val transferAlertsOn: String get() = saved.transferAlertsOn
+    val noReminder: String get() = saved.noReminder
+    val platformChangesAtStation: (Int) -> String get() = departures.platformChangesAtStation
+    val delayedDepartures: (Int) -> String get() = departures.delayedDepartures
+    val cancelledDepartures: (Int) -> String get() = departures.cancelledDepartures
+    val addRouteLabel: String get() = saved.addRouteLabel
+    val routesWithAlerts: (Int) -> String get() = saved.routesWithAlerts
+    val platformChangeTitle: (String) -> String get() = alerts.platformChangeTitle
+    val platformChangeText: (String, String, String, String, String) -> String get() = alerts.platformChangeText
+    val dismissAlert: String get() = alerts.dismissAlert
+    val notificationsOff: String get() = alerts.notificationsOff
+    val channelPlatformName: String get() = alerts.channelPlatformName
+    val channelPlatformDesc: String get() = alerts.channelPlatformDesc
+    val channelReminderName: String get() = alerts.channelReminderName
+    val channelReminderDesc: String get() = alerts.channelReminderDesc
+    val leaveInTitle: (String, String) -> String get() = alerts.leaveInTitle
+    val boardingSentence: (String, String, String, String?) -> String get() = alerts.boardingSentence
+    val accessSentence: (String, String) -> String get() = alerts.accessSentence
+    val transferSoonTitle: (String) -> String get() = alerts.transferSoonTitle
+    val channelTripName: String get() = alerts.channelTripName
+    val channelTripDesc: String get() = alerts.channelTripDesc
+    val startTrip: String get() = alerts.startTrip
+    val stopTrip: String get() = alerts.stopTrip
+    val tripGoToStopTitle: (String) -> String get() = alerts.tripGoToStopTitle
+    val tripBoardTitle: (String, String) -> String get() = alerts.tripBoardTitle
+    val tripTransferTitle: (String) -> String get() = alerts.tripTransferTitle
+    val tripMovingTitle: (String, String) -> String get() = alerts.tripMovingTitle
+    val tripWalkTitle: (String) -> String get() = alerts.tripWalkTitle
+    val tripGetOffText: (String, String, String?) -> String get() = alerts.tripGetOffText
+    val tripArrivedTitle: String get() = alerts.tripArrivedTitle
+    val replanFrom: (String) -> String get() = planner.replanFrom
+    val nearMe: String get() = departures.nearMe
+    val callsAtHeader: String get() = journey.callsAtHeader
+    val carriagesLabel: (Int, Int?) -> String get() = journey.carriagesLabel
+    val shorterTrain: String get() = journey.shorterTrain
+    val facilityLabels: Map<String, String> get() = journey.facilityLabels
+    val loadingTrainDetails: String get() = common.loadingTrainDetails
+    val locationUnavailable: String get() = common.locationUnavailable
+    val allowLocationInSettings: String get() = common.allowLocationInSettings
+    val startAtLocationTitle: String get() = settings.startAtLocationTitle
+    val startAtLocationSubtitle: String get() = settings.startAtLocationSubtitle
+    val addressSubtitle: String get() = common.addressSubtitle
+    val loadingJourneys: String get() = common.loadingJourneys
+    val loadingDepartures: String get() = common.loadingDepartures
+    val loadingLiveTimes: String get() = common.loadingLiveTimes
+    val offlineTitle: String get() = common.offlineTitle
+    val offlineMessage: String get() = common.offlineMessage
+    val offlineStatus: String get() = common.offlineStatus
+    val staleDataNotice: String get() = common.staleDataNotice
+    val retry: String get() = common.retry
+    val ovFietsStock: (Int) -> String get() = journey.ovFietsStock
+    val allDisruptionsButton: (Int) -> String get() = departures.allDisruptionsButton
+    val allDisruptionsSheetTitle: String get() = departures.allDisruptionsSheetTitle
+    val viaStationLabel: String get() = planner.viaStationLabel
+    val chooseViaStation: String get() = planner.chooseViaStation
+    val clearViaStation: String get() = planner.clearViaStation
+    val travelClassLabel: String get() = planner.travelClassLabel
+    val discountLabel: String get() = planner.discountLabel
+    val shareTrip: String get() = journey.shareTrip
+    val addToCalendar: String get() = journey.addToCalendar
+    val arrivalsBoardLabel: String get() = departures.arrivalsBoardLabel
+    val departuresBoardLabel: String get() = departures.departuresBoardLabel
+    val mapOverview2d: String get() = journey.mapOverview2d
+    val mapChase3d: String get() = journey.mapChase3d
+    val mapTitle: String get() = journey.mapTitle
+    val mapShowLegs: String get() = journey.mapShowLegs
+    val mapHideLegs: String get() = journey.mapHideLegs
+    val effects: EffectsStrings get() = common.effects
+    val lowPowerChipOn: String get() = settings.lowPowerChipOn
+    val lowPowerChipOff: String get() = settings.lowPowerChipOff
+    val lowPowerChipOs: String get() = settings.lowPowerChipOs
 
-val DutchStrings = AppStrings(
-    language = AppLanguage.NL,
-    tabPlanner = "Reisplanner",
-    tabDepartures = "Vertrektijden",
-    tabSaved = "Opgeslagen",
-    tabSettings = "Instellingen",
-    fromLabel = "Van",
-    toLabel = "Naar",
-    swapLabel = "Wissel Van en Naar",
-    saveRouteLabel = "Sla traject op",
-    routeSavedLabel = "Traject opgeslagen",
-    startOption = "Begin",
-    endOption = "Eind",
-    optionsTitle = "Opties",
-    optionsHeading = "Reisopties",
-    accessibleTripTitle = "Toegankelijke reis",
-    accessibleTripSubtitle = "Ruimere overstaptijd en een rustiger looptempo",
-    stopsNearbyTitle = "Haltes dichtbij",
-    stopsNearbySubtitle = "Houdt het loopstuk naar en van de halte kort",
-    extraTransferLabel = "Extra overstaptijd in minuten",
-    cancel = "Annuleren",
-    apply = "Toepassen",
-    now = "Nu",
-    ok = "OK",
-    earlier = "Eerder",
-    later = "Later",
-    travelAdviceHeader = { "Reisadviezen ($it)" },
-    noJourneysTitle = "Geen reizen gevonden",
-    noJourneysMessage = "Probeer een ander tijdstip of pas je opties aan.",
-    directConnection = "Directe verbinding",
-    transfersCount = { count, hub -> if (count == 1 && hub != null) "1× overstap op $hub" else "${count}× overstap" },
-    estimatedFareNote = "* Geschatte prijs: enkele reis, 2e klas, zonder korting",
-    currentLocation = "Huidige locatie",
-    useCurrentLocation = "Gebruik huidige gps-locatie",
-    pickOriginTitle = "Kies vertrekpunt (Van)",
-    pickDestinationTitle = "Kies bestemming (Naar)",
-    searchStationPlaceholder = "Zoek station, bushalte of tramhalte…",
-    trainStationSubtitle = "Treinstation",
-    busTramStopSubtitle = "Bus-, tram- of metrohalte",
-    nextTripPrefix = "Volgende reis",
-    inPrefix = "Over",
-    leaveInPrefix = "Vertrek over",
-    onTime = "Op tijd",
-    noDelaysOnRoute = "Geen vertraging op jouw traject",
-    platformChangedBadge = "Gewijzigd",
-    stepByStepTitle = "Stap-voor-stap reisschema",
-    reminderTitle = "Herinnering voor vertrek",
-    reminderSavesTripHint = "Een herinnering slaat de reis ook op.",
-    reminderTooSoonHint = "Deze reis vertrekt te snel voor een herinnering.",
-    reminderOff = "Uit",
-    transferAlertsTitle = "Overstap-alerts",
-    transferAlertsSubtitle = "Melding kort voor je aankomt op een overstapstation",
-    testReminderButton = "Test vertrek-herinnering",
-    navigateInGoogleMaps = "Navigeer in Google Maps",
-    showRoute = "Route",
-    toYourDestination = "Naar je eindpunt",
-    towardsPrefix = "Richting",
-    intermediateStopsLabel = { n, rail ->
-        when {
-            rail && n == 1 -> "1 tussenliggend station"
-            rail -> "$n tussenliggende stations"
-            n == 1 -> "1 tussenliggende halte"
-            else -> "$n tussenliggende haltes"
-        }
-    },
-    transferAtPrefix = "Overstap op",
-    allModesFilter = "Alle vervoer",
-    liveDeparturesEyebrow = { "Live vertrektijden · $it" },
-    allDeparturesOnTime = "Alle ritten vertrekken volgens dienstregeling",
-    noDeparturesTitle = "Geen vertrekken",
-    noDeparturesMessage = "Er rijdt nu niets met dit vervoer vanaf deze halte.",
-    savedRoutesEyebrow = "Opgeslagen trajecten",
-    savedRoutesTitle = { if (it == 1) "1 favoriete rit" else "$it favoriete ritten" },
-    myScheduledTripsHeader = "Mijn reisadviezen",
-    routesHeader = "Trajecten",
-    noSavedRoutesTitle = "Nog geen trajecten opgeslagen",
-    noSavedRoutesMessage = "Voeg een veelgebruikt traject toe met de + knop.",
-    platformAlertsTitle = "Spoorwijziging alerts",
-    platformAlertsEnabledSub = "Melding en amber banner bij gewijzigd spoor",
-    platformAlertsDisabledSub = "Meldingen uitgeschakeld voor dit traject",
-    addFavoriteRouteTitle = "Favoriet traject toevoegen",
-    pinInPlannerLabel = "Vastpinnen in Reisplanner",
-    saveRouteButton = "Traject opslaan",
-    settingsTitle = "Instellingen",
-    languageSectionTitle = "Taal / Language",
-    themeSectionTitle = "Weergave",
-    notificationsSectionTitle = "Meldingen",
-    commuteDefaultsSectionTitle = "Standaard reisvoorkeuren",
-    disruptionWarningsTitle = "Storingen & werkzaamheden",
-    disruptionWarningsSubtitle = "Toon waarschuwingen bij NS-storingen en werkzaamheden",
-    defaultWalkingSpeedLabel = "Standaard looptempo",
-    disruptionsBannerTitle = { if (it == 1) "1 actieve melding op je route" else "$it actieve meldingen op je route" },
-    replacementBusLabel = "Vervangend vervoer",
-    expectedDurationLabel = "Verwachte duur",
-    hourUnit = "u",
-    platformWord = "Spoor",
-    stopWord = "Halte",
-    today = "Vandaag",
-    tomorrow = "Morgen",
-    unknownDestination = "Onbekend",
-    durationUnknown = "Duur nog onbekend",
-    cancelledLabel = "Rijdt niet",
-    back = "Terug",
-    close = "Sluiten",
-    toWord = "naar",
-    arrivalLabel = "Aankomst",
-    hourLabel = "Uur",
-    minuteLabel = "Minuut",
-    previousDay = "Dag eerder",
-    nextDay = "Dag later",
-    wheelOneLower = "Eén lager",
-    wheelOneHigher = "Eén hoger",
-    fifteenMinutesEarlier = "15 minuten eerder",
-    fifteenMinutesLater = "15 minuten later",
-    chooseDateTime = "Kies datum en tijd",
-    nsNotice = { "NS melding: $it" },
-    delayAndPlatformChange = { "+$it min & spoorwijziging op jouw traject" },
-    delayOnRoute = { "Let op: +$it min vertraging op jouw traject" },
-    platformChangeOnRoute = "Let op: spoorwijziging op jouw traject",
-    platformChangedFrom = { platform, old -> "$platform, gewijzigd van $old" },
-    crowdLabel = "Drukte",
-    saveTrip = "Reis opslaan",
-    removeSavedTrip = "Reis verwijderen uit opgeslagen",
-    directShort = "Direct",
-    transfersShort = { "${it}× overstap" },
-    expanded = "Uitgeklapt",
-    collapsed = "Ingeklapt",
-    transferWalkSummary = { walk, window -> "$walk min lopen · $window min overstaptijd" },
-    walkingTime = { "Looptijd: $it min" },
-    tightTransfer = "Krappe overstap",
-    missedConnection = "Overstap niet haalbaar",
-    nextSavedTripEyebrow = { "Volgende opgeslagen reis · $it" },
-    pinToPlannerHint = "Vastzetten als volgende reis in de planner",
-    homeLabel = "Thuis",
-    workLabel = "Werk",
-    setHome = "Thuis instellen",
-    setWork = "Werk instellen",
-    chooseHomeHint = "Zoek en kies je thuisadres. Wissen kan in Instellingen.",
-    chooseWorkHint = "Zoek en kies je werkadres. Wissen kan in Instellingen.",
-    searchHomePlaceholder = "Zoek thuisadres of station…",
-    searchWorkPlaceholder = "Zoek werkadres of station…",
-    clearSavedPlace = "Opgeslagen plaats wissen",
-    expandPlanner = "Reisplanner uitklappen",
-    recentPlacesHeader = "Recent",
-    allStationsHeader = "Stations",
-    clearPlace = "Wissen:",
-    placesSectionTitle = "Plaatsen",
-    searchingPlaces = "Zoeken…",
-    noPlacesFound = "Niets gevonden",
-    showMore = "Meer tonen",
-    aboutSectionTitle = "Over deze app",
-    versionLabel = { name, code -> "Nanartravel $name ($code)" },
-    backgroundLimitTitle = "Meldingen betrouwbaar maken",
-    backgroundLimitBody = "Je telefoon mag Nanartravel op de achtergrond stilzetten. Herinneringen en spoorwijzigingen " +
-        "komen dan te laat of niet. Zet bij Batterij het gebruik op Onbeperkt.",
-    openSettingsLabel = "Instellingen openen",
-    crashReportTitle = "De app is onverwacht gestopt",
-    crashReportBody = "Er is een crashrapport bewaard op je telefoon. Deel het met de maker, zodat de fout gevonden kan worden.",
-    shareCrashReport = "Rapport delen",
-    clearCrashReport = "Wissen",
-    dataSourcesBody = "Treininformatie van NS. Routes, bussen, trams en metro's via Transitous, op basis van open data van onder meer OpenStreetMap-bijdragers.",
-    transitousSourcesLink = "Databronnen van Transitous",
-    openStreetMapLink = "© OpenStreetMap-bijdragers",
-    smoothTransfer = "Vlotte overstap",
-    relaxedTransfer = { "Ruime overstap (+$it min marge)" },
-    toPlace = { "Naar $it" },
-    showRouteOnMap = "Toon route op de kaart",
-    exactAlarmHint = "Deze herinnering kan enkele minuten later komen. Sta exacte alarmen toe om hem precies op tijd te krijgen.",
-    exactAlarmButton = "Exacte alarmen toestaan",
-    expandMap = "Kaart vergroten",
-    schematicMap = "Schematische kaart",
-    noMapsApp = "Geen app gevonden om de route te openen",
-    alertsActive = { if (it == 1) "1 traject met Spoorwijziging alerts actief" else "$it trajecten met Spoorwijziging alerts actief" },
-    enableAlertsHint = "Schakel Spoorwijziging alerts in voor directe meldingen",
-    openInPlanner = "Openen in reisplanner",
-    showItinerary = "Toon reisschema",
-    pin = "Vastpinnen",
-    unpin = "Losmaken",
-    deleteRoute = "Verwijder traject",
-    alertsForRoute = { "Spoorwijziging alerts voor $it" },
-    deleteTrip = "Verwijder reis",
-    tripReminderSummary = { "Herinnering $it min voor vertrek" },
-    transferAlertsOn = "overstap-alerts aan",
-    noReminder = "Geen herinnering",
-    platformChangesAtStation = { if (it == 1) "1 spoorwijziging op dit station" else "$it spoorwijzigingen op dit station" },
-    delayedDepartures = { if (it == 1) "1 rit met lichte vertraging" else "$it ritten met lichte vertraging" },
-    cancelledDepartures = { if (it == 1) "1 rit rijdt niet" else "$it ritten rijden niet" },
-    addRouteLabel = "Traject toevoegen",
-    routesWithAlerts = { "$it met spoorwijziging alerts" },
-    platformChangeTitle = { "Spoorwijziging · $it" },
-    platformChangeText = { line, direction, time, new, old -> "$line naar $direction ($time) vertrekt van spoor $new (was $old)" },
-    dismissAlert = "Melding sluiten",
-    notificationsOff = "Meldingen staan uit voor Nanartravel",
-    channelPlatformName = "Spoorwijzigingen",
-    channelPlatformDesc = "Meldingen bij een gewijzigd vertrekspoor op je opgeslagen trajecten",
-    channelReminderName = "Vertrekherinneringen",
-    channelReminderDesc = "Herinneringen voor vertrek en overstappen op je opgeslagen reizen",
-    leaveInTitle = { duration, route -> "Over $duration vertrekken · $route" },
-    boardingSentence = { line, direction, time, platform ->
-        "$line richting $direction vertrekt om $time" + platform?.let { " van spoor $it." }.orEmpty().ifEmpty { "." }
-    },
-    accessSentence = { stretch, stop -> "$stretch naar $stop. " },
-    transferSoonTitle = { "Zo overstappen op $it" },
-    channelTripName = "Reis onderweg",
-    channelTripDesc = "De stap van je gestarte reis, live bijgewerkt",
-    startTrip = "Start reis",
-    stopTrip = "Stop reis",
-    tripGoToStopTitle = { "Ga naar $it" },
-    tripBoardTitle = { line, direction -> "Instappen: $line richting $direction" },
-    tripTransferTitle = { "Overstappen op $it" },
-    tripMovingTitle = { line, direction -> "In de $line richting $direction" },
-    tripWalkTitle = { "Lopen naar $it" },
-    tripGetOffText = { stop, time, platform ->
-        "Uitstappen op $stop om $time" + (platform?.let { ", spoor $it" } ?: "")
-    },
-    tripArrivedTitle = "Je bent er",
-    replanFrom = { "Opnieuw plannen vanaf $it" },
-    nearMe = "In de buurt",
-    callsAtHeader = "Stopt in",
-    carriagesLabel = { n, m -> "$n ${if (n == 1) "treinstel" else "treinstellen"}" + (m?.let { " · $it m" } ?: "") },
-    shorterTrain = "Kortere trein dan gepland",
-    facilityLabels = mapOf(
-        "WIFI" to "Wifi", "TOILET" to "Toilet", "STILTE" to "Stiltecoupé",
-        "FIETS" to "Fietsen", "TOEGANKELIJK" to "Toegankelijk",
-    ),
-    loadingTrainDetails = "Treininformatie laden…",
-    locationUnavailable = "Je locatie is niet beschikbaar. Controleer of locatie aanstaat en is toegestaan voor Nanartravel.",
-    allowLocationInSettings = "Sta locatie toe voor Nanartravel in de instellingen.",
-    startAtLocationTitle = "Start bij huidige locatie",
-    startAtLocationSubtitle = "De reisplanner opent met waar je nu bent als vertrekpunt",
-    addressSubtitle = "Adres of plaats",
-    loadingJourneys = "Reizen zoeken…",
-    loadingDepartures = "Vertrektijden laden…",
-    loadingLiveTimes = "Live tijden laden…",
-    offlineTitle = "Geen live reisinformatie",
-    offlineMessage = "Controleer je verbinding en probeer het opnieuw.",
-    offlineStatus = "Live informatie niet beschikbaar",
-    staleDataNotice = "Geen verbinding. Deze tijden kunnen verouderd zijn.",
-    retry = "Opnieuw proberen",
-    ovFietsStock = { "OV-fiets: $it vrij" },
-    allDisruptionsButton = { "Alle verstoringen in NL ($it)" },
-    allDisruptionsSheetTitle = "Storingen & werkzaamheden in NL",
-    viaStationLabel = "Reizen via station",
-    chooseViaStation = "Kies via-station",
-    clearViaStation = "Wis via-station",
-    travelClassLabel = "Klasse",
-    discountLabel = "Korting",
-    shareTrip = "Deel reis",
-    addToCalendar = "Zet in agenda",
-    arrivalsBoardLabel = "Aankomsten",
-    departuresBoardLabel = "Vertrekken",
-    mapOverview2d = "2D Overzicht",
-    mapChase3d = "3D Volgen",
-    mapTitle = "Kaart van je reis",
-    mapShowLegs = "Reisdelen tonen",
-    mapHideLegs = "Reisdelen verbergen",
-    effects = DutchEffectsStrings,
-    lowPowerChipOn = "Eco-modus: AAN",
-    lowPowerChipOff = "120Hz Blur",
-    lowPowerChipOs = "Batterijbesparing",
-)
+    override fun equals(other: Any?): Boolean =
+        this === other || (
+            other is AppStrings &&
+                common == other.common &&
+                planner == other.planner &&
+                departures == other.departures &&
+                saved == other.saved &&
+                settings == other.settings &&
+                journey == other.journey &&
+                alerts == other.alerts
+            )
 
-val EnglishStrings = AppStrings(
-    language = AppLanguage.EN,
-    tabPlanner = "Planner",
-    tabDepartures = "Departures",
-    tabSaved = "Saved",
-    tabSettings = "Settings",
-    fromLabel = "From",
-    toLabel = "To",
-    swapLabel = "Swap From and To",
-    saveRouteLabel = "Save route",
-    routeSavedLabel = "Route saved",
-    startOption = "First mile",
-    endOption = "Last mile",
-    optionsTitle = "Options",
-    optionsHeading = "Journey options",
-    accessibleTripTitle = "Accessible journey",
-    accessibleTripSubtitle = "Extra transfer time and a relaxed walking pace",
-    stopsNearbyTitle = "Nearby stops",
-    stopsNearbySubtitle = "Keeps walking distance to and from stops short",
-    extraTransferLabel = "Extra transfer time in minutes",
-    cancel = "Cancel",
-    apply = "Apply",
-    now = "Now",
-    ok = "OK",
-    earlier = "Earlier",
-    later = "Later",
-    travelAdviceHeader = { "Journeys ($it)" },
-    noJourneysTitle = "No journeys found",
-    noJourneysMessage = "Try a different time or adjust your journey options.",
-    directConnection = "Direct connection",
-    transfersCount = { count, hub ->
-        when {
-            count == 1 && hub != null -> "1 transfer at $hub"
-            count == 1 -> "1 transfer"
-            else -> "$count transfers"
-        }
-    },
-    estimatedFareNote = "* Estimated fare: single trip, 2nd class, full fare",
-    currentLocation = "Current location",
-    useCurrentLocation = "Use current GPS location",
-    pickOriginTitle = "Choose origin (From)",
-    pickDestinationTitle = "Choose destination (To)",
-    searchStationPlaceholder = "Search station, bus or tram stop…",
-    trainStationSubtitle = "Train station",
-    busTramStopSubtitle = "Bus, tram or metro stop",
-    nextTripPrefix = "Next trip",
-    inPrefix = "In",
-    leaveInPrefix = "Leave in",
-    onTime = "On time",
-    noDelaysOnRoute = "No delays on your route",
-    platformChangedBadge = "Changed",
-    stepByStepTitle = "Step-by-step itinerary",
-    reminderTitle = "Departure reminder",
-    reminderSavesTripHint = "Setting a reminder also saves this trip.",
-    reminderTooSoonHint = "This trip departs too soon for a reminder.",
-    reminderOff = "Off",
-    transferAlertsTitle = "Transfer alerts",
-    transferAlertsSubtitle = "Alert shortly before arriving at a transfer station",
-    testReminderButton = "Test departure reminder",
-    navigateInGoogleMaps = "Navigate in Google Maps",
-    showRoute = "Route",
-    toYourDestination = "To your destination",
-    towardsPrefix = "To",
-    intermediateStopsLabel = { n, rail ->
-        when {
-            rail && n == 1 -> "1 intermediate station"
-            rail -> "$n intermediate stations"
-            n == 1 -> "1 intermediate stop"
-            else -> "$n intermediate stops"
-        }
-    },
-    transferAtPrefix = "Transfer at",
-    allModesFilter = "All transit",
-    liveDeparturesEyebrow = { "Live departures · $it" },
-    allDeparturesOnTime = "All services departing on schedule",
-    noDeparturesTitle = "No departures",
-    noDeparturesMessage = "No departures found for this filter right now.",
-    savedRoutesEyebrow = "Saved routes",
-    savedRoutesTitle = { if (it == 1) "1 saved route" else "$it saved routes" },
-    myScheduledTripsHeader = "Scheduled trips",
-    routesHeader = "Routes",
-    noSavedRoutesTitle = "No saved routes yet",
-    noSavedRoutesMessage = "Tap + to add your first daily commute route.",
-    platformAlertsTitle = "Platform change alerts",
-    platformAlertsEnabledSub = "Notification and amber banner on track change",
-    platformAlertsDisabledSub = "Notifications disabled for this route",
-    addFavoriteRouteTitle = "Add favorite route",
-    pinInPlannerLabel = "Pin in Journey Planner",
-    saveRouteButton = "Save route",
-    settingsTitle = "Settings",
-    languageSectionTitle = "Language / Taal",
-    themeSectionTitle = "Appearance",
-    notificationsSectionTitle = "Notifications",
-    commuteDefaultsSectionTitle = "Commute defaults",
-    disruptionWarningsTitle = "Disruptions & maintenance",
-    disruptionWarningsSubtitle = "Show alerts for active NS disruptions and engineering works",
-    defaultWalkingSpeedLabel = "Default walking speed",
-    disruptionsBannerTitle = { if (it == 1) "1 active disruption on route" else "$it active disruptions on route" },
-    replacementBusLabel = "Replacement bus",
-    expectedDurationLabel = "Expected duration",
-    hourUnit = "h",
-    platformWord = "Platform",
-    stopWord = "Stop",
-    today = "Today",
-    tomorrow = "Tomorrow",
-    unknownDestination = "Unknown",
-    durationUnknown = "Duration still unknown",
-    cancelledLabel = "Cancelled",
-    back = "Back",
-    close = "Close",
-    toWord = "to",
-    arrivalLabel = "Arrives",
-    hourLabel = "Hour",
-    minuteLabel = "Minute",
-    previousDay = "Previous day",
-    nextDay = "Next day",
-    wheelOneLower = "One lower",
-    wheelOneHigher = "One higher",
-    fifteenMinutesEarlier = "15 minutes earlier",
-    fifteenMinutesLater = "15 minutes later",
-    chooseDateTime = "Choose date and time",
-    nsNotice = { "NS notice: $it" },
-    delayAndPlatformChange = { "+$it min & platform change on your route" },
-    delayOnRoute = { "Heads up: +$it min delay on your route" },
-    platformChangeOnRoute = "Heads up: platform change on your route",
-    platformChangedFrom = { platform, old -> "$platform, changed from $old" },
-    crowdLabel = "Crowding",
-    saveTrip = "Save trip",
-    removeSavedTrip = "Remove from saved trips",
-    directShort = "Direct",
-    transfersShort = { if (it == 1) "1 transfer" else "$it transfers" },
-    expanded = "Expanded",
-    collapsed = "Collapsed",
-    transferWalkSummary = { walk, window -> "$walk min walk · $window min to transfer" },
-    walkingTime = { "Walking time: $it min" },
-    tightTransfer = "Tight transfer",
-    missedConnection = "Connection can't be made",
-    nextSavedTripEyebrow = { "Next saved trip · $it" },
-    pinToPlannerHint = "Pin as the next trip in the planner",
-    homeLabel = "Home",
-    workLabel = "Work",
-    setHome = "Set home",
-    setWork = "Set work",
-    chooseHomeHint = "Search for and pick your home address. You can clear it in Settings.",
-    chooseWorkHint = "Search for and pick your work address. You can clear it in Settings.",
-    searchHomePlaceholder = "Search Home address or station…",
-    searchWorkPlaceholder = "Search Work address or station…",
-    clearSavedPlace = "Clear saved place",
-    expandPlanner = "Expand planner",
-    recentPlacesHeader = "Recent",
-    allStationsHeader = "Stations",
-    clearPlace = "Clear:",
-    placesSectionTitle = "Places",
-    searchingPlaces = "Searching…",
-    noPlacesFound = "Nothing found",
-    showMore = "Show more",
-    aboutSectionTitle = "About this app",
-    versionLabel = { name, code -> "Nanartravel $name ($code)" },
-    backgroundLimitTitle = "Make alerts reliable",
-    backgroundLimitBody = "Your phone may pause Nanartravel in the background. Reminders and platform changes then " +
-        "arrive late or not at all. Under Battery, set the usage to Unrestricted.",
-    openSettingsLabel = "Open settings",
-    crashReportTitle = "The app stopped unexpectedly",
-    crashReportBody = "A crash report was kept on your phone. Share it with the developer, so the fault can be found.",
-    shareCrashReport = "Share report",
-    clearCrashReport = "Clear",
-    dataSourcesBody = "Train information from NS. Routes, buses, trams and metros through Transitous, based on open data including OpenStreetMap contributors.",
-    transitousSourcesLink = "Transitous data sources",
-    openStreetMapLink = "© OpenStreetMap contributors",
-    smoothTransfer = "Comfortable transfer",
-    relaxedTransfer = { "Plenty of time (+$it min spare)" },
-    toPlace = { "To $it" },
-    showRouteOnMap = "Show route on the map",
-    exactAlarmHint = "This reminder may arrive a few minutes late. Allow exact alarms to get it right on time.",
-    exactAlarmButton = "Allow exact alarms",
-    expandMap = "Expand map",
-    schematicMap = "Schematic map",
-    noMapsApp = "No app found to open the route",
-    alertsActive = { if (it == 1) "Platform change alerts on for 1 route" else "Platform change alerts on for $it routes" },
-    enableAlertsHint = "Turn on platform change alerts for instant notifications",
-    openInPlanner = "Open in planner",
-    showItinerary = "Show itinerary",
-    pin = "Pin",
-    unpin = "Unpin",
-    deleteRoute = "Delete route",
-    alertsForRoute = { "Platform change alerts for $it" },
-    deleteTrip = "Delete trip",
-    tripReminderSummary = { "Reminder $it min before departure" },
-    transferAlertsOn = "transfer alerts on",
-    noReminder = "No reminder",
-    platformChangesAtStation = { if (it == 1) "1 platform change at this station" else "$it platform changes at this station" },
-    delayedDepartures = { if (it == 1) "1 departure slightly delayed" else "$it departures slightly delayed" },
-    cancelledDepartures = { if (it == 1) "1 departure cancelled" else "$it departures cancelled" },
-    addRouteLabel = "Add route",
-    routesWithAlerts = { "$it with platform change alerts" },
-    platformChangeTitle = { "Platform change · $it" },
-    platformChangeText = { line, direction, time, new, old -> "$line to $direction ($time) now leaves from platform $new (was $old)" },
-    dismissAlert = "Dismiss alert",
-    notificationsOff = "Notifications are off for Nanartravel",
-    channelPlatformName = "Platform changes",
-    channelPlatformDesc = "Alerts when the departure platform changes on your saved routes",
-    channelReminderName = "Departure reminders",
-    channelReminderDesc = "Reminders for leaving and transferring on your saved trips",
-    leaveInTitle = { duration, route -> "Leave in $duration · $route" },
-    boardingSentence = { line, direction, time, platform ->
-        "$line to $direction departs at $time" + platform?.let { " from platform $it." }.orEmpty().ifEmpty { "." }
-    },
-    accessSentence = { stretch, stop -> "$stretch to $stop. " },
-    transferSoonTitle = { "Transfer soon at $it" },
-    channelTripName = "Trip in progress",
-    channelTripDesc = "The current step of a trip you started, updated live",
-    startTrip = "Start trip",
-    stopTrip = "Stop trip",
-    tripGoToStopTitle = { "Head to $it" },
-    tripBoardTitle = { line, direction -> "Board: $line to $direction" },
-    tripTransferTitle = { "Change at $it" },
-    tripMovingTitle = { line, direction -> "On the $line to $direction" },
-    tripWalkTitle = { "Walk to $it" },
-    tripGetOffText = { stop, time, platform ->
-        "Get off at $stop at $time" + (platform?.let { ", platform $it" } ?: "")
-    },
-    tripArrivedTitle = "You have arrived",
-    replanFrom = { "Replan from $it" },
-    nearMe = "Near me",
-    callsAtHeader = "Calls at",
-    carriagesLabel = { n, m -> "$n ${if (n == 1) "train unit" else "train units"}" + (m?.let { " · $it m" } ?: "") },
-    shorterTrain = "Shorter train than planned",
-    facilityLabels = mapOf(
-        "WIFI" to "Wi-Fi", "TOILET" to "Toilet", "STILTE" to "Quiet zone",
-        "FIETS" to "Bikes", "TOEGANKELIJK" to "Accessible",
-    ),
-    loadingTrainDetails = "Loading train details…",
-    locationUnavailable = "Your location isn't available. Check that location is on and allowed for Nanartravel.",
-    allowLocationInSettings = "Allow location for Nanartravel in settings.",
-    startAtLocationTitle = "Start from current location",
-    startAtLocationSubtitle = "The planner opens with where you are now as the origin",
-    addressSubtitle = "Address or place",
-    loadingJourneys = "Finding journeys…",
-    loadingDepartures = "Loading departures…",
-    loadingLiveTimes = "Loading live times…",
-    offlineTitle = "No live travel info",
-    offlineMessage = "Check your connection and try again.",
-    offlineStatus = "Live info unavailable",
-    staleDataNotice = "No connection. These times may be out of date.",
-    retry = "Try again",
-    ovFietsStock = { "OV-fiets: $it free" },
-    allDisruptionsButton = { "All disruptions in NL ($it)" },
-    allDisruptionsSheetTitle = "Disruptions & engineering works in NL",
-    viaStationLabel = "Travel via station",
-    chooseViaStation = "Choose via station",
-    clearViaStation = "Clear via station",
-    travelClassLabel = "Class",
-    discountLabel = "Discount",
-    shareTrip = "Share trip",
-    addToCalendar = "Add to calendar",
-    arrivalsBoardLabel = "Arrivals",
-    departuresBoardLabel = "Departures",
-    mapOverview2d = "2D Overview",
-    mapChase3d = "3D Chase",
-    mapTitle = "Map of your journey",
-    mapShowLegs = "Show journey legs",
-    mapHideLegs = "Hide journey legs",
-    effects = EnglishEffectsStrings,
-    lowPowerChipOn = "Eco Commute: ON",
-    lowPowerChipOff = "120Hz Blur",
-    lowPowerChipOs = "OS Battery Saver",
-)
+    override fun hashCode(): Int {
+        var result = common.hashCode()
+        result = 31 * result + planner.hashCode()
+        result = 31 * result + departures.hashCode()
+        result = 31 * result + saved.hashCode()
+        result = 31 * result + settings.hashCode()
+        result = 31 * result + journey.hashCode()
+        result = 31 * result + alerts.hashCode()
+        return result
+    }
+}
 
 val LocalAppStrings = staticCompositionLocalOf { DutchStrings }
 

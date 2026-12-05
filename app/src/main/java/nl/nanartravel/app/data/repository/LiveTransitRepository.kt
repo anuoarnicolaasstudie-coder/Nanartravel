@@ -3,14 +3,11 @@ package nl.nanartravel.app.data.repository
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,16 +19,13 @@ import nl.nanartravel.app.BuildConfig
 import nl.nanartravel.app.data.mock.MockTransitRepository
 import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.Disruption
-import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.model.TrainDetails
-import nl.nanartravel.app.data.model.stationNameKey
 import nl.nanartravel.app.data.remote.NsApiMappers
 import nl.nanartravel.app.data.remote.NsApiService
-import nl.nanartravel.app.data.remote.NsStationIndex
 import nl.nanartravel.app.data.remote.OvApiService
 import nl.nanartravel.app.data.remote.TransitousApiService
 import nl.nanartravel.app.data.remote.TransitousMappers
@@ -56,20 +50,23 @@ class LiveTransitRepository(
     private val ioScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : TransitRepository {
 
-    /** Stations the traveller actually chose. These show up in lists. */
-    private val dynamicStations = ConcurrentHashMap<String, Station>()
-
-    /** Everything a search returned, only so that [station] finds it again. */
-    private val searchedStations = ConcurrentHashMap<String, Station>()
-
-    override val stations: List<Station>
-        get() = (catalog.stations + dynamicStations.values).distinctBy { it.id }
-
-    override val boardStations: List<Station>
-        get() = (catalog.boardStations + dynamicStations.values.filter { it.isTransitStop }.take(6)).distinctBy { it.id }
-
     private val _dataRefreshEvents = MutableStateFlow(0L)
     override val dataRefreshEvents: StateFlow<Long> = _dataRefreshEvents.asStateFlow()
+
+    private val stationDirectory = StationDirectory(
+        catalog = catalog,
+        nsApi = nsApi,
+        transitousApi = transitousApi,
+        apiKeyProvider = apiKeyProvider,
+        ioScope = ioScope,
+        onDynamicStationChanged = { _dataRefreshEvents.update { it + 1 } },
+    )
+
+    override val stations: List<Station>
+        get() = stationDirectory.stations
+
+    override val boardStations: List<Station>
+        get() = stationDirectory.boardStations
 
     private data class CacheEntry<T>(val data: T, val fetchedAtMs: Long)
     private data class TripKey(
@@ -106,13 +103,8 @@ class LiveTransitRepository(
     private val tripDetailsCache = ConcurrentHashMap<String, CacheEntry<TrainDetails?>>()
     private val inFlightTrips = ConcurrentHashMap<String, Deferred<List<Journey>?>>()
     private val inFlightBoards = ConcurrentHashMap<String, Deferred<List<Departure>?>>()
-    private val inFlightDisruptions = ConcurrentHashMap<String, Deferred<Unit>>()
-    private val inFlightNsIndex = AtomicReference<Deferred<NsStationIndex?>?>(null)
     private val routeLiveState = ConcurrentHashMap<String, DataSourceStatus>()
     private val stationLiveState = ConcurrentHashMap<String, DataSourceStatus>()
-
-    @Volatile
-    private var nsStationIndex: NsStationIndex? = null
 
     /** The last answer per search, whatever the minute: it bridges a refresh and a lost connection. */
     private val lastResults = ConcurrentHashMap<TripKey, RouteResults>()
@@ -121,78 +113,26 @@ class LiveTransitRepository(
     /** When a source last failed and consecutive failure count, for exponential backoff during outages. */
     private data class FailureState(val failedAtMs: Long, val attempts: Int)
     private val failures = ConcurrentHashMap<String, FailureState>()
-    private val resolvedStopCodes = ConcurrentHashMap<String, String>()
 
-    @Volatile
-    private var cachedDisruptions: CacheEntry<List<Disruption>>? = null
-    private val stationDisruptionsCache = ConcurrentHashMap<String, CacheEntry<List<Disruption>>>()
+    private val disruptionFeed = DisruptionFeed(
+        nsApi = nsApi,
+        apiKeyProvider = apiKeyProvider,
+        nsStationCode = ::nsStationCode,
+        failedRecently = ::failedRecently,
+        recordFailure = ::recordFailure,
+        clearFailure = { failures.remove(it) },
+        startOrJoin = ::startOrJoin,
+        onDisruptionsUpdated = { _dataRefreshEvents.update { it + 1 } },
+    )
 
-    override fun registerDynamicStation(station: Station) {
-        val previous = dynamicStations[station.id]
-        dynamicStations[station.id.lowercase()] = station
-        dynamicStations[station.id] = station
-        if (previous != station) _dataRefreshEvents.update { it + 1 }
-    }
+    override fun registerDynamicStation(station: Station) = stationDirectory.registerDynamicStation(station)
 
-    override fun station(id: String): Station? =
-        dynamicStations[id] ?: dynamicStations[id.lowercase()] ?: searchedStations[id.lowercase()] ?: catalog.station(id)
+    override fun station(id: String): Station? = stationDirectory.station(id)
 
-    internal fun nsStationCode(stationId: String): String? {
-        val st = station(stationId) ?: return null
-        st.nsCode?.let { return it }
-        // Only the built-in stations go by their NS code. Search results carry another planner's id.
-        if (st.isBusStop || !st.isTransitStop || st.stopCode != null) return null
-        return st.id.uppercase()
-    }
+    internal fun nsStationCode(stationId: String): String? = stationDirectory.nsStationCode(stationId)
 
-    override suspend fun searchStations(query: String): List<Station> = withContext(Dispatchers.IO) {
-        val local = super.searchStations(query)
-        val trimmed = query.trim()
-        if (trimmed.length < 2 || transitousApi == null) return@withContext local
-        val nearby = dynamicStations[Station.CURRENT_LOCATION_ID]?.location ?: CentreOfNetherlands
-        val nsIndex = async { loadNsStationIndex() }
-        val found = attempt {
-            transitousApi.geocode(
-                text = trimmed,
-                language = "nl",
-                place = "${nearby.lat},${nearby.lng}",
-                placeBias = SEARCH_BIAS,
-            )
-                .filter(TransitousMappers::isInNetherlands)
-                .mapNotNull(TransitousMappers::mapGeocodeMatch)
-        }.getOrNull().orEmpty()
-        val index = nsIndex.await()
-        val remote = found.map { it.copy(nsCode = index?.codeFor(it)) }
-        if (searchedStations.size > MAX_SEARCHED_STATIONS) searchedStations.clear()
-        remote.forEach { searchedStations[it.id.lowercase()] = it }
-        // Stops go before addresses and shops, and in this order a built-in station hides its own search
-        // result, and the station of Dordrecht hides the city of the same name instead of the other way round.
-        (local + remote)
-            .sortedBy { it.isAddress }
-            .distinctBy { it.name.stationNameKey() }
-    }
-
-    /** Downloaded once, coalesced across callers. A search does not wait long for it. */
-    private suspend fun loadNsStationIndex(): NsStationIndex? {
-        nsStationIndex?.let { return it }
-        if (apiKeyProvider().isBlank()) return null
-        val job = inFlightNsIndex.get() ?: run {
-            val created = ioScope.async(start = CoroutineStart.LAZY) {
-                attempt { NsStationIndex(nsApi.getStations().payload.orEmpty()) }
-                    .getOrNull()
-                    ?.also { nsStationIndex = it }
-            }
-            created.invokeOnCompletion { inFlightNsIndex.compareAndSet(created, null) }
-            if (inFlightNsIndex.compareAndSet(null, created)) {
-                created.start()
-                created
-            } else {
-                created.cancel()
-                inFlightNsIndex.get()
-            }
-        } ?: return nsStationIndex
-        return withTimeoutOrNull(NS_INDEX_TIMEOUT_MS) { job.await() }
-    }
+    override suspend fun searchStations(query: String): List<Station> =
+        stationDirectory.searchStations(query, super.searchStations(query))
 
     override fun expireJourneys() {
         // Kept for a minute as the fallback if the new request fails, then dropped by evictOldTrips.
@@ -206,9 +146,9 @@ class LiveTransitRepository(
         tripsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0L) }
         departuresCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0L) }
         arrivalsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0L) }
-        stationDisruptionsCache.replaceAll { _, entry -> entry.copy(fetchedAtMs = 0L) }
+        disruptionFeed.invalidateStationCache()
         failures.clear()
-        refreshDisruptionsSync()
+        disruptionFeed.refreshSync()
         _dataRefreshEvents.update { it + 1 }
     }
 
@@ -504,42 +444,11 @@ class LiveTransitRepository(
         return list
     }
 
-    override fun activeDisruptionDetails(): List<Disruption> =
-        cachedDisruptions?.data.orEmpty()
+    override fun activeDisruptionDetails(): List<Disruption> = disruptionFeed.activeDisruptionDetails()
 
-    override fun stationDisruptionDetails(station: Station): List<Disruption> {
-        val globalMatches = activeDisruptionDetails().filter { it.affectsStation(station) }
-        val code = nsStationCode(station.id) ?: return globalMatches
-        val nowMs = System.currentTimeMillis()
-        val cached = stationDisruptionsCache[code]
-        if (cached != null && nowMs - cached.fetchedAtMs < DISRUPTION_TTL_MS) {
-            return (cached.data + globalMatches).distinctBy { it.id }
-        }
-        if (apiKeyProvider().isNotBlank() && !failedRecently("stdis:$code", nowMs)) {
-            val lockKey = "stdis:$code"
-            startOrJoin(inFlightDisruptions, lockKey) {
-                val res = attempt { nsApi.getStationDisruptions(code) }
-                if (res.isSuccess) {
-                    val mapped = res.getOrNull().orEmpty().mapNotNull(NsApiMappers::mapDisruption)
-                    stationDisruptionsCache[code] = CacheEntry(mapped, System.currentTimeMillis())
-                    failures.remove(lockKey)
-                    _dataRefreshEvents.update { it + 1 }
-                } else {
-                    recordFailure(lockKey)
-                }
-            }
-        }
-        return (cached?.data.orEmpty() + globalMatches).distinctBy { it.id }
-    }
+    override fun stationDisruptionDetails(station: Station): List<Disruption> = disruptionFeed.stationDisruptionDetails(station)
 
-    private fun attachDisruptions(journeys: List<Journey>): List<Journey> {
-        val active = cachedDisruptions?.data.orEmpty()
-        if (active.isEmpty()) return journeys
-        return journeys.map { journey ->
-            val matching = active.filter { it.affectsJourney(journey) }
-            if (matching.isEmpty()) journey else journey.copy(disruptions = matching)
-        }
-    }
+    private fun attachDisruptions(journeys: List<Journey>): List<Journey> = disruptionFeed.attachDisruptions(journeys)
 
     private fun filterDepartures(list: List<Departure>, now: LocalDateTime, limit: Int): List<Departure> =
         list.filter { !it.actualTime.isBefore(now.minusMinutes(2)) }
@@ -548,17 +457,7 @@ class LiveTransitRepository(
             .distinctBy { it.tripId }
             .take(limit)
 
-    /**
-     * Like runCatching, but a cancelled caller stays cancelled. Otherwise a notification that stopped waiting would
-     * be counted as a source that failed, and mark the route offline.
-     */
-    private inline fun <T> attempt(block: () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
+    private inline fun <T> attempt(block: () -> T): Result<T> = repoAttempt(block)
 
     private fun triggerAsyncTripFetch(query: TripQuery) {
         startOrJoin(inFlightTrips, "trip:${query.key}") { fetchTripsRemote(query) }
@@ -747,7 +646,7 @@ class LiveTransitRepository(
     ): List<Journey> {
         val planned = merged.filter { it in motisJourneys }
         if (planned.isEmpty()) return merged
-        val index = loadNsStationIndex() ?: return merged
+        val index = stationDirectory.loadNsStationIndex() ?: return merged
         val answers = nsApi.answersForTrainsOf(
             journeys = planned,
             index = index,
@@ -808,7 +707,7 @@ class LiveTransitRepository(
         if (station.isCurrentLocation) return nearbyDepartures(station)
         // A built-in train station is only known to NS, so here no regional source can answer at all.
         if (!station.isBusStop && station.stopCode == null) return null
-        val stopCode = attempt { stopCodeFor(station) }.getOrElse { return null } ?: return emptyList()
+        val stopCode = attempt { stationDirectory.stopCodeFor(station) }.getOrElse { return null } ?: return emptyList()
         val fromMotis = transitousApi?.let { api ->
             attempt {
                 api.stoptimes(stopId = stopCode).stopTimes.orEmpty()
@@ -896,56 +795,9 @@ class LiveTransitRepository(
         }.getOrNull()
     }
 
-    /** Search results know their stop id. A built-in stop is looked up once, and has to be near its position. */
-    private suspend fun stopCodeFor(station: Station): String? {
-        station.stopCode?.let { return it }
-        if (!station.isBusStop) return null
-        resolvedStopCodes[station.id]?.let { return it }
-        val api = transitousApi ?: return null
-        val position = station.location ?: return null
-        val match = api.geocode(
-            text = station.name,
-            language = "nl",
-            place = "${position.lat},${position.lng}",
-            placeBias = SEARCH_BIAS,
-        ).firstOrNull { result ->
-            val modes = result.modes.orEmpty().map { it.uppercase() }
-            val lat = result.lat
-            val lon = result.lon
-            result.type.equals("STOP", ignoreCase = true) && !result.id.isNullOrBlank() &&
-                modes.any { it == "BUS" || it == "TRAM" || it == "COACH" } &&
-                lat != null && lon != null && position.distanceMetersTo(GeoPoint(lat, lon)) <= SAME_STOP_METERS
-        }
-        return match?.id?.also { resolvedStopCodes[station.id] = it }
-    }
-
-    private fun refreshDisruptionsIfNeeded(nowMs: Long) {
-        val current = cachedDisruptions
-        if (current != null && nowMs - current.fetchedAtMs < DISRUPTION_TTL_MS) return
-        if (failedRecently(DISRUPTIONS_KEY, nowMs)) return
-        startOrJoin(inFlightDisruptions, DISRUPTIONS_KEY) { refreshDisruptionsSync() }
-    }
-
-    /**
-     * No answer is not "no disruptions": what was known stays, and the next search asks again after a short wait.
-     * Before, one failed request showed a network without disruptions for two minutes.
-     */
-    private suspend fun refreshDisruptionsSync() {
-        if (apiKeyProvider().isBlank()) return
-        val answer = attempt {
-            nsApi.getDisruptions(isActive = true).mapNotNull(NsApiMappers::mapDisruption)
-        }.getOrNull()
-        if (answer == null) {
-            recordFailure(DISRUPTIONS_KEY)
-            return
-        }
-        failures.remove(DISRUPTIONS_KEY)
-        cachedDisruptions = CacheEntry(answer, System.currentTimeMillis())
-        _dataRefreshEvents.update { it + 1 }
-    }
+    private fun refreshDisruptionsIfNeeded(nowMs: Long) = disruptionFeed.refreshIfNeeded(nowMs)
 
     companion object {
-        private const val DISRUPTIONS_KEY = "disruptions"
         private const val CACHE_TTL_MS = 45_000L
 
         /** For searches that need no minute-by-minute refresh, see [tripTtlMs]. One Transitous refresh window. */
@@ -967,7 +819,6 @@ class LiveTransitRepository(
         private const val MAX_MERGED_FEWEST_TRANSFERS = 18
         private const val NEARBY_RADIUS_METERS = 400
         private const val NEARBY_COUNT = 40
-        private const val DISRUPTION_TTL_MS = 120_000L
         private const val RETRY_AFTER_FAILURE_MS = 15_000L
         private const val MAX_RETRY_BACKOFF_MS = 60_000L
         private const val FAILURE_RESET_MS = 5 * 60_000L
@@ -976,16 +827,7 @@ class LiveTransitRepository(
         private const val MAX_BOARD_CACHE = 30
         private const val MAX_TRIP_DETAILS_CACHE = 60
         private const val TRIP_DETAILS_TTL_MS = 120_000L
-        private const val MAX_SEARCHED_STATIONS = 200
-        private const val NS_INDEX_TIMEOUT_MS = 4_000L
         private const val STALE_BEFORE_MINUTES = 5L
         private const val STALE_AFTER_MINUTES = 60L
-
-        /** A built-in stop is only matched to a search result this close, as names repeat across the world. */
-        private const val SAME_STOP_METERS = 1_500.0
-
-        /** Strong enough to keep other countries out of the ten results, too strong buries an exact match. */
-        private const val SEARCH_BIAS = 5.0
-        private val CentreOfNetherlands = GeoPoint(52.2, 5.3)
     }
 }
