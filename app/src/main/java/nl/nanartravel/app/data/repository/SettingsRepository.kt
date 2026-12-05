@@ -16,12 +16,6 @@ enum class AppearanceMode(val labelNl: String, val labelEn: String = labelNl) {
     SYSTEM("Systeem", "System"),
 }
 
-enum class ThemeMode(val labelNl: String, val labelEn: String = labelNl) {
-    SYSTEM("Systeem", "System"),
-    LIGHT("Licht", "Light"),
-    DARK("Donker (AMOLED)", "Dark (AMOLED)"),
-}
-
 /** Persistent preferences for language, theme, notification master toggles, and commute defaults. */
 class SettingsRepository(
     context: Context? = null,
@@ -31,13 +25,11 @@ class SettingsRepository(
 
     private val _appearanceMode = MutableStateFlow(
         prefs.getString(KEY_APPEARANCE, null)?.let { runCatching { AppearanceMode.valueOf(it) }.getOrNull() }
-            ?: prefs.getString(KEY_THEME, null)?.let {
-                when (runCatching { ThemeMode.valueOf(it) }.getOrNull()) {
-                    ThemeMode.DARK -> AppearanceMode.DARK_AMOLED
-                    ThemeMode.LIGHT -> AppearanceMode.LIGHT
-                    ThemeMode.SYSTEM -> AppearanceMode.SYSTEM
-                    null -> null
-                }
+            ?: when (prefs.getString(KEY_THEME, null)?.uppercase()) {
+                "DARK" -> AppearanceMode.DARK_AMOLED
+                "LIGHT" -> AppearanceMode.LIGHT
+                "SYSTEM" -> AppearanceMode.SYSTEM
+                else -> null
             } ?: AppearanceMode.DARK_AMOLED,
     )
     val appearanceMode: StateFlow<AppearanceMode> = _appearanceMode.asStateFlow()
@@ -47,15 +39,6 @@ class SettingsRepository(
             ?: GlassThemeStyle.OBSIDIAN,
     )
     val glassThemeStyle: StateFlow<GlassThemeStyle> = _glassThemeStyle.asStateFlow()
-
-    private val _themeMode = MutableStateFlow(
-        when (_appearanceMode.value) {
-            AppearanceMode.DARK_AMOLED -> ThemeMode.DARK
-            AppearanceMode.LIGHT -> ThemeMode.LIGHT
-            AppearanceMode.SYSTEM -> ThemeMode.SYSTEM
-        },
-    )
-    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     private val _language = MutableStateFlow(
         runCatching { AppLanguage.valueOf(prefs.getString(KEY_LANGUAGE, null) ?: "") }.getOrDefault(deviceLanguage()),
@@ -102,28 +85,13 @@ class SettingsRepository(
         set(value) = prefs.edit().putBoolean(KEY_LOCATION_PROMPT_SHOWN, value).apply()
 
     fun setAppearanceMode(mode: AppearanceMode) {
-        val tm = when (mode) {
-            AppearanceMode.DARK_AMOLED -> ThemeMode.DARK
-            AppearanceMode.LIGHT -> ThemeMode.LIGHT
-            AppearanceMode.SYSTEM -> ThemeMode.SYSTEM
-        }
         _appearanceMode.value = mode
-        _themeMode.value = tm
-        prefs.edit().putString(KEY_APPEARANCE, mode.name).putString(KEY_THEME, tm.name).apply()
+        prefs.edit().putString(KEY_APPEARANCE, mode.name).apply()
     }
 
     fun setGlassThemeStyle(style: GlassThemeStyle) {
         _glassThemeStyle.value = style
         prefs.edit().putString(KEY_GLASS_STYLE, style.name).apply()
-    }
-
-    fun setThemeMode(mode: ThemeMode) {
-        val appearance = when (mode) {
-            ThemeMode.DARK -> AppearanceMode.DARK_AMOLED
-            ThemeMode.LIGHT -> AppearanceMode.LIGHT
-            ThemeMode.SYSTEM -> AppearanceMode.SYSTEM
-        }
-        setAppearanceMode(appearance)
     }
 
     fun setLanguage(language: AppLanguage) {

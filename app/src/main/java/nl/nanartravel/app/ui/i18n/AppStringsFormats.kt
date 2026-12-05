@@ -11,7 +11,7 @@ import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.model.WalkingSpeed
-import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.util.formatEuro
 import nl.nanartravel.app.util.hhmm
 
@@ -26,7 +26,7 @@ fun AppStrings.label(mode: AccessMode): String = pick(mode.labelNl, mode.labelEn
 fun AppStrings.label(mode: TransitMode): String = pick(mode.labelNl, mode.labelEn)
 fun AppStrings.label(level: CrowdLevel): String = pick(level.labelNl, level.labelEn)
 fun AppStrings.label(speed: WalkingSpeed): String = pick(speed.labelNl, speed.labelEn)
-fun AppStrings.label(theme: ThemeMode): String = pick(theme.labelNl, theme.labelEn)
+fun AppStrings.label(appearance: AppearanceMode): String = pick(appearance.labelNl, appearance.labelEn)
 fun AppStrings.label(type: DisruptionType): String = pick(type.labelNl, type.labelEn)
 
 /** "1 u 12 min" in Dutch, "1 h 12 min" in English, "48 min" in both. */

@@ -5,7 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.WalkingSpeed
-import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.DutchStrings
@@ -16,17 +16,17 @@ import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.liquid.rememberLiquidState
 
 @Composable
-private fun SettingsPreviewFrame(themeMode: ThemeMode, glassIntensity: GlassIntensity = GlassIntensity.BALANCED) {
+private fun SettingsPreviewFrame(appearanceMode: AppearanceMode, glassIntensity: GlassIntensity = GlassIntensity.BALANCED) {
     CompositionLocalProvider(LocalAppStrings provides DutchStrings) {
-        NanarDesignTheme(themeMode = themeMode) {
+        NanarDesignTheme(appearanceMode = appearanceMode) {
             val tabLiquid = rememberLiquidState()
             LiquidSheetScene(activeTabLiquid = tabLiquid) {
                 CompositionLocalProvider(LocalTabLiquid provides tabLiquid) {
                     SettingsScreen(
                         language = AppLanguage.NL,
                         onSelectLanguage = {},
-                        themeMode = themeMode,
-                        onSelectTheme = {},
+                        appearanceMode = appearanceMode,
+                        onSelectAppearance = {},
                         platformAlertsEnabled = true,
                         onSetPlatformAlerts = {},
                         departureRemindersEnabled = true,
@@ -48,11 +48,11 @@ private fun SettingsPreviewFrame(themeMode: ThemeMode, glassIntensity: GlassInte
 @Preview(name = "Settings Light", widthDp = 390, heightDp = 844)
 @Composable
 fun SettingsLightPreview() {
-    SettingsPreviewFrame(ThemeMode.LIGHT, GlassIntensity.CLEAR)
+    SettingsPreviewFrame(AppearanceMode.LIGHT, GlassIntensity.CLEAR)
 }
 
 @Preview(name = "Settings Dark", widthDp = 390, heightDp = 844)
 @Composable
 fun SettingsDarkPreview() {
-    SettingsPreviewFrame(ThemeMode.DARK, GlassIntensity.BALANCED)
+    SettingsPreviewFrame(AppearanceMode.DARK_AMOLED, GlassIntensity.BALANCED)
 }

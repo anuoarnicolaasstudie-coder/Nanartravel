@@ -30,7 +30,9 @@ import nl.nanartravel.app.data.local.MIGRATION_2_3
 import nl.nanartravel.app.data.local.NanartravelDatabase
 import nl.nanartravel.app.data.location.LocationTracker
 import nl.nanartravel.app.data.planning.JourneyPlanner
+import nl.nanartravel.app.data.remote.CachingNsTrainInfoService
 import nl.nanartravel.app.data.remote.NsApiService
+import nl.nanartravel.app.data.remote.NsTrackShapeLoader
 import nl.nanartravel.app.data.remote.NsTrainInfoService
 import nl.nanartravel.app.data.remote.OvApiService
 import nl.nanartravel.app.data.remote.TransitousApiService
@@ -68,11 +70,11 @@ class AppContainer(context: Context) {
         ioScope = appScope,
     )
     val planner = JourneyPlanner(transit)
-    val trainInfo: NsTrainInfoService = nl.nanartravel.app.data.remote.CachingNsTrainInfoService(
+    val trainInfo: NsTrainInfoService = CachingNsTrainInfoService(
         delegate = NsTrainInfoService.create(languageProvider = { settings.language.value.code }),
         scope = appScope,
     )
-    val trackShapes = nl.nanartravel.app.data.remote.NsTrackShapeLoader(trainInfo, scope = appScope)
+    val trackShapes = NsTrackShapeLoader(trainInfo, scope = appScope)
     private val database = Room.databaseBuilder(context, NanartravelDatabase::class.java, "nanartravel.db")
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()
@@ -103,7 +105,9 @@ class NanartravelApplication : Application() {
         TripCheckWorker.schedule(this)
         // The widgets, at start and whenever what they show changes: the route the Next trip widget shows is saved,
         // pinned or deleted, the Departures board moves to another station, or the theme or language changes.
-        val looks = combine(container.settings.themeMode, container.settings.language) { theme, language -> theme to language }
+        val looks = combine(container.settings.appearanceMode, container.settings.language) { appearance, language ->
+            appearance to language
+        }
         container.appScope.launch {
             container.savedRoutes.routes
                 .map { routes -> NextTripWidget.routeOf(routes)?.let { Triple(it.id, it.from.id, it.to.id) } }

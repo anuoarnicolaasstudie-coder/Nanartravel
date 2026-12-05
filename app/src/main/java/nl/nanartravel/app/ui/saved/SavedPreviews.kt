@@ -10,13 +10,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import java.time.LocalDateTime
 import java.time.ZoneId
 import nl.nanartravel.app.data.mock.MockTransitRepository
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.RouteHistoryEntry
 import nl.nanartravel.app.data.repository.RouteHistoryRepository
 import nl.nanartravel.app.data.repository.RouteHistoryRetention
 import nl.nanartravel.app.data.repository.RouteRecommendation
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.ScheduledTrip
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.design.LivingCanvas
 import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.kit.LiquidNavBar
@@ -57,10 +57,10 @@ private fun sampleSavedState(): Pair<SavedUiState, JourneyTripControls> {
 }
 
 @Composable
-private fun SavedPreviewContent(themeMode: ThemeMode) {
+private fun SavedPreviewContent(appearanceMode: AppearanceMode) {
     val (state, tripControls) = sampleSavedState()
     val tabLiquid = rememberLiquidState()
-    NanarDesignTheme(themeMode = themeMode) {
+    NanarDesignTheme(appearanceMode = appearanceMode) {
         LiquidSheetScene(activeTabLiquid = tabLiquid) {
             CompositionLocalProvider(LocalTabLiquid provides tabLiquid) {
                 Box(Modifier.fillMaxSize()) {
@@ -93,8 +93,8 @@ private fun SavedPreviewContent(themeMode: ThemeMode) {
 
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Saved Light")
 @Composable
-private fun SavedScreenLightPreview() = SavedPreviewContent(ThemeMode.LIGHT)
+private fun SavedScreenLightPreview() = SavedPreviewContent(AppearanceMode.LIGHT)
 
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Saved Dark")
 @Composable
-private fun SavedScreenDarkPreview() = SavedPreviewContent(ThemeMode.DARK)
+private fun SavedScreenDarkPreview() = SavedPreviewContent(AppearanceMode.DARK_AMOLED)

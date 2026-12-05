@@ -9,8 +9,8 @@ import nl.nanartravel.app.data.model.Disruption
 import nl.nanartravel.app.data.model.DisruptionType
 import nl.nanartravel.app.data.model.StationFacilities
 import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.DataSourceStatus
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.i18n.DutchStrings
 import nl.nanartravel.app.ui.i18n.LocalAppStrings
@@ -49,9 +49,9 @@ private fun previewDeparturesState(disrupted: Boolean): DeparturesUiState {
 }
 
 @Composable
-private fun DeparturesPreviewFrame(themeMode: ThemeMode, disrupted: Boolean = false) {
+private fun DeparturesPreviewFrame(appearanceMode: AppearanceMode, disrupted: Boolean = false) {
     CompositionLocalProvider(LocalAppStrings provides DutchStrings) {
-        NanarDesignTheme(themeMode = themeMode) {
+        NanarDesignTheme(appearanceMode = appearanceMode) {
             val tabLiquid = rememberLiquidState()
             LiquidSheetScene(activeTabLiquid = tabLiquid) {
                 CompositionLocalProvider(LocalTabLiquid provides tabLiquid) {
@@ -71,17 +71,17 @@ private fun DeparturesPreviewFrame(themeMode: ThemeMode, disrupted: Boolean = fa
 @Preview(name = "Departures Light", widthDp = 390, heightDp = 844)
 @Composable
 fun DeparturesLightPreview() {
-    DeparturesPreviewFrame(ThemeMode.LIGHT)
+    DeparturesPreviewFrame(AppearanceMode.LIGHT)
 }
 
 @Preview(name = "Departures Dark", widthDp = 390, heightDp = 844)
 @Composable
 fun DeparturesDarkPreview() {
-    DeparturesPreviewFrame(ThemeMode.DARK)
+    DeparturesPreviewFrame(AppearanceMode.DARK_AMOLED)
 }
 
 @Preview(name = "Departures Disrupted Dark", widthDp = 390, heightDp = 844)
 @Composable
 fun DeparturesDisruptedDarkPreview() {
-    DeparturesPreviewFrame(ThemeMode.DARK, disrupted = true)
+    DeparturesPreviewFrame(AppearanceMode.DARK_AMOLED, disrupted = true)
 }

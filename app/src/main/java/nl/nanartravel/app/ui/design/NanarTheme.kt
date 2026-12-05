@@ -24,7 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
 import nl.nanartravel.app.ui.liquid.atIntensity
@@ -275,35 +275,15 @@ fun NanarGlassPalette.toDesignColors(): NanarDesignColors {
 
 @Composable
 fun NanarDesignTheme(
-    appearanceMode: nl.nanartravel.app.data.repository.AppearanceMode,
+    appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
     reducedMotion: Boolean = rememberReducedMotion(),
     content: @Composable () -> Unit,
 ) {
     val dark = when (appearanceMode) {
-        nl.nanartravel.app.data.repository.AppearanceMode.SYSTEM -> isSystemInDarkTheme()
-        nl.nanartravel.app.data.repository.AppearanceMode.LIGHT -> false
-        nl.nanartravel.app.data.repository.AppearanceMode.DARK_AMOLED -> true
-    }
-    NanarDesignTheme(
-        themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
-        glassThemeStyle = glassThemeStyle,
-        reducedMotion = reducedMotion,
-        content = content,
-    )
-}
-
-@Composable
-fun NanarDesignTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
-    glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
-    reducedMotion: Boolean = rememberReducedMotion(),
-    content: @Composable () -> Unit,
-) {
-    val dark = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+        AppearanceMode.SYSTEM -> isSystemInDarkTheme()
+        AppearanceMode.LIGHT -> false
+        AppearanceMode.DARK_AMOLED -> true
     }
     val palette = resolveGlassPalette(glassThemeStyle, dark)
     val c = palette.toDesignColors()

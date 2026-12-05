@@ -12,7 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.design.rememberNanarPowerState
@@ -26,15 +26,15 @@ class LiquidLabActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         setContent {
-            var themeMode by remember { mutableStateOf(ThemeMode.DARK) }
-            val isDark = themeMode == ThemeMode.DARK
+            var appearanceMode by remember { mutableStateOf(AppearanceMode.DARK_AMOLED) }
+            val isDark = appearanceMode == AppearanceMode.DARK_AMOLED
             val view = LocalView.current
             SideEffect {
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !isDark
                 controller.isAppearanceLightNavigationBars = !isDark
             }
-            NanarDesignTheme(themeMode = themeMode) {
+            NanarDesignTheme(appearanceMode = appearanceMode) {
                 val power = rememberNanarPowerState(manualLowPower = false)
                 val clock = rememberAmbientClock(lowPower = false)
                 val light = remember { LiquidLight() }
@@ -45,8 +45,8 @@ class LiquidLabActivity : ComponentActivity() {
                     LocalGlassIntensity provides GlassIntensity.BALANCED,
                 ) {
                     LiquidLabScreen(
-                        themeMode = themeMode,
-                        onThemeModeChange = { themeMode = it },
+                        appearanceMode = appearanceMode,
+                        onAppearanceModeChange = { appearanceMode = it },
                     )
                 }
             }

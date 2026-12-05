@@ -43,8 +43,8 @@ import nl.nanartravel.app.alerts.PlatformAlert
 import nl.nanartravel.app.data.model.CrowdLevel
 import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.DataSourceStatus
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.LivingCanvas
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
@@ -56,7 +56,7 @@ import nl.nanartravel.app.ui.liquid.rememberLiquidState
 
 @Composable
 private fun GalleryFrame(
-    themeMode: ThemeMode,
+    appearanceMode: AppearanceMode,
     glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
     lowPower: Boolean = false,
     reducedMotion: Boolean = false,
@@ -65,7 +65,7 @@ private fun GalleryFrame(
     val powerState = remember(lowPower) {
         NanarPowerState(isOsBatterySaverInitial = lowPower, isManualLowPowerInitial = lowPower)
     }
-    NanarDesignTheme(themeMode = themeMode, glassThemeStyle = glassThemeStyle, reducedMotion = reducedMotion) {
+    NanarDesignTheme(appearanceMode = appearanceMode, glassThemeStyle = glassThemeStyle, reducedMotion = reducedMotion) {
         CompositionLocalProvider(LocalNanarPowerState provides powerState) {
             LivingCanvas(Modifier.fillMaxSize()) {
                 content()
@@ -368,37 +368,37 @@ private fun ControlsAndBadgesGallery() {
 @Preview(name = "Kit Controls & Badges — Light", showBackground = true, widthDp = 412, heightDp = 1280)
 @Composable
 fun KitGalleryControlsLightPreview() {
-    GalleryFrame(ThemeMode.LIGHT) { ControlsAndBadgesGallery() }
+    GalleryFrame(AppearanceMode.LIGHT) { ControlsAndBadgesGallery() }
 }
 
 @Preview(name = "Kit Controls & Badges — Dark", showBackground = true, widthDp = 412, heightDp = 1280)
 @Composable
 fun KitGalleryControlsDarkPreview() {
-    GalleryFrame(ThemeMode.DARK) { ControlsAndBadgesGallery() }
+    GalleryFrame(AppearanceMode.DARK_AMOLED) { ControlsAndBadgesGallery() }
 }
 
 @Preview(name = "Kit Chrome & Overlays — Light", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun KitGalleryChromeLightPreview() {
-    GalleryFrame(ThemeMode.LIGHT) { ChromeAndOverlaysShowcase() }
+    GalleryFrame(AppearanceMode.LIGHT) { ChromeAndOverlaysShowcase() }
 }
 
 @Preview(name = "Kit Chrome & Overlays — Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun KitGalleryChromeDarkPreview() {
-    GalleryFrame(ThemeMode.DARK) { ChromeAndOverlaysShowcase() }
+    GalleryFrame(AppearanceMode.DARK_AMOLED) { ChromeAndOverlaysShowcase() }
 }
 
 @Preview(name = "Kit Sheet & Portal — Light", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun KitGallerySheetLightPreview() {
-    GalleryFrame(ThemeMode.LIGHT) { SheetShowcase() }
+    GalleryFrame(AppearanceMode.LIGHT) { SheetShowcase() }
 }
 
 @Preview(name = "Kit Sheet & Portal — Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun KitGallerySheetDarkPreview() {
-    GalleryFrame(ThemeMode.DARK) { SheetShowcase() }
+    GalleryFrame(AppearanceMode.DARK_AMOLED) { SheetShowcase() }
 }
 
 @Composable
@@ -457,13 +457,13 @@ private fun DockMorphShowcase() {
 @Preview(name = "Kit Dock Morph — Light", showBackground = true, widthDp = 412, heightDp = 480)
 @Composable
 fun KitGalleryDockMorphLightPreview() {
-    GalleryFrame(ThemeMode.LIGHT) { DockMorphShowcase() }
+    GalleryFrame(AppearanceMode.LIGHT) { DockMorphShowcase() }
 }
 
 @Preview(name = "Kit Dock Morph — Dark", showBackground = true, widthDp = 412, heightDp = 480)
 @Composable
 fun KitGalleryDockMorphDarkPreview() {
-    GalleryFrame(ThemeMode.DARK) { DockMorphShowcase() }
+    GalleryFrame(AppearanceMode.DARK_AMOLED) { DockMorphShowcase() }
 }
 
 @Composable
@@ -520,7 +520,7 @@ private fun LowPowerChromeShowcase() {
 @Preview(name = "Kit Low Power Petrol — Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun KitGalleryLowPowerPetrolDarkPreview() {
-    GalleryFrame(ThemeMode.DARK, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
+    GalleryFrame(AppearanceMode.DARK_AMOLED, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
         LowPowerChromeShowcase()
     }
 }
@@ -528,7 +528,7 @@ fun KitGalleryLowPowerPetrolDarkPreview() {
 @Preview(name = "Kit Low Power Petrol — Light", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun KitGalleryLowPowerPetrolLightPreview() {
-    GalleryFrame(ThemeMode.LIGHT, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
+    GalleryFrame(AppearanceMode.LIGHT, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
         LowPowerChromeShowcase()
     }
 }
@@ -598,11 +598,11 @@ private fun PopoverShowcase() {
 @Preview(name = "Kit LiquidPopover — Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun KitGalleryPopoverDarkPreview() {
-    GalleryFrame(ThemeMode.DARK, GlassThemeStyle.PETROL) { PopoverShowcase() }
+    GalleryFrame(AppearanceMode.DARK_AMOLED, GlassThemeStyle.PETROL) { PopoverShowcase() }
 }
 
 @Preview(name = "Kit LiquidPopover Low Power — Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun KitGalleryPopoverLowPowerDarkPreview() {
-    GalleryFrame(ThemeMode.DARK, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) { PopoverShowcase() }
+    GalleryFrame(AppearanceMode.DARK_AMOLED, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) { PopoverShowcase() }
 }

@@ -12,8 +12,8 @@ import java.time.LocalDateTime
 import nl.nanartravel.app.data.mock.MockTransitRepository
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.planning.JourneyPlanner
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.SavedRoute
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.departures.DeparturesScreen
 import nl.nanartravel.app.ui.departures.DeparturesUiState
 import nl.nanartravel.app.ui.design.LivingCanvas
@@ -66,8 +66,8 @@ private fun samplePlannerState(): PlannerUiState = remember {
 }
 
 @Composable
-private fun PreviewShell(themeMode: ThemeMode, tab: LiquidTab, screen: @Composable () -> Unit) {
-    NanarDesignTheme(themeMode = themeMode) {
+private fun PreviewShell(appearanceMode: AppearanceMode, tab: LiquidTab, screen: @Composable () -> Unit) {
+    NanarDesignTheme(appearanceMode = appearanceMode) {
         val tabLiquid = rememberLiquidState()
         val power = rememberNanarPowerState(false)
         val clock = rememberAmbientClock(lowPower = true)
@@ -101,8 +101,8 @@ private fun PreviewShell(themeMode: ThemeMode, tab: LiquidTab, screen: @Composab
 }
 
 @Composable
-private fun PlannerPreviewContent(themeMode: ThemeMode) {
-    PreviewShell(themeMode, LiquidTab.PLANNER) {
+private fun PlannerPreviewContent(appearanceMode: AppearanceMode) {
+    PreviewShell(appearanceMode, LiquidTab.PLANNER) {
         PlannerScreen(
             state = samplePlannerState(),
             onSwapStations = {}, onSelectFrom = {}, onSelectTo = {}, onSelectSavedRoute = {},
@@ -115,21 +115,21 @@ private fun PlannerPreviewContent(themeMode: ThemeMode) {
 
 @Preview(name = "1. Reisplanner - Obsidian Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
-fun PreviewPlannerDark() = PlannerPreviewContent(ThemeMode.DARK)
+fun PreviewPlannerDark() = PlannerPreviewContent(AppearanceMode.DARK_AMOLED)
 
 @Preview(name = "1b. Reisplanner - Porcelain Light", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
-fun PreviewPlannerLight() = PlannerPreviewContent(ThemeMode.LIGHT)
+fun PreviewPlannerLight() = PlannerPreviewContent(AppearanceMode.LIGHT)
 
 @Preview(name = "1c. Reisplanner - Smal scherm", showBackground = true, widthDp = 340, heightDp = 720)
 @Composable
-fun PreviewPlannerNarrow() = PlannerPreviewContent(ThemeMode.DARK)
+fun PreviewPlannerNarrow() = PlannerPreviewContent(AppearanceMode.DARK_AMOLED)
 
 @Composable
-private fun DeparturesPreviewContent(themeMode: ThemeMode) {
+private fun DeparturesPreviewContent(appearanceMode: AppearanceMode) {
     val ut = previewRepo.station("ut")!!
     val deps = previewRepo.departures("ut", previewTime, limit = 10)
-    PreviewShell(themeMode, LiquidTab.DEPARTURES) {
+    PreviewShell(appearanceMode, LiquidTab.DEPARTURES) {
         DeparturesScreen(
             state = DeparturesUiState(
                 boardStations = previewRepo.boardStations, selectedStation = ut, liveClockText = "08:25",
@@ -143,20 +143,20 @@ private fun DeparturesPreviewContent(themeMode: ThemeMode) {
 
 @Preview(name = "2. Vertrektijden - Obsidian Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
-fun PreviewDeparturesDark() = DeparturesPreviewContent(ThemeMode.DARK)
+fun PreviewDeparturesDark() = DeparturesPreviewContent(AppearanceMode.DARK_AMOLED)
 
 @Preview(name = "2b. Vertrektijden - Porcelain Light", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
-fun PreviewDeparturesLight() = DeparturesPreviewContent(ThemeMode.LIGHT)
+fun PreviewDeparturesLight() = DeparturesPreviewContent(AppearanceMode.LIGHT)
 
 @Composable
-private fun SavedPreviewContent(themeMode: ThemeMode) {
+private fun SavedPreviewContent(appearanceMode: AppearanceMode) {
     val ut = previewRepo.station("ut")!!
     val ehv = previewRepo.station("ehv")!!
     val std = previewRepo.station("std")!!
     val r1 = SavedRoute(1L, ut, ehv, pinned = true, platformAlerts = true)
     val r2 = SavedRoute(2L, ehv, std, pinned = true, platformAlerts = false)
-    PreviewShell(themeMode, LiquidTab.SAVED) {
+    PreviewShell(appearanceMode, LiquidTab.SAVED) {
         SavedScreen(
             state = SavedUiState(
                 items = listOf(
@@ -174,8 +174,8 @@ private fun SavedPreviewContent(themeMode: ThemeMode) {
 
 @Preview(name = "3. Opgeslagen - Obsidian Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
-fun PreviewSavedDark() = SavedPreviewContent(ThemeMode.DARK)
+fun PreviewSavedDark() = SavedPreviewContent(AppearanceMode.DARK_AMOLED)
 
 @Preview(name = "3b. Opgeslagen - Porcelain Light", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
-fun PreviewSavedLight() = SavedPreviewContent(ThemeMode.LIGHT)
+fun PreviewSavedLight() = SavedPreviewContent(AppearanceMode.LIGHT)

@@ -40,7 +40,14 @@ class SettingsRepositoryThemeTest {
 
         assertEquals(AppearanceMode.DARK_AMOLED, repo.appearanceMode.value)
         assertEquals(GlassThemeStyle.OBSIDIAN, repo.glassThemeStyle.value)
-        assertEquals(ThemeMode.DARK, repo.themeMode.value)
+    }
+
+    @Test
+    fun `falls back to legacy theme_mode key when appearance_mode is absent`() {
+        val fakePrefs = FakePrefs().apply { map["theme_mode"] = "LIGHT" }
+        val repo = SettingsRepository(null, fakePrefs)
+
+        assertEquals(AppearanceMode.LIGHT, repo.appearanceMode.value)
     }
 
     @Test
@@ -50,7 +57,6 @@ class SettingsRepositoryThemeTest {
 
         repo.setAppearanceMode(AppearanceMode.LIGHT)
         assertEquals(AppearanceMode.LIGHT, repo.appearanceMode.value)
-        assertEquals(ThemeMode.LIGHT, repo.themeMode.value)
 
         repo.setGlassThemeStyle(GlassThemeStyle.COBALT)
         assertEquals(GlassThemeStyle.COBALT, repo.glassThemeStyle.value)
@@ -61,8 +67,7 @@ class SettingsRepositoryThemeTest {
         repo.setGlassThemeStyle(GlassThemeStyle.COPPER)
         assertEquals(GlassThemeStyle.COPPER, repo.glassThemeStyle.value)
 
-        repo.setThemeMode(ThemeMode.DARK)
+        repo.setAppearanceMode(AppearanceMode.DARK_AMOLED)
         assertEquals(AppearanceMode.DARK_AMOLED, repo.appearanceMode.value)
-        assertEquals(ThemeMode.DARK, repo.themeMode.value)
     }
 }

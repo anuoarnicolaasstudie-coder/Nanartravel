@@ -5,13 +5,13 @@ import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.ui.shell.AppShell
 import nl.nanartravel.app.ui.shell.AppTab
-import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 
 /** Thin entry point forwarding into [AppShell] under `ui/shell/`. */
 @Composable
 fun NanartravelApp(
     container: AppContainer,
-    themeMode: ThemeMode,
+    appearanceMode: AppearanceMode,
     openTripId: Long? = null,
     onTripOpened: () -> Unit = {},
     openActiveTrip: Boolean = false,
@@ -25,7 +25,7 @@ fun NanartravelApp(
 ) {
     AppShell(
         container = container,
-        themeMode = themeMode,
+        appearanceMode = appearanceMode,
         openTripId = openTripId,
         onTripOpened = onTripOpened,
         openActiveTrip = openActiveTrip,

@@ -3,8 +3,8 @@ package nl.nanartravel.app.widget
 import android.content.Context
 import android.content.res.Configuration
 import android.widget.RemoteViews
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.R
-import nl.nanartravel.app.data.repository.ThemeMode
 
 /** The app's `Nanar.colors` that a widget uses, with the card and capsule drawn in that theme. */
 data class WidgetPalette(
@@ -60,14 +60,14 @@ class WidgetTheme private constructor(private val forced: WidgetPalette?, privat
     }
 
     companion object {
-        fun of(context: Context, mode: ThemeMode): WidgetTheme {
+        fun of(context: Context, mode: AppearanceMode): WidgetTheme {
             val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
                 Configuration.UI_MODE_NIGHT_YES
             val now = if (night) DarkWidgetPalette else LightWidgetPalette
             val forced = when (mode) {
-                ThemeMode.SYSTEM -> null
-                ThemeMode.DARK -> DarkWidgetPalette
-                ThemeMode.LIGHT -> LightWidgetPalette
+                AppearanceMode.SYSTEM -> null
+                AppearanceMode.DARK_AMOLED -> DarkWidgetPalette
+                AppearanceMode.LIGHT -> LightWidgetPalette
             }
             return WidgetTheme(forced, now)
         }

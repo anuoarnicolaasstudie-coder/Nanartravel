@@ -60,8 +60,8 @@ import nl.nanartravel.app.BuildConfig
 import nl.nanartravel.app.R
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.WalkingSpeed
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.RouteHistoryRetention
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
@@ -100,7 +100,7 @@ import nl.nanartravel.app.ui.planner.StationPickerSheet
 import nl.nanartravel.app.ui.updates.UpdateSummarySheet
 import nl.nanartravel.app.util.FieldTraces
 
-private val ThemeModeOptions = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
+private val AppearanceModeOptions = listOf(AppearanceMode.DARK_AMOLED, AppearanceMode.LIGHT, AppearanceMode.SYSTEM)
 
 @Stable
 private class SettingsSheetState(
@@ -181,8 +181,8 @@ private class SettingsSheetState(
 fun SettingsScreen(
     language: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
-    themeMode: ThemeMode,
-    onSelectTheme: (ThemeMode) -> Unit,
+    appearanceMode: AppearanceMode,
+    onSelectAppearance: (AppearanceMode) -> Unit,
     glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
     onSelectGlassThemeStyle: (GlassThemeStyle) -> Unit = {},
     platformAlertsEnabled: Boolean,
@@ -323,10 +323,10 @@ fun SettingsScreen(
         item(key = "theme_card", contentType = "card") {
             LiquidCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)) {
                 LiquidSegmented(
-                    options = ThemeModeOptions,
-                    selected = themeMode,
+                    options = AppearanceModeOptions,
+                    selected = appearanceMode,
                     label = { s.label(it) },
-                    onSelect = onSelectTheme,
+                    onSelect = onSelectAppearance,
                 )
                 Spacer(Modifier.height(14.dp))
                 val themeStrings = currentThemeStrings

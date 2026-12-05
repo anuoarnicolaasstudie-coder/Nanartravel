@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.kit.LiquidNavBar
@@ -61,17 +61,17 @@ private enum class LiquidLabPage { LAB, NAV_BENCH }
 @Composable
 fun LiquidLabScreen(
     modifier: Modifier = Modifier,
-    themeMode: ThemeMode? = null,
-    onThemeModeChange: ((ThemeMode) -> Unit)? = null,
+    appearanceMode: AppearanceMode? = null,
+    onAppearanceModeChange: ((AppearanceMode) -> Unit)? = null,
 ) {
-    var localTheme by remember { mutableStateOf(themeMode ?: ThemeMode.DARK) }
-    val effectiveTheme = if (onThemeModeChange != null && themeMode != null) themeMode else localTheme
-    val setTheme: (ThemeMode) -> Unit = { next ->
+    var localTheme by remember { mutableStateOf(appearanceMode ?: AppearanceMode.DARK_AMOLED) }
+    val effectiveTheme = if (onAppearanceModeChange != null && appearanceMode != null) appearanceMode else localTheme
+    val setTheme: (AppearanceMode) -> Unit = { next ->
         localTheme = next
-        onThemeModeChange?.invoke(next)
+        onAppearanceModeChange?.invoke(next)
     }
-    if (onThemeModeChange == null) {
-        NanarDesignTheme(themeMode = effectiveTheme) {
+    if (onAppearanceModeChange == null) {
+        NanarDesignTheme(appearanceMode = effectiveTheme) {
             LiquidLabBody(modifier, effectiveTheme, setTheme)
         }
     } else {
@@ -82,8 +82,8 @@ fun LiquidLabScreen(
 @Composable
 private fun LiquidLabBody(
     modifier: Modifier,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
+    appearanceMode: AppearanceMode,
+    onAppearanceModeChange: (AppearanceMode) -> Unit,
 ) {
     val colors = NanarDesign.colors
     var page by remember { mutableStateOf(LiquidLabPage.LAB) }
@@ -93,9 +93,11 @@ private fun LiquidLabBody(
         LabTopControls(
             page = page,
             onSelectPage = { page = it },
-            isDark = themeMode == ThemeMode.DARK,
+            isDark = appearanceMode == AppearanceMode.DARK_AMOLED,
             onToggleTheme = {
-                onThemeModeChange(if (themeMode == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK)
+                onAppearanceModeChange(
+                    if (appearanceMode == AppearanceMode.DARK_AMOLED) AppearanceMode.LIGHT else AppearanceMode.DARK_AMOLED,
+                )
             },
             autoCycleTabs = autoCycleTabs,
             onToggleAutoCycle = { autoCycleTabs = !autoCycleTabs },

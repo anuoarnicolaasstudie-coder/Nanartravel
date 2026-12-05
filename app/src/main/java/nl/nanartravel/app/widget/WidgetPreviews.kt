@@ -18,8 +18,8 @@ import java.time.LocalDateTime
 import nl.nanartravel.app.data.mock.MockTransitRepository
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.planning.JourneyPlanner
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.SavedRoute
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.i18n.DutchStrings
 
 private val previewTime = LocalDateTime.of(2026, 11, 13, 8, 25)
@@ -47,10 +47,10 @@ private fun previewBoardState(): BoardState {
 
 @Composable
 private fun WidgetRemotePreview(
-    themeMode: ThemeMode,
+    appearanceMode: AppearanceMode,
     render: (Context, WidgetTheme) -> RemoteViews,
 ) {
-    val backdrop = if (themeMode == ThemeMode.DARK) Color(0xFF050507) else Color(0xFFF2F3F5)
+    val backdrop = if (appearanceMode == AppearanceMode.DARK_AMOLED) Color(0xFF050507) else Color(0xFFF2F3F5)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -60,7 +60,7 @@ private fun WidgetRemotePreview(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                val theme = WidgetTheme.of(ctx, themeMode)
+                val theme = WidgetTheme.of(ctx, appearanceMode)
                 val views = render(ctx, theme)
                 FrameLayout(ctx).apply {
                     addView(
@@ -77,33 +77,33 @@ private fun WidgetRemotePreview(
 }
 
 @Composable
-private fun NextTripWidgetPreview(themeMode: ThemeMode) {
+private fun NextTripWidgetPreview(appearanceMode: AppearanceMode) {
     val state = remember { previewTripState() }
-    WidgetRemotePreview(themeMode) { ctx, theme ->
+    WidgetRemotePreview(appearanceMode) { ctx, theme ->
         NextTripViews.render(ctx, DutchStrings, theme, state, NextTripViews.LARGE)
     }
 }
 
 @Composable
-private fun DeparturesWidgetPreview(themeMode: ThemeMode) {
+private fun DeparturesWidgetPreview(appearanceMode: AppearanceMode) {
     val state = remember { previewBoardState() }
-    WidgetRemotePreview(themeMode) { ctx, theme ->
+    WidgetRemotePreview(appearanceMode) { ctx, theme ->
         BoardViews.render(ctx, DutchStrings, theme, state, BoardViews.SIZES[2])
     }
 }
 
 @Preview(name = "NextTrip Widget Light", widthDp = 320, heightDp = 204)
 @Composable
-fun NextTripWidgetLightPreview() = NextTripWidgetPreview(ThemeMode.LIGHT)
+fun NextTripWidgetLightPreview() = NextTripWidgetPreview(AppearanceMode.LIGHT)
 
 @Preview(name = "NextTrip Widget Dark", widthDp = 320, heightDp = 204)
 @Composable
-fun NextTripWidgetDarkPreview() = NextTripWidgetPreview(ThemeMode.DARK)
+fun NextTripWidgetDarkPreview() = NextTripWidgetPreview(AppearanceMode.DARK_AMOLED)
 
 @Preview(name = "Departures Widget Light", widthDp = 320, heightDp = 240)
 @Composable
-fun DeparturesWidgetLightPreview() = DeparturesWidgetPreview(ThemeMode.LIGHT)
+fun DeparturesWidgetLightPreview() = DeparturesWidgetPreview(AppearanceMode.LIGHT)
 
 @Preview(name = "Departures Widget Dark", widthDp = 320, heightDp = 240)
 @Composable
-fun DeparturesWidgetDarkPreview() = DeparturesWidgetPreview(ThemeMode.DARK)
+fun DeparturesWidgetDarkPreview() = DeparturesWidgetPreview(AppearanceMode.DARK_AMOLED)

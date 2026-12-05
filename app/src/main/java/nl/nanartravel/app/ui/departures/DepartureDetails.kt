@@ -63,15 +63,15 @@ import nl.nanartravel.app.ui.motion.rememberQuantizedBlurPool
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
 
-/** Loads a train's details when its row is opened. */
-typealias TrainDetailsLoader = suspend (Departure) -> TrainDetails?
+/** Loads upcoming stops and live details when any transit departure row (train, bus, tram, or metro) is opened. */
+typealias DepartureDetailsLoader = suspend (Departure) -> TrainDetails?
 
-/** Expandable stops & carriage composition panel under a train departure row. */
+/** Expandable stops & vehicle details panel shown under a departure row. */
 @Composable
 internal fun DepartureDetails(
     expanded: Boolean,
     departure: Departure,
-    load: TrainDetailsLoader,
+    load: DepartureDetailsLoader,
     modifier: Modifier = Modifier,
 ) {
     val still = shouldSnapMotion()

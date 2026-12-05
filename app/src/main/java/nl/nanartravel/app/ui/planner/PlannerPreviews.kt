@@ -23,9 +23,9 @@ import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.SavedRoute
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarDesignTheme
@@ -160,9 +160,9 @@ private fun previewPlannerState(): PlannerUiState {
 }
 
 @Composable
-private fun PlannerPreviewFrame(themeMode: ThemeMode) {
+private fun PlannerPreviewFrame(appearanceMode: AppearanceMode) {
     CompositionLocalProvider(LocalAppStrings provides DutchStrings) {
-        NanarDesignTheme(themeMode = themeMode) {
+        NanarDesignTheme(appearanceMode = appearanceMode) {
             val powerState = rememberNanarPowerState(manualLowPower = false)
             val ambientClock = rememberAmbientClock(lowPower = powerState.isLowPowerEffective)
             val liquidLight = remember { LiquidLight() }
@@ -213,19 +213,19 @@ private fun PlannerPreviewFrame(themeMode: ThemeMode) {
 @Preview(name = "Planner — Porcelain Light", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun PlannerScreenLightPreview() {
-    PlannerPreviewFrame(ThemeMode.LIGHT)
+    PlannerPreviewFrame(AppearanceMode.LIGHT)
 }
 
 @Preview(name = "Planner — Obsidian Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 fun PlannerScreenDarkPreview() {
-    PlannerPreviewFrame(ThemeMode.DARK)
+    PlannerPreviewFrame(AppearanceMode.DARK_AMOLED)
 }
 
 @Composable
-private fun CompactCardsShowcaseFrame(themeMode: ThemeMode) {
+private fun CompactCardsShowcaseFrame(appearanceMode: AppearanceMode) {
     CompositionLocalProvider(LocalAppStrings provides DutchStrings) {
-        NanarDesignTheme(themeMode = themeMode) {
+        NanarDesignTheme(appearanceMode = appearanceMode) {
             val powerState = rememberNanarPowerState(manualLowPower = false)
             CompositionLocalProvider(LocalNanarPowerState provides powerState) {
                 val base = remember { LocalDateTime.of(2026, 11, 14, 9, 15) }
@@ -249,17 +249,17 @@ private fun CompactCardsShowcaseFrame(themeMode: ThemeMode) {
 @Preview(name = "Compact Plan Cards — Porcelain Light", showBackground = true, widthDp = 412, heightDp = 640)
 @Composable
 fun PlannerCompactCardsLightPreview() {
-    CompactCardsShowcaseFrame(ThemeMode.LIGHT)
+    CompactCardsShowcaseFrame(AppearanceMode.LIGHT)
 }
 
 @Preview(name = "Compact Plan Cards — Obsidian Dark", showBackground = true, widthDp = 412, heightDp = 640)
 @Composable
 fun PlannerCompactCardsDarkPreview() {
-    CompactCardsShowcaseFrame(ThemeMode.DARK)
+    CompactCardsShowcaseFrame(AppearanceMode.DARK_AMOLED)
 }
 
 @Preview(name = "Compact Plan Cards — Narrow 340dp Dark", showBackground = true, widthDp = 340, heightDp = 640)
 @Composable
 fun PlannerCompactCardsNarrowPreview() {
-    CompactCardsShowcaseFrame(ThemeMode.DARK)
+    CompactCardsShowcaseFrame(AppearanceMode.DARK_AMOLED)
 }

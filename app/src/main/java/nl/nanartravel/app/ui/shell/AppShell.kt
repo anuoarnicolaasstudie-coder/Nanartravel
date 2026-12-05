@@ -73,7 +73,7 @@ import nl.nanartravel.app.ui.motion.rememberEnvelopeHaptics
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.planner.PlannerViewModel
 import nl.nanartravel.app.ui.saved.SavedViewModel
-import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
 import nl.nanartravel.app.ui.updates.UpdateSummaryLogic
 import nl.nanartravel.app.ui.updates.UpdateSummarySheet
@@ -85,7 +85,7 @@ private class AddButtonOriginRef {
 @Composable
 fun AppShell(
     container: AppContainer,
-    themeMode: ThemeMode,
+    appearanceMode: AppearanceMode,
     openTripId: Long? = null,
     onTripOpened: () -> Unit = {},
     openActiveTrip: Boolean = false,
@@ -98,7 +98,7 @@ fun AppShell(
     onPlanOpened: () -> Unit = {},
 ) {
     val glassThemeStyle by container.settings.glassThemeStyle.collectAsStateWithLifecycle()
-    NanarDesignTheme(themeMode = themeMode, glassThemeStyle = glassThemeStyle) {
+    NanarDesignTheme(appearanceMode = appearanceMode, glassThemeStyle = glassThemeStyle) {
         val lowPowerCommute by container.settings.lowPowerCommuteMode.collectAsStateWithLifecycle()
         val glassIntensityName by container.settings.glassIntensity.collectAsStateWithLifecycle()
         val glassIntensity = GlassIntensity.entries.firstOrNull { it.name == glassIntensityName }
@@ -121,7 +121,7 @@ fun AppShell(
         ) {
             AppShellContent(
                 container = container,
-                themeMode = themeMode,
+                appearanceMode = appearanceMode,
                 dockHeightPx = dockHeightPx,
                 openTripId = openTripId,
                 onTripOpened = onTripOpened,
@@ -141,7 +141,7 @@ fun AppShell(
 @Composable
 private fun AppShellContent(
     container: AppContainer,
-    themeMode: ThemeMode,
+    appearanceMode: AppearanceMode,
     dockHeightPx: MutableIntState,
     openTripId: Long?,
     onTripOpened: () -> Unit,
@@ -285,7 +285,7 @@ private fun AppShellContent(
                     tabLiquidStates = tabLiquidStates,
                     shellBack = shellBack,
                     container = container,
-                    themeMode = themeMode,
+                    appearanceMode = appearanceMode,
                     plannerVm = plannerVm,
                     departuresVm = departuresVm,
                     savedVm = savedVm,

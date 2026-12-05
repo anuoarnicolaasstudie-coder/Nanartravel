@@ -4,6 +4,28 @@ package nl.nanartravel.app.ui.updates
 object AppUpdateHistory {
     val entries: List<AppUpdateEntry> = listOf(
         AppUpdateEntry(
+            versionCode = 51,
+            versionName = "1.0.0-alpha34",
+            headlineNl = "Compactere voertuigafbeeldingen & opgeschoonde data- en themalaag",
+            headlineEn = "Smaller vehicle assets & streamlined data/theme internals",
+            items = listOf(
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Voertuigafbeeldingen omgezet naar WebP voor kleinere app-grootte",
+                    detailNl = "Alle 76 hoge-resolutie voertuigillustraties zijn zonder zichtbaar kwaliteitsverlies omgezet van PNG naar WebP.",
+                    titleEn = "WebP vehicle sprites for a much leaner APK",
+                    detailEn = "Converted all 76 xxxhdpi vehicle sprites from PNG to compact alpha-preserved WebP, cutting sprite size by over 75%.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Losse vertrektijdenbron & één thema-instelling",
+                    detailNl = "Vertrektijden, OVapi-synchronisatie en ritstops zijn afgesplitst naar een eigen bron en de dubbele thema-enum is samengevoegd tot één veilige instelling.",
+                    titleEn = "Dedicated LiveDepartureSource & unified AppearanceMode",
+                    detailEn = "Extracted departure board fetching and route-details caching out of LiveTransitRepository, collapsed redundant ThemeMode into AppearanceMode, and renamed DepartureDetailsLoader cleanly.",
+                ),
+            ),
+        ),
+        AppUpdateEntry(
             versionCode = 50,
             versionName = "1.0.0-alpha33",
             headlineNl = "Opgeschoonde architectuur, snellere instellingen & minder achtergrondwerk",

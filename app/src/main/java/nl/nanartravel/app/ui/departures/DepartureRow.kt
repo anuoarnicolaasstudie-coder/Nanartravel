@@ -61,7 +61,7 @@ import nl.nanartravel.app.util.hhmm
 @Composable
 internal fun DepartureRow(
     departure: Departure,
-    loadTrainDetails: TrainDetailsLoader?,
+    loadDepartureDetails: DepartureDetailsLoader?,
     modifier: Modifier = Modifier,
 ) {
     val c = NanarDesign.colors
@@ -104,7 +104,7 @@ internal fun DepartureRow(
         animationSpec = NanarSprings.calm(still),
         label = "depTimeColor",
     )
-    val hasRouteDetails = (departure.trainNumber != null || departure.rawTripId != null) && loadTrainDetails != null
+    val hasRouteDetails = (departure.trainNumber != null || departure.rawTripId != null) && loadDepartureDetails != null
     val canExpand = departure.note != null || departure.via != null || hasRouteDetails
     val onRowClick = remember(canExpand, departure.tripId) {
         if (canExpand) {
@@ -270,7 +270,7 @@ internal fun DepartureRow(
             DepartureDetails(
                 expanded = expanded,
                 departure = departure,
-                load = loadTrainDetails,
+                load = loadDepartureDetails,
                 modifier = Modifier.padding(start = 86.dp, end = 16.dp, bottom = 12.dp),
             )
         }

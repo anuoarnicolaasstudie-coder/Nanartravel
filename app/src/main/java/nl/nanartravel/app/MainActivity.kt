@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.nanartravel.app.alerts.PlatformNotifier
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.NanartravelApp
 import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.NanarDesign
@@ -61,7 +60,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appearanceMode by container.settings.appearanceMode.collectAsStateWithLifecycle()
             val glassThemeStyle by container.settings.glassThemeStyle.collectAsStateWithLifecycle()
-            val themeMode by container.settings.themeMode.collectAsStateWithLifecycle()
             val language by container.settings.language.collectAsStateWithLifecycle()
 
             CompositionLocalProvider(LocalAppStrings provides stringsFor(language)) {
@@ -85,7 +83,7 @@ class MainActivity : ComponentActivity() {
 
                     NanartravelApp(
                         container = container,
-                        themeMode = themeMode,
+                        appearanceMode = appearanceMode,
                         openTripId = openTripId,
                         onTripOpened = onTripOpened,
                         openActiveTrip = openActiveTrip,

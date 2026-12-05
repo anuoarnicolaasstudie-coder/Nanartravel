@@ -22,9 +22,9 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.repository.RouteHistoryRetention
 import nl.nanartravel.app.data.repository.ScheduledTrip
+import nl.nanartravel.app.ui.departures.DepartureDetailsLoader
 import nl.nanartravel.app.ui.departures.DeparturesScreen
 import nl.nanartravel.app.ui.departures.DeparturesViewModel
-import nl.nanartravel.app.ui.departures.TrainDetailsLoader
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.LiquidTab
 import nl.nanartravel.app.ui.kit.LocalTabLiquid
@@ -36,8 +36,8 @@ import nl.nanartravel.app.ui.planner.PlannerScreen
 import nl.nanartravel.app.ui.planner.PlannerViewModel
 import nl.nanartravel.app.ui.saved.SavedScreen
 import nl.nanartravel.app.ui.saved.SavedViewModel
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.ui.settings.SettingsScreen
-import nl.nanartravel.app.data.repository.ThemeMode
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
 
@@ -50,7 +50,7 @@ internal fun ShellTabHost(
     tabLiquidStates: Map<LiquidTab, LiquidState>,
     shellBack: ShellBackState,
     container: AppContainer,
-    themeMode: ThemeMode,
+    appearanceMode: AppearanceMode,
     plannerVm: PlannerViewModel,
     departuresVm: DeparturesViewModel,
     savedVm: SavedViewModel,
@@ -114,7 +114,7 @@ internal fun ShellTabHost(
                                 permissions, onOpenPlanner = onOpenPlanner,
                             )
                             LiquidTab.SETTINGS ->
-                                SettingsTabSlot(container, plannerVm, themeMode, permissions)
+                                SettingsTabSlot(container, plannerVm, appearanceMode, permissions)
                         }
                     }
                 }
@@ -172,7 +172,7 @@ private fun DeparturesTabSlot(
 ) {
     val s = currentStrings
     val departuresState by departuresVm.uiState.collectAsStateWithLifecycle()
-    val loadTrainDetails: TrainDetailsLoader = remember(container) {
+    val loadDepartureDetails: DepartureDetailsLoader = remember(container) {
         { departure ->
             val number = departure.trainNumber
             val nsDetails = if (number != null) {
@@ -208,7 +208,7 @@ private fun DeparturesTabSlot(
         onSelectBoardMode = departuresVm::setBoardMode,
         onRefresh = departuresVm::refresh,
         onSearchStations = departuresVm::searchStations,
-        loadTrainDetails = loadTrainDetails,
+        loadDepartureDetails = loadDepartureDetails,
         onNearMe = onNearMe,
         loadStationFacilities = tripControls.loadStationFacilities,
     )
@@ -296,7 +296,7 @@ private data class SettingsStationPickerState(
 private fun SettingsTabSlot(
     container: AppContainer,
     plannerVm: PlannerViewModel,
-    themeMode: ThemeMode,
+    appearanceMode: AppearanceMode,
     permissions: ShellPermissionActions,
 ) {
     val s = currentStrings
@@ -351,8 +351,8 @@ private fun SettingsTabSlot(
     SettingsScreen(
         language = language,
         onSelectLanguage = container.settings::setLanguage,
-        themeMode = themeMode,
-        onSelectTheme = container.settings::setThemeMode,
+        appearanceMode = appearanceMode,
+        onSelectAppearance = container.settings::setAppearanceMode,
         glassThemeStyle = glassThemeStyle,
         onSelectGlassThemeStyle = container.settings::setGlassThemeStyle,
         platformAlertsEnabled = platformAlerts,

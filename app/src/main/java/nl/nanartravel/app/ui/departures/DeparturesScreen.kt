@@ -72,7 +72,7 @@ fun DeparturesScreen(
     onSearchStations: (String) -> Unit = {},
     onNearMe: () -> Unit = {},
     onSelectBoardMode: (BoardMode) -> Unit = {},
-    loadTrainDetails: TrainDetailsLoader? = null,
+    loadDepartureDetails: DepartureDetailsLoader? = null,
     loadStationFacilities: (suspend (Station) -> StationFacilities?)? = null,
 ) {
     val c = NanarDesign.colors
@@ -204,7 +204,7 @@ fun DeparturesScreen(
         ) { index, departure ->
             DepartureRow(
                 departure = departure,
-                loadTrainDetails = loadTrainDetails,
+                loadDepartureDetails = loadDepartureDetails,
                 modifier = Modifier
                     .animateItem(itemFade, itemPlace, itemFade)
                     .pourIn(index)

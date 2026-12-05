@@ -45,7 +45,7 @@ class NextTripWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, NextTripWidget::class.java))
             if (ids.isEmpty()) return
             val s = stringsFor(container.settings.language.value)
-            val theme = WidgetTheme.of(context, container.settings.themeMode.value)
+            val theme = WidgetTheme.of(context, container.settings.appearanceMode.value)
             fun draw(state: TripState) = ids.forEach { id ->
                 manager.updateAppWidget(
                     id,

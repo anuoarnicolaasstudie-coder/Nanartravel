@@ -21,7 +21,7 @@ import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.planning.JourneyPlanner
-import nl.nanartravel.app.data.repository.ThemeMode
+import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.LivingCanvas
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
@@ -40,7 +40,7 @@ private fun previewJourney(): Journey {
 
 @Composable
 private fun JourneyPreviewFrame(
-    themeMode: ThemeMode,
+    appearanceMode: AppearanceMode,
     glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
     lowPower: Boolean = false,
     reducedMotion: Boolean = false,
@@ -50,7 +50,7 @@ private fun JourneyPreviewFrame(
     val powerState = remember(lowPower) {
         NanarPowerState(isOsBatterySaverInitial = lowPower, isManualLowPowerInitial = lowPower)
     }
-    NanarDesignTheme(themeMode = themeMode, glassThemeStyle = glassThemeStyle, reducedMotion = reducedMotion) {
+    NanarDesignTheme(appearanceMode = appearanceMode, glassThemeStyle = glassThemeStyle, reducedMotion = reducedMotion) {
         CompositionLocalProvider(LocalNanarPowerState provides powerState) {
             LiquidSheetScene(activeTabLiquid = tabLiquid) {
                 Box(Modifier.fillMaxSize().liquefiable(tabLiquid)) {
@@ -65,7 +65,7 @@ private fun JourneyPreviewFrame(
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "JourneySheet Light")
 @Composable
 private fun JourneyDetailSheetLightPreview() {
-    JourneyPreviewFrame(ThemeMode.LIGHT) {
+    JourneyPreviewFrame(AppearanceMode.LIGHT) {
         JourneyDetailSheet(journey = previewJourney(), onDismiss = {})
     }
 }
@@ -73,7 +73,7 @@ private fun JourneyDetailSheetLightPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "JourneySheet Dark")
 @Composable
 private fun JourneyDetailSheetDarkPreview() {
-    JourneyPreviewFrame(ThemeMode.DARK) {
+    JourneyPreviewFrame(AppearanceMode.DARK_AMOLED) {
         JourneyDetailSheet(journey = previewJourney(), onDismiss = {})
     }
 }
@@ -81,7 +81,7 @@ private fun JourneyDetailSheetDarkPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "JourneyMap Light")
 @Composable
 private fun JourneyMapPageLightPreview() {
-    JourneyPreviewFrame(ThemeMode.LIGHT) {
+    JourneyPreviewFrame(AppearanceMode.LIGHT) {
         JourneyMapPage(journey = previewJourney(), initialLegIndex = 0, onDismiss = {})
     }
 }
@@ -89,7 +89,7 @@ private fun JourneyMapPageLightPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "JourneyMap Dark")
 @Composable
 private fun JourneyMapPageDarkPreview() {
-    JourneyPreviewFrame(ThemeMode.DARK) {
+    JourneyPreviewFrame(AppearanceMode.DARK_AMOLED) {
         JourneyMapPage(journey = previewJourney(), initialLegIndex = 0, onDismiss = {})
     }
 }
@@ -171,7 +171,7 @@ private fun previewTrainControls() = JourneyTripControls(
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Sample Door-to-Door Light")
 @Composable
 private fun JourneySampleDoorToDoorLightPreview() {
-    JourneyPreviewFrame(ThemeMode.LIGHT) {
+    JourneyPreviewFrame(AppearanceMode.LIGHT) {
         JourneyDetailSheet(journey = sampleDoorToDoorPreviewJourney(), onDismiss = {})
     }
 }
@@ -179,7 +179,7 @@ private fun JourneySampleDoorToDoorLightPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Sample Door-to-Door Dark")
 @Composable
 private fun JourneySampleDoorToDoorDarkPreview() {
-    JourneyPreviewFrame(ThemeMode.DARK) {
+    JourneyPreviewFrame(AppearanceMode.DARK_AMOLED) {
         JourneyDetailSheet(journey = sampleDoorToDoorPreviewJourney(), onDismiss = {})
     }
 }
@@ -187,7 +187,7 @@ private fun JourneySampleDoorToDoorDarkPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Delayed + Changed Platform Light")
 @Composable
 private fun JourneyDelayedChangedLightPreview() {
-    JourneyPreviewFrame(ThemeMode.LIGHT) {
+    JourneyPreviewFrame(AppearanceMode.LIGHT) {
         JourneyDetailSheet(journey = delayedChangedPreviewJourney(), onDismiss = {})
     }
 }
@@ -195,7 +195,7 @@ private fun JourneyDelayedChangedLightPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Delayed + Changed Platform Dark")
 @Composable
 private fun JourneyDelayedChangedDarkPreview() {
-    JourneyPreviewFrame(ThemeMode.DARK) {
+    JourneyPreviewFrame(AppearanceMode.DARK_AMOLED) {
         JourneyDetailSheet(journey = delayedChangedPreviewJourney(), onDismiss = {})
     }
 }
@@ -203,7 +203,7 @@ private fun JourneyDelayedChangedDarkPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Missed Connection Light")
 @Composable
 private fun JourneyMissedConnectionLightPreview() {
-    JourneyPreviewFrame(ThemeMode.LIGHT) {
+    JourneyPreviewFrame(AppearanceMode.LIGHT) {
         JourneyDetailSheet(journey = missedPreviewJourney(), onDismiss = {}, onReplanFrom = {})
     }
 }
@@ -211,7 +211,7 @@ private fun JourneyMissedConnectionLightPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Missed Connection Dark")
 @Composable
 private fun JourneyMissedConnectionDarkPreview() {
-    JourneyPreviewFrame(ThemeMode.DARK) {
+    JourneyPreviewFrame(AppearanceMode.DARK_AMOLED) {
         JourneyDetailSheet(journey = missedPreviewJourney(), onDismiss = {}, onReplanFrom = {})
     }
 }
@@ -219,7 +219,7 @@ private fun JourneyMissedConnectionDarkPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Direct Unfolded TrainStrip Light")
 @Composable
 private fun JourneyDirectUnfoldedLightPreview() {
-    JourneyPreviewFrame(ThemeMode.LIGHT) {
+    JourneyPreviewFrame(AppearanceMode.LIGHT) {
         JourneyDetailSheet(
             journey = directTrainPreviewJourney(),
             onDismiss = {},
@@ -232,7 +232,7 @@ private fun JourneyDirectUnfoldedLightPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Direct Unfolded TrainStrip Dark")
 @Composable
 private fun JourneyDirectUnfoldedDarkPreview() {
-    JourneyPreviewFrame(ThemeMode.DARK) {
+    JourneyPreviewFrame(AppearanceMode.DARK_AMOLED) {
         JourneyDetailSheet(
             journey = directTrainPreviewJourney(),
             onDismiss = {},
@@ -245,7 +245,7 @@ private fun JourneyDirectUnfoldedDarkPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Low Power Petrol Dark")
 @Composable
 private fun JourneyLowPowerPetrolDarkPreview() {
-    JourneyPreviewFrame(ThemeMode.DARK, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
+    JourneyPreviewFrame(AppearanceMode.DARK_AMOLED, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
         JourneyDetailSheet(
             journey = directTrainPreviewJourney(),
             onDismiss = {},
@@ -257,7 +257,7 @@ private fun JourneyLowPowerPetrolDarkPreview() {
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Low Power Petrol Light")
 @Composable
 private fun JourneyLowPowerPetrolLightPreview() {
-    JourneyPreviewFrame(ThemeMode.LIGHT, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
+    JourneyPreviewFrame(AppearanceMode.LIGHT, GlassThemeStyle.PETROL, lowPower = true, reducedMotion = true) {
         JourneyDetailSheet(
             journey = directTrainPreviewJourney(),
             onDismiss = {},
