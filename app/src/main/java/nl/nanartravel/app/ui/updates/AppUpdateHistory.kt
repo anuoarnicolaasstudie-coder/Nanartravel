@@ -4,6 +4,28 @@ package nl.nanartravel.app.ui.updates
 object AppUpdateHistory {
     val entries: List<AppUpdateEntry> = listOf(
         AppUpdateEntry(
+            versionCode = 52,
+            versionName = "1.0.0-alpha35",
+            headlineNl = "Betrouwbaardere routekaart & snelle terugvaloptie",
+            headlineEn = "More reliable route map & quick fallback",
+            items = listOf(
+                UpdateItem(
+                    kind = UpdateKind.FIXED,
+                    titleNl = "Routekaart opent weer goed",
+                    detailNl = "Een probleem opgelost waarbij de interactieve routekaart op sommige telefoons leeg bleef bij het openen.",
+                    titleEn = "Route map now loads properly",
+                    detailEn = "Fixed an issue where the interactive route map could open as a blank screen on some phones.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Altijd een overzichtelijke kaart bij de hand",
+                    detailNl = "Als kaartbeelden te langzaam laden, verschijnt er een knop om met één tik naar het overzichtelijke lijndiagram te schakelen.",
+                    titleEn = "Quick switch to route diagram",
+                    detailEn = "If map imagery takes too long to appear, a button lets you switch to the clean route diagram with one tap.",
+                ),
+            ),
+        ),
+        AppUpdateEntry(
             versionCode = 51,
             versionName = "1.0.0-alpha34",
             headlineNl = "Kleinere app & verbeteringen achter de schermen",

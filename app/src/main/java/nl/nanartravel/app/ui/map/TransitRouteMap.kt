@@ -1,12 +1,23 @@
 package nl.nanartravel.app.ui.map
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,7 +28,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -25,13 +38,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMapOptions
+import com.google.android.gms.maps.MapsInitializer
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.Dash
 import com.google.android.gms.maps.model.Gap
@@ -47,11 +63,13 @@ import com.google.maps.android.compose.MarkerComposable
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
+import kotlinx.coroutines.delay
 import nl.nanartravel.app.BuildConfig
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.duration
 
@@ -94,6 +112,11 @@ private val InteractiveUiSettings = MapUiSettings(
 @Volatile
 private var cachedPlayServicesAvailable: Boolean? = null
 
+@Volatile
+private var mapsInitialized: Boolean = false
+
+private const val TILE_FALLBACK_DELAY_MS = 6_000L
+
 @Composable
 fun TransitRouteMap(
     segments: List<RouteSegment>,
@@ -113,15 +136,23 @@ fun TransitRouteMap(
         if (inPreview || BuildConfig.MAPS_API_KEY.isBlank()) {
             false
         } else {
-            cachedPlayServicesAvailable ?: (
+            val available = cachedPlayServicesAvailable ?: (
                 GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
                 ).also { cachedPlayServicesAvailable = it }
+            if (available && !mapsInitialized) {
+                mapsInitialized = true
+                runCatching {
+                    MapsInitializer.initialize(context.applicationContext, MapsInitializer.Renderer.LATEST) { }
+                }
+            }
+            available
         }
     }
+    var forceSchematic by remember { mutableStateOf(false) }
     val markers = remember(liveVehicles, livePositions) {
         liveVehicles.ifEmpty { livePositions.map { LiveVehicleMarker(position = it) } }
     }
-    if (canUseGoogleMap) {
+    if (canUseGoogleMap && !forceSchematic) {
         GoogleRouteMap(
             segments = segments,
             modifier = modifier,
@@ -132,6 +163,7 @@ fun TransitRouteMap(
             viewMode = viewMode,
             focusedPoint = focusedPoint,
             cameraRequest = cameraRequest,
+            onSwitchToSchematic = { forceSchematic = true },
         )
     } else {
         SchematicRouteMap(segments, modifier, focusedLegIndex, contentPadding, markers.map { it.position })
@@ -149,6 +181,7 @@ private fun GoogleRouteMap(
     viewMode: MapViewMode,
     focusedPoint: GeoPoint?,
     cameraRequest: Int,
+    onSwitchToSchematic: () -> Unit,
 ) {
     val c = NanarDesign.colors
     val reducedMotion = NanarDesign.reducedMotion
@@ -167,6 +200,16 @@ private fun GoogleRouteMap(
             .build()
     }
     var mapReady by remember { mutableStateOf(false) }
+    var tilesLoaded by remember { mutableStateOf(false) }
+    var showFallbackPill by remember { mutableStateOf(false) }
+    LaunchedEffect(tilesLoaded) {
+        if (tilesLoaded) {
+            showFallbackPill = false
+        } else {
+            delay(TILE_FALLBACK_DELAY_MS)
+            if (!tilesLoaded) showFallbackPill = true
+        }
+    }
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
     val drawProgress = remember { androidx.compose.animation.core.Animatable(if (snapMotion) 1f else 0f) }
     val paddingPx = with(density) { (if (interactive) 56.dp else 28.dp).roundToPx() }
@@ -241,72 +284,116 @@ private fun GoogleRouteMap(
     val viewModeState = rememberUpdatedState(viewMode)
     val focusedLegState = rememberUpdatedState(focusedLegIndex)
 
-    GoogleMap(
-        modifier = modifier.onSizeChanged { mapSize = it },
-        googleMapOptionsFactory = { GoogleMapOptions().liteMode(!interactive) },
-        cameraPositionState = cameraState,
-        properties = VectorMapProperties,
-        uiSettings = if (interactive) InteractiveUiSettings else PreviewUiSettings,
-        mapColorScheme = if (c.isDark) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
-        onMapLoaded = { mapReady = true },
-        contentPadding = contentPadding,
-    ) {
-        LaunchedEffect(Unit) { mapReady = true }
-        val activeSegments = segmentsState.value
-        val activeVehicles = vehiclesState.value
-        val isDark = isDarkState.value
-        val isInteractive = interactiveState.value
-        val activeViewMode = viewModeState.value
-        val activeFocusedLeg = focusedLegState.value
-        val progress = drawProgress.value
-        val segCount = activeSegments.size.coerceAtLeast(1)
-        activeSegments.forEachIndexed { segIndex, segment ->
-            val segProgress = ((progress * segCount) - segIndex).coerceIn(0f, 1f)
-            androidx.compose.runtime.key(segment.legIndex) {
-                if (segProgress > 0f) {
-                    val isWalkOrBike = segment.style == RouteSegmentStyle.WALK || segment.style == RouteSegmentStyle.BIKE
-                    val isFocused = activeFocusedLeg == null || activeFocusedLeg == segment.legIndex
-                    val strokeColor = lineColor(segment.style, WalkLineColor).let { base ->
-                        if (isFocused) base else base.copy(alpha = 0.42f)
-                    }
-                    val strokeWidth = when {
-                        activeFocusedLeg != null && isFocused -> if (isWalkOrBike) 14f else 19f
-                        activeFocusedLeg != null -> if (isWalkOrBike) 10f else 12f
-                        else -> if (isWalkOrBike) 12f else 16f
-                    }
-                    // The same list on every recomposition once drawn: a new one makes the map set the line again.
-                    val fullLine = remember(segment) { segment.points.map { it.toLatLng() } }
-                    val pattern = remember(isWalkOrBike) { if (isWalkOrBike) listOf(Dash(22f), Gap(14f)) else null }
-                    Polyline(
-                        points = if (segProgress >= 1f) fullLine else trimPoints(segment.points, segProgress).map { it.toLatLng() },
-                        color = strokeColor,
-                        width = strokeWidth,
-                        pattern = pattern,
-                        startCap = RoundCap(),
-                        endCap = RoundCap(),
-                        jointType = JointType.ROUND,
-                        zIndex = if (activeFocusedLeg == segment.legIndex) 1.5f else 1f,
-                    )
-                    MarkerComposable(
-                        segment.minutes,
-                        segment.style,
-                        isDark,
-                        state = rememberUpdatedMarkerState(segment.midpoint.toLatLng()),
-                        anchor = Offset(0.5f, 0.5f),
-                    ) {
-                        TravelTimeBubble(segment)
+    Box(modifier = modifier) {
+        GoogleMap(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { mapSize = it },
+            googleMapOptionsFactory = { GoogleMapOptions().liteMode(!interactive) },
+            cameraPositionState = cameraState,
+            properties = VectorMapProperties,
+            uiSettings = if (interactive) InteractiveUiSettings else PreviewUiSettings,
+            mapColorScheme = if (c.isDark) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
+            onMapLoaded = {
+                tilesLoaded = true
+                mapReady = true
+            },
+            contentPadding = contentPadding,
+        ) {
+            LaunchedEffect(Unit) { mapReady = true }
+            val activeSegments = segmentsState.value
+            val activeVehicles = vehiclesState.value
+            val isDark = isDarkState.value
+            val isInteractive = interactiveState.value
+            val activeViewMode = viewModeState.value
+            val activeFocusedLeg = focusedLegState.value
+            val progress = drawProgress.value
+            val segCount = activeSegments.size.coerceAtLeast(1)
+            activeSegments.forEachIndexed { segIndex, segment ->
+                val segProgress = ((progress * segCount) - segIndex).coerceIn(0f, 1f)
+                androidx.compose.runtime.key(segment.legIndex) {
+                    if (segProgress > 0f) {
+                        val isWalkOrBike = segment.style == RouteSegmentStyle.WALK || segment.style == RouteSegmentStyle.BIKE
+                        val isFocused = activeFocusedLeg == null || activeFocusedLeg == segment.legIndex
+                        val strokeColor = lineColor(segment.style, WalkLineColor).let { base ->
+                            if (isFocused) base else base.copy(alpha = 0.42f)
+                        }
+                        val strokeWidth = when {
+                            activeFocusedLeg != null && isFocused -> if (isWalkOrBike) 14f else 19f
+                            activeFocusedLeg != null -> if (isWalkOrBike) 10f else 12f
+                            else -> if (isWalkOrBike) 12f else 16f
+                        }
+                        // The same list on every recomposition once drawn: a new one makes the map set the line again.
+                        val fullLine = remember(segment) { segment.points.map { it.toLatLng() } }
+                        val pattern = remember(isWalkOrBike) { if (isWalkOrBike) listOf(Dash(22f), Gap(14f)) else null }
+                        Polyline(
+                            points = if (segProgress >= 1f) fullLine else trimPoints(segment.points, segProgress).map { it.toLatLng() },
+                            color = strokeColor,
+                            width = strokeWidth,
+                            pattern = pattern,
+                            startCap = RoundCap(),
+                            endCap = RoundCap(),
+                            jointType = JointType.ROUND,
+                            zIndex = if (activeFocusedLeg == segment.legIndex) 1.5f else 1f,
+                        )
+                        MarkerComposable(
+                            segment.minutes,
+                            segment.style,
+                            isDark,
+                            state = rememberUpdatedMarkerState(segment.midpoint.toLatLng()),
+                            anchor = Offset(0.5f, 0.5f),
+                        ) {
+                            TravelTimeBubble(segment)
+                        }
                     }
                 }
             }
+            activeVehicles.forEachIndexed { idx, vehicle ->
+                androidx.compose.runtime.key(vehicle.legIndex ?: idx) {
+                    LiveVehicleMapMarker(
+                        vehicle = vehicle,
+                        viewMode = activeViewMode,
+                        cameraState = cameraState,
+                        isInteractive = isInteractive,
+                        fallbackKey = idx,
+                    )
+                }
+            }
         }
-        activeVehicles.forEachIndexed { idx, vehicle ->
-            androidx.compose.runtime.key(vehicle.legIndex ?: idx) {
-                LiveVehicleMapMarker(
-                    vehicle = vehicle,
-                    viewMode = activeViewMode,
-                    cameraState = cameraState,
-                    isInteractive = isInteractive,
-                    fallbackKey = idx,
+        AnimatedVisibility(
+            visible = showFallbackPill && !tilesLoaded,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(
+                    top = contentPadding.calculateTopPadding().coerceAtLeast(8.dp),
+                    start = 16.dp,
+                    end = 16.dp,
+                ),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .clip(Capsule)
+                    .background(c.panelFallback, Capsule)
+                    .border(1.dp, c.hairline, Capsule)
+                    .clickable(role = Role.Button, onClick = onSwitchToSchematic)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Map,
+                    contentDescription = null,
+                    tint = c.textPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = currentLiquidStrings.mapFallbackPill,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

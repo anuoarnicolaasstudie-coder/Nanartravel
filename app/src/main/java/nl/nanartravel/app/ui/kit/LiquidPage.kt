@@ -159,57 +159,70 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
                     .background(c.scrim),
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .springFrameRate(!snapMotion && (motion.offset.isRunning || motion.morph.isRunning))
+        val outerBase = Modifier
+            .fillMaxSize()
+            .springFrameRate(!snapMotion && (motion.offset.isRunning || motion.morph.isRunning))
             .onSizeChanged { size ->
                 val sz = Size(size.width.toFloat(), size.height.toFloat())
                 pageSizeRef.size = sz
                 val startOffset = if (useContainerMorph) sz.height else SheetMorphMath.pageOriginOffsetY(origin, sz.height)
                 motion.measured(startOffset)
             }
-            .offset {
-                if (useContainerMorph || inspection) {
-                    IntOffset.Zero
-                } else {
-                    val y = if (motion.opened) motion.offset.value + motion.back * 72.dp.toPx() else 100_000f
+        val outerModifier = if (entry.hasPlatformMap) {
+            // Platform maps (GoogleMap SurfaceView) break into a blank beige canvas on some devices
+            // when placed at extreme offscreen coordinates or wrapped in graphicsLayer compositing.
+            outerBase
+                .offset {
+                    val y = if (inspection) 0f else motion.offset.value + motion.back * 72.dp.toPx()
                     IntOffset(0, y.roundToInt())
                 }
-            }
-            .graphicsLayer {
-                if (inspection) {
-                    alpha = 1f
-                    return@graphicsLayer
-                }
-                if (!motion.opened) {
-                    alpha = 0f
-                    return@graphicsLayer
-                }
-                if (useContainerMorph) {
-                    val frame = frameFor(size)
-                    alpha = frame.surfaceAlpha
-                    scaleX = frame.scaleX
-                    scaleY = frame.scaleY
-                    translationX = frame.translationX
-                    translationY = frame.translationY
-                    transformOrigin = if (frame.isSettled) TransformOrigin.Center else TransformOrigin(frame.pivotX, frame.pivotY)
-                    if (!frame.isSettled) {
-                        clip = true
-                        shape = clipCache.forRect(frame.clipRect, frame.cornerRadiusPx)
+                .background(c.canvas)
+                .sheetSemantics(entry.paneTitle, dismiss)
+        } else {
+            outerBase
+                .offset {
+                    if (useContainerMorph || inspection) {
+                        IntOffset.Zero
                     } else {
+                        val y = if (motion.opened) motion.offset.value + motion.back * 72.dp.toPx() else 100_000f
+                        IntOffset(0, y.roundToInt())
+                    }
+                }
+                .graphicsLayer {
+                    if (inspection) {
+                        alpha = 1f
+                        return@graphicsLayer
+                    }
+                    if (!motion.opened) {
+                        alpha = 0f
+                        return@graphicsLayer
+                    }
+                    if (useContainerMorph) {
+                        val frame = frameFor(size)
+                        alpha = frame.surfaceAlpha
+                        scaleX = frame.scaleX
+                        scaleY = frame.scaleY
+                        translationX = frame.translationX
+                        translationY = frame.translationY
+                        transformOrigin = if (frame.isSettled) TransformOrigin.Center else TransformOrigin(frame.pivotX, frame.pivotY)
+                        if (!frame.isSettled) {
+                            clip = true
+                            shape = clipCache.forRect(frame.clipRect, frame.cornerRadiusPx)
+                        } else {
+                            clip = false
+                        }
+                    } else {
+                        alpha = if (origin != null && !origin.isEmpty) (motion.progress / 0.25f).coerceIn(0f, 1f) else 1f
                         clip = false
                     }
-                } else {
-                    alpha = if (origin != null && !origin.isEmpty) (motion.progress / 0.25f).coerceIn(0f, 1f) else 1f
-                    clip = false
                 }
-            }
-            .background(c.canvas)
-            .sheetSemantics(entry.paneTitle, dismiss),
-    ) {
-        Box(
-            modifier = Modifier
+                .background(c.canvas)
+                .sheetSemantics(entry.paneTitle, dismiss)
+        }
+        val innerModifier = if (entry.hasPlatformMap) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     if (useContainerMorph && pageSizeRef.size.width > 1f) {
@@ -219,32 +232,36 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
                         scaleY = frame.contentScale
                         transformOrigin = TransformOrigin(frame.pivotX, frame.pivotY)
                     }
-                },
-        ) {
-            CompositionLocalProvider(
-                LocalLiquidSheetDismiss provides dismiss,
-                LocalLiquidInteractive provides !motion.closing,
-            ) { content() }
+                }
         }
-        if (useContainerMorph && !lowPower) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .drawBehind {
-                        val frame = frameFor(size)
-                        if (!frame.isSettled && frame.surfaceAlpha > 0.01f) {
-                            drawRoundRect(
-                                brush = rimBrush,
-                                topLeft = frame.clipRect.topLeft,
-                                size = frame.clipRect.size,
-                                cornerRadius = CornerRadius(frame.cornerRadiusPx),
-                                alpha = (0.30f + 0.45f * frame.edgeBloom) * frame.surfaceAlpha,
-                                style = rimStroke,
-                            )
-                        }
-                    },
-            )
-        }
+        Box(modifier = outerModifier) {
+            Box(modifier = innerModifier) {
+                if (!entry.hasPlatformMap || motion.opened || inspection) {
+                    CompositionLocalProvider(
+                        LocalLiquidSheetDismiss provides dismiss,
+                        LocalLiquidInteractive provides !motion.closing,
+                    ) { content() }
+                }
+            }
+            if (useContainerMorph && !lowPower) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .drawBehind {
+                            val frame = frameFor(size)
+                            if (!frame.isSettled && frame.surfaceAlpha > 0.01f) {
+                                drawRoundRect(
+                                    brush = rimBrush,
+                                    topLeft = frame.clipRect.topLeft,
+                                    size = frame.clipRect.size,
+                                    cornerRadius = CornerRadius(frame.cornerRadiusPx),
+                                    alpha = (0.30f + 0.45f * frame.edgeBloom) * frame.surfaceAlpha,
+                                    style = rimStroke,
+                                )
+                            }
+                        },
+                )
+            }
         }
     }
 }

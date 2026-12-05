@@ -51,6 +51,7 @@ data class LiquidStrings(
     val loadingVehicleRoute: String,
     val vehicleRouteUnavailable: String,
     val dismissAlertsHint: String,
+    val mapFallbackPill: String,
 )
 
 private val DutchLiquidStrings = LiquidStrings(
@@ -139,6 +140,7 @@ private val DutchLiquidStrings = LiquidStrings(
     loadingVehicleRoute = "Route laden…",
     vehicleRouteUnavailable = "Halteoverzicht niet beschikbaar",
     dismissAlertsHint = "Melding verbergen",
+    mapFallbackPill = "Kaart laadt niet · Schematische kaart",
 )
 
 private val EnglishLiquidStrings = LiquidStrings(
@@ -220,6 +222,7 @@ private val EnglishLiquidStrings = LiquidStrings(
     loadingVehicleRoute = "Loading route…",
     vehicleRouteUnavailable = "Route stops unavailable",
     dismissAlertsHint = "Dismiss notice",
+    mapFallbackPill = "Map unavailable · Schematic view",
 )
 
 val AppStrings.liquid: LiquidStrings
