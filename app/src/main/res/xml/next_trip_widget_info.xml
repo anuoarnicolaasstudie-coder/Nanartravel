@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Next trip on the pinned saved route, 2x1 to 5x2. Redrawn by the app (see widget/Widgets.kt), never on a timer of its own: updatePeriodMillis is 0. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:configure="nl.nanartravel.app.widget.WidgetConfigActivity"
     android:description="@string/widget_next_trip_description"
     android:initialLayout="@layout/widget_trip_loading"
     android:previewLayout="@layout/widget_trip_loading"
@@ -12,4 +14,8 @@
     android:targetCellWidth="4"
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    app:featuredWidget="medium"
+    app:widgetSize="small|wideSmall|medium|large"
+    app:widgetStyle="colorful" />

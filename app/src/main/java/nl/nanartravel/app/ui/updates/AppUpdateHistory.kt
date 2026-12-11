@@ -4,6 +4,35 @@ package nl.nanartravel.app.ui.updates
 object AppUpdateHistory {
     val entries: List<AppUpdateEntry> = listOf(
         AppUpdateEntry(
+            versionCode = 56,
+            versionName = "1.0.0-alpha39",
+            headlineNl = "Vernieuwde glazen widgets voor je startscherm",
+            headlineEn = "Dynamic glass widgets for your home screen",
+            items = listOf(
+                UpdateItem(
+                    kind = UpdateKind.NEW,
+                    titleNl = "Matglas-widgets die meebewegen met je achtergrond",
+                    detailNl = "Widgets op je startscherm gebruiken nu de vervaging van je telefoonachtergrond en schalen vloeiend van compacte strook tot uitgebreide kaart.",
+                    titleEn = "Frosted glass widgets matched to your wallpaper",
+                    detailEn = "Home screen widgets now use native wallpaper blur and adapt cleanly from compact pills to full expanded cards.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.NEW,
+                    titleNl = "Elke widget zelf samenstellen en stapelen",
+                    detailNl = "Houd een widget ingedrukt om per widget een traject, station, glaskleur, doorzichtigheid en vervoerfilter te kiezen—ook als je meerdere widgets stapelt.",
+                    titleEn = "Customize every widget independently",
+                    detailEn = "Press and hold any widget to pick its own route or station, glass tint, transparency, and train or bus filter—even inside widget stacks.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Snelle acties en extra vertrekopties op de widget",
+                    detailNl = "Draai je reisrichting met één tik om, ververs direct vanaf je startscherm en bekijk op grotere widgets meteen de volgende twee alternatieven.",
+                    titleEn = "Quick actions and alternative departures on the widget",
+                    detailEn = "Flip your route direction in one tap, refresh straight from your home screen, and see the next two alternatives on larger trip widgets.",
+                ),
+            ),
+        ),
+        AppUpdateEntry(
             versionCode = 55,
             versionName = "1.0.0-alpha38",
             headlineNl = "Live bustijden, sneller verversen & slimmere overstappen",

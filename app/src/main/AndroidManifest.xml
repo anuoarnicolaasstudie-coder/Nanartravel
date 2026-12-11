@@ -72,6 +72,15 @@
         <receiver
             android:name=".widget.WidgetRedrawReceiver"
             android:exported="false" />
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Nanartravel"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <receiver
             android:name=".alerts.DepartureReminderReceiver"
             android:exported="false">

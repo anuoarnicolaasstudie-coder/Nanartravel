@@ -8,6 +8,7 @@ import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.liquid
 import nl.nanartravel.app.ui.i18n.stringsFor
@@ -194,6 +195,19 @@ class WidgetDisplayTest {
             )
         } finally {
             TimeZone.setDefault(previousTz)
+        }
+    }
+
+    @Test
+    fun widgetPaletteForMapsAllGlassStylesWithValidSurfaceAlpha() {
+        for (style in GlassThemeStyle.entries) {
+            for (isDark in listOf(false, true)) {
+                val palette = widgetPaletteFor(style, isDark)
+                val translucent = surfaceColorWithAlpha(palette.surfaceRgb, 158)
+                assertEquals(158, (translucent ushr 24) and 0xFF)
+                assertTrue(palette.primary != 0)
+                assertTrue(palette.accent != 0)
+            }
         }
     }
 }

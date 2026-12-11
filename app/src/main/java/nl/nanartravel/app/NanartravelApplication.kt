@@ -125,15 +125,19 @@ class NanartravelApplication : Application() {
             container.scheduledTrips.resyncAlarms()
         }
         TripCheckWorker.schedule(this)
-        // The widgets, at start and whenever what they show changes: the route the Next trip widget shows is saved,
-        // pinned or deleted, the Departures board moves to another station, or the theme or language changes.
-        val looks = combine(container.settings.appearanceMode, container.settings.language) { appearance, language ->
-            appearance to language
+        // The widgets, at start and whenever what they show changes: any saved route (since each widget instance
+        // can pin its own route), the board station, theme, glass style, or language changes.
+        val looks = combine(
+            container.settings.appearanceMode,
+            container.settings.glassThemeStyle,
+            container.settings.language,
+        ) { appearance, glassStyle, language ->
+            Triple(appearance, glassStyle, language)
         }
         container.appScope.launch {
             container.savedRoutes.routes
-                .map { routes -> NextTripWidget.routeOf(routes)?.let { Triple(it.id, it.from.id, it.to.id) } }
-                .combine(looks) { route, look -> route to look }
+                .map { routes -> routes.map { listOf(it.id, it.from.id, it.to.id, it.pinned) } }
+                .combine(looks) { routeSnapshot, look -> routeSnapshot to look }
                 .distinctUntilChanged()
                 .collectLatest { Widgets.updateTrip(this@NanartravelApplication, container) }
         }

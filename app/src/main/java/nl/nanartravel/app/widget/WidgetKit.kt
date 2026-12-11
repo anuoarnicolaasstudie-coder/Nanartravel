@@ -2,6 +2,7 @@ package nl.nanartravel.app.widget
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.util.SizeF
@@ -19,6 +20,18 @@ internal object WidgetKit {
         sizes: List<SizeF>,
         build: (SizeF) -> RemoteViews,
     ): RemoteViews = RemoteViews(sizes.associateWith(build))
+
+    /** Opens the app with a per-widget unique request code so stacked widgets never collide. */
+    fun openApp(
+        context: Context,
+        appWidgetId: Int,
+        slot: Int,
+        configure: Intent.() -> Unit = {},
+    ): PendingIntent? = openApp(
+        context = context,
+        code = requestCodeFor(appWidgetId, slot),
+        configure = configure,
+    )
 
     /** Opens the app, returning null in layout preview environments where PendingIntent is stubbed. */
     fun openApp(context: Context, code: Int, configure: Intent.() -> Unit = {}): PendingIntent? =
@@ -87,4 +100,20 @@ internal object WidgetKit {
         Intent(context, WidgetRedrawReceiver::class.java).setAction(action),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
+
+    /** Broadcast action scoped to a single [appWidgetId] (e.g. flip direction or refresh one widget). */
+    fun widgetActionIntent(context: Context, action: String, appWidgetId: Int): PendingIntent? =
+        PendingIntent.getBroadcast(
+            context,
+            action.hashCode() * 31 + appWidgetId,
+            Intent(context, WidgetRedrawReceiver::class.java)
+                .setAction(action)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private fun requestCodeFor(appWidgetId: Int, slot: Int): Int {
+        val base = if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) 10_000 else appWidgetId
+        return base * 16 + slot
+    }
 }

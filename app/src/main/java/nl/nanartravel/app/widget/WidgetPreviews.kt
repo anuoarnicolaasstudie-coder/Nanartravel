@@ -1,6 +1,7 @@
 package nl.nanartravel.app.widget
 
 import android.content.Context
+import android.util.SizeF
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import androidx.compose.foundation.background
@@ -20,6 +21,7 @@ import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.data.repository.SavedRoute
+import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.i18n.DutchStrings
 
 private val previewTime = LocalDateTime.of(2026, 11, 13, 8, 25)
@@ -29,8 +31,12 @@ private fun previewTripState(): TripState {
     val ut = repo.station("ut")!!
     val ehv = repo.station("ehv")!!
     val route = SavedRoute(1L, ut, ehv, pinned = true, platformAlerts = true)
-    val journey = JourneyPlanner(repo).plan("ut", "ehv", previewTime, TimeMode.DEPART).first()
-    return TripState.Ready(route = route, journey = journey)
+    val journeys = JourneyPlanner(repo).plan("ut", "ehv", previewTime, TimeMode.DEPART)
+    return TripState.Ready(
+        route = route,
+        journey = journeys.first(),
+        alternatives = journeys.drop(1).take(2),
+    )
 }
 
 private fun previewBoardState(): BoardState {
@@ -48,9 +54,10 @@ private fun previewBoardState(): BoardState {
 @Composable
 private fun WidgetRemotePreview(
     appearanceMode: AppearanceMode,
+    glassStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
     render: (Context, WidgetTheme) -> RemoteViews,
 ) {
-    val backdrop = if (appearanceMode == AppearanceMode.DARK_AMOLED) Color(0xFF050507) else Color(0xFFF2F3F5)
+    val backdrop = if (appearanceMode == AppearanceMode.DARK_AMOLED) Color(0xFF0A192F) else Color(0xFFDCE6F2)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -60,7 +67,11 @@ private fun WidgetRemotePreview(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                val theme = WidgetTheme.of(ctx, appearanceMode)
+                val theme = WidgetTheme.of(
+                    context = ctx,
+                    appAppearance = appearanceMode,
+                    appGlassStyle = glassStyle,
+                )
                 val views = render(ctx, theme)
                 FrameLayout(ctx).apply {
                     addView(
@@ -77,33 +88,58 @@ private fun WidgetRemotePreview(
 }
 
 @Composable
-private fun NextTripWidgetPreview(appearanceMode: AppearanceMode) {
+private fun NextTripWidgetPreview(
+    appearanceMode: AppearanceMode,
+    size: SizeF = TripSizeClass.CARD_4X2.size,
+    glassStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
+) {
     val state = remember { previewTripState() }
-    WidgetRemotePreview(appearanceMode) { ctx, theme ->
-        NextTripViews.render(ctx, DutchStrings, theme, state, NextTripViews.LARGE)
+    WidgetRemotePreview(appearanceMode, glassStyle) { ctx, theme ->
+        NextTripViews.render(ctx, DutchStrings, theme, state, size)
     }
 }
 
 @Composable
-private fun DeparturesWidgetPreview(appearanceMode: AppearanceMode) {
+private fun DeparturesWidgetPreview(
+    appearanceMode: AppearanceMode,
+    size: SizeF = BoardViews.SIZES[3],
+    glassStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
+) {
     val state = remember { previewBoardState() }
-    WidgetRemotePreview(appearanceMode) { ctx, theme ->
-        BoardViews.render(ctx, DutchStrings, theme, state, BoardViews.SIZES[2])
+    WidgetRemotePreview(appearanceMode, glassStyle) { ctx, theme ->
+        BoardViews.render(ctx, DutchStrings, theme, state, size)
     }
 }
 
-@Preview(name = "NextTrip Widget Light", widthDp = 320, heightDp = 204)
+@Preview(name = "NextTrip 2x1 Pill", widthDp = 160, heightDp = 96)
 @Composable
-fun NextTripWidgetLightPreview() = NextTripWidgetPreview(AppearanceMode.LIGHT)
+fun NextTripWidgetPillPreview() = NextTripWidgetPreview(AppearanceMode.DARK_AMOLED, TripSizeClass.PILL_2X1.size)
 
-@Preview(name = "NextTrip Widget Dark", widthDp = 320, heightDp = 204)
+@Preview(name = "NextTrip 4x1 Bar", widthDp = 340, heightDp = 104)
 @Composable
-fun NextTripWidgetDarkPreview() = NextTripWidgetPreview(AppearanceMode.DARK_AMOLED)
+fun NextTripWidgetBarPreview() = NextTripWidgetPreview(AppearanceMode.DARK_AMOLED, TripSizeClass.BAR_4X1.size)
 
-@Preview(name = "Departures Widget Light", widthDp = 320, heightDp = 240)
+@Preview(name = "NextTrip 4x2 Light", widthDp = 340, heightDp = 204)
+@Composable
+fun NextTripWidgetLightPreview() = NextTripWidgetPreview(AppearanceMode.LIGHT, TripSizeClass.CARD_4X2.size)
+
+@Preview(name = "NextTrip 4x2 Dark", widthDp = 340, heightDp = 204)
+@Composable
+fun NextTripWidgetDarkPreview() = NextTripWidgetPreview(AppearanceMode.DARK_AMOLED, TripSizeClass.CARD_4X2.size)
+
+@Preview(name = "NextTrip 4x4 Expanded Cobalt", widthDp = 340, heightDp = 320)
+@Composable
+fun NextTripWidgetExpandedPreview() =
+    NextTripWidgetPreview(AppearanceMode.DARK_AMOLED, TripSizeClass.EXPANDED_4X4.size, GlassThemeStyle.COBALT)
+
+@Preview(name = "Departures 2x2 Compact", widthDp = 190, heightDp = 160)
+@Composable
+fun DeparturesWidgetCompactPreview() = DeparturesWidgetPreview(AppearanceMode.DARK_AMOLED, BoardViews.COMPACT_2X2)
+
+@Preview(name = "Departures Widget Light", widthDp = 340, heightDp = 240)
 @Composable
 fun DeparturesWidgetLightPreview() = DeparturesWidgetPreview(AppearanceMode.LIGHT)
 
-@Preview(name = "Departures Widget Dark", widthDp = 320, heightDp = 240)
+@Preview(name = "Departures Widget Dark", widthDp = 340, heightDp = 240)
 @Composable
 fun DeparturesWidgetDarkPreview() = DeparturesWidgetPreview(AppearanceMode.DARK_AMOLED)

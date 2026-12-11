@@ -96,6 +96,8 @@ fun AppShell(
     onRouteOpened: () -> Unit = {},
     openPlan: Pair<Station, Station>? = null,
     onPlanOpened: () -> Unit = {},
+    openBoardStation: Station? = null,
+    onBoardStationOpened: () -> Unit = {},
 ) {
     val glassThemeStyle by container.settings.glassThemeStyle.collectAsStateWithLifecycle()
     NanarDesignTheme(appearanceMode = appearanceMode, glassThemeStyle = glassThemeStyle) {
@@ -133,6 +135,8 @@ fun AppShell(
                 onRouteOpened = onRouteOpened,
                 openPlan = openPlan,
                 onPlanOpened = onPlanOpened,
+                openBoardStation = openBoardStation,
+                onBoardStationOpened = onBoardStationOpened,
             )
         }
     }
@@ -153,6 +157,8 @@ private fun AppShellContent(
     onRouteOpened: () -> Unit,
     openPlan: Pair<Station, Station>?,
     onPlanOpened: () -> Unit,
+    openBoardStation: Station?,
+    onBoardStationOpened: () -> Unit,
 ) {
     val plannerVm: PlannerViewModel = viewModel(
         factory = PlannerViewModel.Factory(
@@ -206,7 +212,7 @@ private fun AppShellContent(
         openActiveTrip = openActiveTrip,
         openRouteId = openRouteId,
         hasOpenPlan = openPlan != null,
-        isNonPlannerTab = openTab != null && openTab != AppTab.PLANNER,
+        isNonPlannerTab = (openTab != null && openTab != AppTab.PLANNER) || openBoardStation != null,
     )
     StartAtCurrentLocationEffect(
         container = container,
@@ -247,6 +253,12 @@ private fun AppShellContent(
         plannerVm.planRoute(from, to)
         currentTab = LiquidTab.PLANNER
         onPlanOpened()
+    }
+    LaunchedEffect(openBoardStation) {
+        val station = openBoardStation ?: return@LaunchedEffect
+        departuresVm.selectStation(station)
+        currentTab = LiquidTab.DEPARTURES
+        onBoardStationOpened()
     }
     LaunchedEffect(openTripId) {
         if (openTripId != null) currentTab = LiquidTab.SAVED

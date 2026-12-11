@@ -1,5 +1,6 @@
 package nl.nanartravel.app.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.util.Log
@@ -15,12 +16,13 @@ import nl.nanartravel.app.alerts.NextTripWidget
  *   (`NanartravelApplication`), and at every app start;
  * - `TripCheckWorker` every 15 minutes with network, the only background refresh;
  * - a non-waking alarm when the shown trip or top departure has left ([WidgetKit.scheduleRedraw]);
- * - the refresh button on the Departures widget.
- * Each reads through the repository's waiting `fetch` functions and its caches, so a redraw seldom means a request.
+ * - the on-widget refresh and return-trip flip buttons.
  */
 object Widgets {
     const val REDRAW_TRIP = "nl.nanartravel.app.widget.REDRAW_TRIP"
     const val REDRAW_BOARD = "nl.nanartravel.app.widget.REDRAW_BOARD"
+    const val REFRESH_TRIP = "nl.nanartravel.app.widget.REFRESH_TRIP"
+    const val FLIP_TRIP = "nl.nanartravel.app.widget.FLIP_TRIP"
     const val REFRESH_BOARD = "nl.nanartravel.app.widget.REFRESH_BOARD"
 
     suspend fun updateAll(context: Context, container: AppContainer) {
@@ -59,13 +61,28 @@ object Widgets {
     }
 }
 
-/** The widgets' alarms and the Departures widget's refresh button. */
+/** The widgets' alarms and on-widget action buttons (refresh & direction flip). */
 class WidgetRedrawReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: android.content.Intent) {
+        val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val targetIds = widgetId.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }?.let { intArrayOf(it) }
         when (intent.action) {
             Widgets.REDRAW_TRIP -> Widgets.async(this, context) { NextTripWidget.update(context, it) }
+            Widgets.REFRESH_TRIP -> Widgets.async(this, context) {
+                NextTripWidget.update(context, it, targetIds = targetIds, force = true)
+            }
+            Widgets.FLIP_TRIP -> Widgets.async(this, context) { container ->
+                if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    WidgetPreferences(context).toggleTripReversed(widgetId)
+                    NextTripWidget.update(context, container, targetIds = intArrayOf(widgetId))
+                } else {
+                    NextTripWidget.update(context, container)
+                }
+            }
             Widgets.REDRAW_BOARD -> Widgets.async(this, context) { DeparturesWidget.update(context, it) }
-            Widgets.REFRESH_BOARD -> Widgets.async(this, context) { DeparturesWidget.update(context, it, force = true) }
+            Widgets.REFRESH_BOARD -> Widgets.async(this, context) {
+                DeparturesWidget.update(context, it, targetIds = targetIds, force = true)
+            }
         }
     }
 }

@@ -42,6 +42,9 @@ class MainActivity : ComponentActivity() {
     /** From and to, after a missed ride: "Other trips" on the notification. */
     private var openPlan by mutableStateOf<Pair<Station, Station>?>(null)
 
+    /** A pinned station from a Departures widget tap. */
+    private var openBoardStation by mutableStateOf<Station?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Only on a fresh start: after a rotation the same intent must not reopen the trip.
@@ -51,6 +54,7 @@ class MainActivity : ComponentActivity() {
             openTab = intent.requestedTab()
             openRouteId = intent.savedRouteId()
             openPlan = intent.requestedPlan()
+            openBoardStation = intent.requestedBoardStation()
         }
         enableEdgeToEdge()
         // The floating bar's own blur keeps the navigation area legible; no system scrim on top of it.
@@ -80,6 +84,7 @@ class MainActivity : ComponentActivity() {
                     val onTabOpened = remember { { openTab = null } }
                     val onRouteOpened = remember { { openRouteId = null } }
                     val onPlanOpened = remember { { openPlan = null } }
+                    val onBoardStationOpened = remember { { openBoardStation = null } }
 
                     NanartravelApp(
                         container = container,
@@ -94,6 +99,8 @@ class MainActivity : ComponentActivity() {
                         onRouteOpened = onRouteOpened,
                         openPlan = openPlan,
                         onPlanOpened = onPlanOpened,
+                        openBoardStation = openBoardStation,
+                        onBoardStationOpened = onBoardStationOpened,
                     )
                 }
             }
@@ -108,7 +115,11 @@ class MainActivity : ComponentActivity() {
         openTab = intent.requestedTab()
         openRouteId = intent.savedRouteId()
         openPlan = intent.requestedPlan()
+        openBoardStation = intent.requestedBoardStation()
     }
+
+    private fun Intent.requestedBoardStation(): Station? =
+        getStringExtra(EXTRA_BOARD_STATION)?.let(JourneyCodec::decodeStation)
 
     private fun Intent.requestedPlan(): Pair<Station, Station>? {
         val from = getStringExtra(EXTRA_PLAN_FROM)?.let(JourneyCodec::decodeStation) ?: return null
@@ -135,6 +146,9 @@ class MainActivity : ComponentActivity() {
 
         /** True when a live trip or get-off notification asks to open the currently active trip sheet. */
         const val EXTRA_OPEN_ACTIVE_TRIP = "nl.nanartravel.app.extra.OPEN_ACTIVE_TRIP"
+
+        /** A `JourneyCodec`-encoded station: a pinned Departures widget opens Departures directly on that station. */
+        const val EXTRA_BOARD_STATION = "nl.nanartravel.app.extra.BOARD_STATION"
     }
 
     private fun Intent.shouldOpenActiveTrip(): Boolean =

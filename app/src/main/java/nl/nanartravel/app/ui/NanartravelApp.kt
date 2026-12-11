@@ -22,6 +22,8 @@ fun NanartravelApp(
     onRouteOpened: () -> Unit = {},
     openPlan: Pair<Station, Station>? = null,
     onPlanOpened: () -> Unit = {},
+    openBoardStation: Station? = null,
+    onBoardStationOpened: () -> Unit = {},
 ) {
     AppShell(
         container = container,
@@ -36,5 +38,7 @@ fun NanartravelApp(
         onRouteOpened = onRouteOpened,
         openPlan = openPlan,
         onPlanOpened = onPlanOpened,
+        openBoardStation = openBoardStation,
+        onBoardStationOpened = onBoardStationOpened,
     )
 }

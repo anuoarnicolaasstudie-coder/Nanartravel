@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Next trip, 3x2 and up. Viewing on top (route, status, big times), the details below, as the app's cards. -->
+<!-- Next trip, 4x2 hero card: route + status + swap/refresh on top, big times, leg badges, and leave-at detail below. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
+    android:background="@drawable/widget_bg_tintable"
+    android:foreground="@drawable/widget_bg_stroke"
     android:padding="@dimen/widget_padding">
 
     <LinearLayout
@@ -34,7 +35,7 @@
                 android:id="@+id/trip_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:background="@drawable/widget_chip"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
@@ -45,6 +46,23 @@
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/trip_swap"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="4dp"
+                android:padding="7dp"
+                android:src="@drawable/ic_widget_swap"
+                android:tint="@color/widget_text_secondary" />
+
+            <ImageView
+                android:id="@+id/trip_refresh"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:padding="7dp"
+                android:src="@drawable/ic_widget_refresh"
+                android:tint="@color/widget_text_secondary" />
         </LinearLayout>
 
         <TextView
@@ -87,7 +105,7 @@
 
         <TextView
             android:id="@+id/trip_detail"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:ellipsize="end"
