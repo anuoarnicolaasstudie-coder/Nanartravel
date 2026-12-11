@@ -3,6 +3,9 @@ package nl.nanartravel.app.data.model
 import androidx.compose.runtime.Immutable
 import java.time.Duration
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Compares station names across sources, which write "Station Alphen a/d Rijn" in different ways. */
 internal fun String.stationNameKey(): String =
@@ -138,7 +141,7 @@ data class JourneyLeg(
     val arrivalPlatformChanged: Boolean =
         arrivalPlatform != null && plannedArrivalPlatform != null &&
             arrivalPlatform != plannedArrivalPlatform
-    val durationMin: Long = Duration.between(actualDeparture, actualArrival).toMinutes()
+    val durationMin: Long = Duration.between(actualDeparture, actualArrival).toMinutes().coerceAtLeast(0L)
     val isTransit: Boolean = mode != TransitMode.WALK && mode != TransitMode.BIKE
     val brandColor: Long? = routeColor ?: operator?.brandColor
     val onBrandColor: Long? = routeColor?.let(::onBrandColorFor) ?: operator?.onBrandColor
@@ -176,34 +179,125 @@ data class Journey(
     val arrival: LocalDateTime = legs.last().actualArrival
     val plannedDeparture: LocalDateTime = legs.first().plannedDeparture
     val plannedArrival: LocalDateTime = legs.last().plannedArrival
-    val durationMin: Long = Duration.between(departure, arrival).toMinutes()
+    val durationMin: Long = Duration.between(departure, arrival).toMinutes().coerceAtLeast(0L)
     val transfers: Int = (transitLegs.size - 1).coerceAtLeast(0)
-    val maxDelayMin: Int = legs.maxOf { maxOf(it.departureDelayMin, it.arrivalDelayMin) }
+    private val timedLegs: List<JourneyLeg>
+        get() = transitLegs.ifEmpty { legs }
+    /** Largest positive (late) delay across transit legs (or all legs for walk-only journeys), >= 0. */
+    val maxDelayMin: Int = timedLegs.maxOf { maxOf(it.departureDelayMin, it.arrivalDelayMin) }.coerceAtLeast(0)
+    /** Most-early negative shift across transit legs (or all legs for walk-only journeys), <= 0. */
+    val minDelayMin: Int = timedLegs.minOf { minOf(it.departureDelayMin, it.arrivalDelayMin) }.coerceAtMost(0)
+    /** Signed departure delay of the first transit leg (or first leg for walk-only journeys). */
+    val firstTransitDepartureDelayMin: Int = (transitLegs.firstOrNull() ?: legs.first()).departureDelayMin
+    /** True when at least one transit leg (or a walk-only trip) has live realtime telemetry. */
+    val hasRealTime: Boolean = transitLegs.isEmpty() || transitLegs.any { it.isRealTime }
+    /** True when every transit leg (or a walk-only trip) has live realtime telemetry. */
+    val allRealTime: Boolean = transitLegs.isEmpty() || transitLegs.all { it.isRealTime }
+    /**
+     * Single signed delay for summary badges, cards, notifications, and widgets:
+     * - If the first transit leg departs early (`< 0`), always returns [firstTransitDepartureDelayMin] so
+     *   travellers never miss an early boarding even when a later leg is delayed.
+     * - Else if a transfer/later leg is early (`minDelayMin < 0`) by strictly more than [maxDelayMin],
+     *   returns [minDelayMin] so an early connecting bus is never hidden behind a small `+1 min` delay.
+     * - Otherwise returns [maxDelayMin] (`>= 0`).
+     */
+    val effectiveDelayMin: Int = when {
+        firstTransitDepartureDelayMin < 0 -> firstTransitDepartureDelayMin
+        minDelayMin < 0 && abs(minDelayMin) > maxDelayMin -> minDelayMin
+        else -> maxDelayMin
+    }
     val hasPlatformChange: Boolean =
         transitLegs.any { it.departurePlatformChanged || it.arrivalPlatformChanged }
     /** True when any leg of this journey has been cancelled by the operator. */
     val isCancelled: Boolean = legs.any { it.cancelled }
-    /** A ride that leaves before the one taking you there arrives (including required inter-stop walks), or ruled out by source. */
-    val hasMissedConnection: Boolean = transitLegs.any { it.connectionMissed } ||
-        hasImpossibleTransfer(legs)
-}
-
-private const val INTER_STOP_WALK_METERS = 200
-
-private fun hasImpossibleTransfer(legs: List<JourneyLeg>): Boolean {
-    val transitIndices = legs.indices.filter { legs[it].isTransit }
-    for (i in 0 until transitIndices.lastIndex) {
-        val arriving = legs[transitIndices[i]]
-        val next = legs[transitIndices[i + 1]]
-        if (next.actualDeparture.isBefore(arriving.actualArrival)) return true
-        val interStopWalkMin = legs.subList(transitIndices[i] + 1, transitIndices[i + 1])
-            .filter { !it.isTransit && (it.distanceMeters ?: 0) > INTER_STOP_WALK_METERS }
-            .sumOf { it.durationMin.coerceAtLeast(1L) }
-        if (interStopWalkMin > 0L && arriving.actualArrival.plusMinutes(interStopWalkMin).isAfter(next.actualDeparture)) {
-            return true
+    /** Transfer descriptors between consecutive transit legs, using pure walking time without planner margins. */
+    val transferInfos: List<TransferInfo> = run {
+        val transitIndices = legs.indices.filter { legs[it].isTransit }
+        if (transitIndices.size < 2) {
+            emptyList()
+        } else {
+            (0 until transitIndices.lastIndex).map { i ->
+                transferInfoBetween(transitIndices[i], transitIndices[i + 1])
+            }
         }
     }
-    return false
+    /** Smallest transfer slack across all transfers in this journey, or null for direct trips. */
+    val minTransferSlackMin: Int? = transferInfos.minOfOrNull { it.slackMinutes.toInt() }
+    /** A ride that leaves before the one taking you there arrives (including required inter-stop walks), or ruled out by source. */
+    val hasMissedConnection: Boolean = transitLegs.any { it.connectionMissed } ||
+        transferInfos.any { it.isMissed }
+
+    /**
+     * True once the first transit ride (or the walk, for walk-only trips) has already left at [now].
+     * Truncates [now] to whole minutes so a 17:34 departure is not marked departed at 17:34:01.
+     */
+    fun isDeparted(now: LocalDateTime): Boolean {
+        val firstTimed = transitLegs.firstOrNull() ?: legs.first()
+        return firstTimed.actualDeparture.isBefore(now.truncatedTo(ChronoUnit.MINUTES))
+    }
+}
+
+private const val SAME_HUB_WALK_METERS = 100
+private const val INTER_STOP_WALK_METERS = 200
+private const val DEFAULT_TRANSFER_WALK_METERS_PER_MIN = 70f
+
+/**
+ * Pure walking minutes for a transfer walk leg, avoiding double-counting MOTIS's baked-in `additionalTransferTime`.
+ * Uses [JourneyLeg.distanceMeters] when known (`round(meters / 70 m/min)`, >= 1), falling back to [JourneyLeg.durationMin].
+ */
+fun transferWalkMinutesOf(walkLeg: JourneyLeg): Int {
+    val meters = walkLeg.distanceMeters
+    return if (meters != null && meters > 0) {
+        (meters / DEFAULT_TRANSFER_WALK_METERS_PER_MIN).roundToInt().coerceAtLeast(1)
+    } else {
+        walkLeg.durationMin.toInt().coerceAtLeast(1)
+    }
+}
+
+/**
+ * Computes the [TransferInfo] between two consecutive transit legs at [fromTransitLegIndex] and [toTransitLegIndex].
+ * Shared by [Journey.hasMissedConnection], [Journey.minTransferSlackMin], and the timeline UI so missed-transfer
+ * and slack calculations always agree.
+ */
+fun Journey.transferInfoBetween(fromTransitLegIndex: Int, toTransitLegIndex: Int): TransferInfo {
+    val arriving = legs[fromTransitLegIndex]
+    val next = legs[toTransitLegIndex]
+    val between = if (toTransitLegIndex > fromTransitLegIndex + 1) {
+        legs.subList(fromTransitLegIndex + 1, toTransitLegIndex).filterNot { it.isTransit }
+    } else {
+        emptyList()
+    }
+    val totalWalkMeters = if (between.isNotEmpty() && between.all { it.distanceMeters != null }) {
+        between.sumOf { it.distanceMeters!! }
+    } else {
+        null
+    }
+    val sameHubName = arriving.to.name.equals(next.from.name, ignoreCase = true) ||
+        arriving.to.name.stationNameKey() == next.from.name.stationNameKey()
+    // Same-hub platform walks (e.g. CS Jaarbeurszijde C6 -> C3, ~32 m, distinct OpenOV stopIds) are NOT inter-stop walks.
+    val distinctStops = !arriving.to.id.equals(next.from.id, ignoreCase = true) &&
+        !sameHubName &&
+        (totalWalkMeters ?: Int.MAX_VALUE) > SAME_HUB_WALK_METERS
+    val longWalk = (totalWalkMeters ?: 0) > INTER_STOP_WALK_METERS ||
+        between.any { (it.distanceMeters ?: 0) > INTER_STOP_WALK_METERS }
+    val requiresInterStopWalk = between.isNotEmpty() && (distinctStops || longWalk)
+    val walkMin = if (between.isNotEmpty()) {
+        between.sumOf(::transferWalkMinutesOf)
+    } else {
+        arriving.to.transferWalkMinutes
+    }
+    val windowMin = Duration.between(arriving.actualArrival, next.actualDeparture).toMinutes()
+    return TransferInfo(
+        station = arriving.to,
+        walkMinutes = walkMin,
+        windowMinutes = windowMin,
+        fromPlatform = arriving.arrivalPlatform,
+        toPlatform = next.departurePlatform,
+        fromMode = arriving.mode,
+        toMode = next.mode,
+        connectionMissed = next.connectionMissed,
+        requiresInterStopWalk = requiresInterStopWalk,
+    )
 }
 
 /** Info about a transfer between two transit legs, used for the walk-timer UI. */
@@ -217,10 +311,16 @@ data class TransferInfo(
     val fromMode: TransitMode,
     val toMode: TransitMode,
     val connectionMissed: Boolean = false,
+    /** True when the transfer requires walking between distinct stops (>200 m or different stop IDs). */
+    val requiresInterStopWalk: Boolean = false,
 ) {
     val slackMinutes: Long = windowMinutes - walkMinutes
-    /** Not the walk: planners allow a quick change across a platform that the estimated walk would rule out. */
-    val isMissed: Boolean = connectionMissed || windowMinutes < 0
+    /**
+     * Intra-station changes allow a quick cross-platform change shorter than the generic station estimate;
+     * inter-stop walks require at least [walkMinutes] to physically reach the next stop.
+     */
+    val isMissed: Boolean = connectionMissed || windowMinutes < 0L ||
+        (requiresInterStopWalk && windowMinutes < walkMinutes.toLong())
 }
 
 @Immutable
@@ -250,6 +350,8 @@ data class Departure(
     val rawTripId: String? = null,
     /** False when live GTFS-RT/KV78 telemetry was not attached (scheduled timetable only). */
     val isRealTime: Boolean = true,
+    /** True when the live source reports this vehicle has already departed/passed the stop (e.g. KV78 `PASSED`). */
+    val departed: Boolean = false,
 ) {
     val actualTime: LocalDateTime = plannedTime.plusMinutes(delayMin.toLong())
     val platformChanged: Boolean = platform != plannedPlatform

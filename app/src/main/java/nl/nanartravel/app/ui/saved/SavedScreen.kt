@@ -39,11 +39,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
-import java.time.LocalDateTime
 import kotlin.math.roundToInt
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.planning.findSameRidesAs
 import nl.nanartravel.app.data.planning.withAccessLegs
 import nl.nanartravel.app.data.repository.RouteHistoryEntry
 import nl.nanartravel.app.data.repository.RouteHistoryRetention
@@ -68,6 +67,45 @@ import nl.nanartravel.app.ui.motion.pourIn
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.planner.isLazyItemUnobstructed
 import nl.nanartravel.app.ui.trips.JourneyTripControls
+import nl.nanartravel.app.util.nlNow
+
+internal data class ResolvedSavedDetail(
+    val journey: Journey,
+    val journeys: List<Journey>,
+)
+
+internal fun resolveSavedDetailJourneys(
+    requestedJourney: Journey,
+    requestedJourneys: List<Journey>,
+    routeId: Long?,
+    tripId: Long?,
+    items: List<SavedRouteWithPreview>,
+    trips: List<ScheduledTrip>,
+): ResolvedSavedDetail {
+    if (routeId != null) {
+        val liveList = items.firstOrNull { it.route.id == routeId }?.upcomingJourneys.orEmpty()
+        if (liveList.isNotEmpty()) {
+            val matched = liveList.firstOrNull { it.id == requestedJourney.id }
+                ?: liveList.findSameRidesAs(requestedJourney)
+            if (matched != null) {
+                return ResolvedSavedDetail(
+                    journey = matched,
+                    journeys = liveList.distinctBy { it.id },
+                )
+            }
+            val combined = (listOf(requestedJourney) + liveList).distinctBy { it.id }
+            return ResolvedSavedDetail(journey = requestedJourney, journeys = combined)
+        }
+    }
+    if (tripId != null) {
+        val liveTrip = trips.firstOrNull { it.id == tripId }?.journey
+        if (liveTrip != null) {
+            return ResolvedSavedDetail(journey = liveTrip, journeys = listOf(liveTrip))
+        }
+    }
+    val fallback = requestedJourneys.ifEmpty { listOf(requestedJourney) }.distinctBy { it.id }
+    return ResolvedSavedDetail(journey = requestedJourney, journeys = fallback)
+}
 
 private data class SavedDetailRequest(
     val journey: Journey,
@@ -116,6 +154,8 @@ fun SavedScreen(
     onDismissRouteRecommendation: () -> Unit = {},
     alertsHintDismissed: Boolean = false,
     onDismissAlertsHint: () -> Unit = {},
+    onReplanFrom: ((Station) -> Unit)? = null,
+    onReplanFromCurrentLocation: ((Station) -> Unit)? = null,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
@@ -125,7 +165,7 @@ fun SavedScreen(
     val listState = rememberLazyListState()
     val detailState = remember { SavedDetailState() }
     val routeCount = state.items.size
-    val today = remember(state) { LocalDate.now() }
+    val today = remember(state) { nlNow().toLocalDate() }
     val canvasFields = remember(c) { resolveCanvasFields(c) }
     val still = shouldSnapMotion()
     val itemFade = remember(still) { NanarSprings.calm<Float>(still) }
@@ -151,7 +191,7 @@ fun SavedScreen(
         listState = listState,
         viewingContent = {
             val nextTrip = remember(tripControls.trips, state) {
-                val now = LocalDateTime.now()
+                val now = nlNow()
                 tripControls.trips.firstOrNull { it.journey.departure.isAfter(now) }
             }
             SavedHero(
@@ -337,6 +377,9 @@ fun SavedScreen(
         state = state,
         listState = listState,
         tripControls = tripControls,
+        onRefreshList = onRefresh,
+        onReplanFrom = onReplanFrom,
+        onReplanFromCurrentLocation = onReplanFromCurrentLocation,
     )
 
     if (showAddSheet && state.stations.size >= 2) {
@@ -388,13 +431,26 @@ private fun SavedDetailHost(
     state: SavedUiState,
     listState: LazyListState,
     tripControls: JourneyTripControls,
+    onRefreshList: (() -> Unit)?,
+    onReplanFrom: ((Station) -> Unit)?,
+    onReplanFromCurrentLocation: ((Station) -> Unit)?,
 ) {
     val req = detailState.request ?: return
-    val liveKey = req.routeId?.let { rid -> "saved_upcoming_${rid}_${req.journey.id}" }
+    val resolvedDetail = remember(req.journey, req.journeys, req.routeId, req.tripId, state.items, tripControls.trips) {
+        resolveSavedDetailJourneys(
+            requestedJourney = req.journey,
+            requestedJourneys = req.journeys,
+            routeId = req.routeId,
+            tripId = req.tripId,
+            items = state.items,
+            trips = tripControls.trips,
+        )
+    }
+    val liveKey = req.routeId?.let { rid -> "saved_upcoming_${rid}_${resolvedDetail.journey.id}" }
     val routesCount = state.items.size
     val tripsCount = tripControls.trips.size
     val hasRec = state.frequentRouteRecommendation != null
-    LaunchedEffect(req.routeId, req.journey.id, routesCount, tripsCount, hasRec) {
+    LaunchedEffect(req.routeId, resolvedDetail.journey.id, routesCount, tripsCount, hasRec) {
         val routeId = req.routeId ?: return@LaunchedEffect
         val targetIndex = savedRouteListIndex(tripsCount, hasRec, state.items, routeId)
         if (targetIndex < 0) {
@@ -460,8 +516,8 @@ private fun SavedDetailHost(
     val resolvedOrigin = if (tripRemoved) null else req.origin
     val resolvedKey = if (tripRemoved) null else req.originKey
     JourneyDetailSheet(
-        journey = remember(req.journey) { req.journey.withAccessLegs() },
-        journeys = remember(req.journeys) { req.journeys.map { it.withAccessLegs() } },
+        journey = remember(resolvedDetail.journey) { resolvedDetail.journey.withAccessLegs() },
+        journeys = remember(resolvedDetail.journeys) { resolvedDetail.journeys.map { it.withAccessLegs() } },
         onSelectJourney = if (req.routeId != null) {
             { next ->
                 detailState.request = detailState.request?.copy(
@@ -475,9 +531,22 @@ private fun SavedDetailHost(
         },
         onDismiss = { detailState.request = null },
         tripControls = tripControls,
+        onReplanFrom = onReplanFrom?.let { replan ->
+            { station ->
+                detailState.request = null
+                replan(station)
+            }
+        },
         origin = resolvedOrigin,
         originKey = resolvedKey,
         sourceHandoff = req.sourceHandoff,
+        onRefreshList = onRefreshList,
+        onReplanFromCurrentLocation = onReplanFromCurrentLocation?.let { replan ->
+            { destination ->
+                detailState.request = null
+                replan(destination)
+            }
+        },
     )
 }
 

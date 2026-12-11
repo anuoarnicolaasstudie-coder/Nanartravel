@@ -36,6 +36,11 @@ class StationSearchTest {
             maxPreTransitTime: Int?,
             maxPostTransitTime: Int?,
             numItineraries: Int?,
+            useRoutedTransfers: Boolean?,
+            preTransitModes: String?,
+            postTransitModes: String?,
+            pedestrianSpeed: Double?,
+            via: List<String>?,
         ) = TransitousPlanResponse()
 
         override suspend fun stoptimes(stopId: String, time: String?, count: Int) = TransitousStoptimesResponse()

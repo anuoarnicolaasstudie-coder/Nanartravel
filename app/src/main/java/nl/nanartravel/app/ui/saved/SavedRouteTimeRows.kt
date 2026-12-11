@@ -32,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.LiquidCard
+import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.tactile
@@ -71,12 +73,26 @@ internal fun RouteEndpointSchematic(modifier: Modifier = Modifier) {
 @Composable
 internal fun UpcomingRouteTimeRow(journey: Journey, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
+    val s = currentStrings
     val typo = MaterialTheme.typography
     val smallTnum = remember(typo) { typo.bodySmall.copy(fontFeatureSettings = "tnum") }
     val titleTnum = remember(typo) { typo.titleSmall.copy(fontFeatureSettings = "tnum") }
     val labelTnum = remember(typo) { typo.labelLarge.copy(fontFeatureSettings = "tnum") }
     val cancelled = journey.isCancelled
-    val delayed = !cancelled && journey.maxDelayMin > 0
+    val effectiveDelay = journey.effectiveDelayMin
+    val earlyShift = when {
+        journey.firstTransitDepartureDelayMin < 0 -> journey.firstTransitDepartureDelayMin
+        effectiveDelay < 0 -> effectiveDelay
+        else -> 0
+    }
+    val early = !cancelled && earlyShift < 0
+    val delayed = !cancelled && !early && effectiveDelay > 0
+    val shifted = early || delayed
+    val shiftColor = when {
+        early || effectiveDelay > MINOR_DELAY_MINUTES -> c.delayRed
+        delayed -> c.amber
+        else -> c.textPrimary
+    }
     val interaction = remember { MutableInteractionSource() }
     val formatted = remember(journey) {
         val safeMin = journey.durationMin.coerceAtLeast(0L)
@@ -97,7 +113,7 @@ internal fun UpcomingRouteTimeRow(journey: Journey, onClick: () -> Unit, modifie
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            if (delayed) {
+            if (shifted) {
                 Text(
                     text = formatted.first,
                     style = smallTnum,
@@ -105,17 +121,37 @@ internal fun UpcomingRouteTimeRow(journey: Journey, onClick: () -> Unit, modifie
                     textDecoration = TextDecoration.LineThrough,
                 )
             }
-            Text(
-                text = formatted.second,
-                style = titleTnum,
-                color = when {
-                    cancelled -> c.textTertiary
-                    delayed -> c.delayRed
-                    else -> c.textPrimary
-                },
-                textDecoration = if (cancelled) TextDecoration.LineThrough else null,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = formatted.second,
+                    style = titleTnum,
+                    color = when {
+                        cancelled -> c.textTertiary
+                        shifted -> shiftColor
+                        else -> c.textPrimary
+                    },
+                    textDecoration = if (cancelled) TextDecoration.LineThrough else null,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (early) {
+                    Text(
+                        text = s.earlyShort(earlyShift),
+                        style = smallTnum,
+                        color = c.delayRed,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else if (delayed) {
+                    Text(
+                        text = "+$effectiveDelay min",
+                        style = smallTnum,
+                        color = shiftColor,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -125,7 +161,11 @@ internal fun UpcomingRouteTimeRow(journey: Journey, onClick: () -> Unit, modifie
             Text(
                 text = formatted.third,
                 style = labelTnum,
-                color = if (delayed || cancelled) c.delayRed else c.textSecondary,
+                color = when {
+                    cancelled || early || effectiveDelay > MINOR_DELAY_MINUTES -> c.delayRed
+                    delayed -> c.amber
+                    else -> c.textSecondary
+                },
                 fontWeight = FontWeight.SemiBold,
             )
         }

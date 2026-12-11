@@ -1,28 +1,39 @@
 package nl.nanartravel.app.ui.planner
 
 import java.time.LocalDateTime
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import nl.nanartravel.app.data.location.LocationTracker
 import nl.nanartravel.app.data.mock.MockTransitRepository
 import nl.nanartravel.app.data.model.AccessMode
 import nl.nanartravel.app.data.model.GeoPoint
+import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.model.WalkingSpeed
 import nl.nanartravel.app.data.repository.FakeSavedRouteDao
 import nl.nanartravel.app.data.repository.PlaceStore
 import nl.nanartravel.app.data.repository.RouteHistoryRepository
 import nl.nanartravel.app.data.repository.RouteHistoryStore
 import nl.nanartravel.app.data.repository.SavedPlaces
 import nl.nanartravel.app.data.repository.SavedRouteRepository
+import nl.nanartravel.app.data.repository.TransitRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -372,5 +383,158 @@ class PlannerViewModelTest {
         assertEquals(1, vm.uiState.value.savedRoutes.size)
         assertNull(vm.uiState.value.frequentRouteRecommendation)
         assertTrue(vm.uiState.value.isCurrentRouteSaved)
+    }
+
+    @Test
+    fun selectedJourneyReconcilesByRideIdentityWhenJourneyIdChanges() = runTest {
+        val ut = transit.station("ut")!!
+        val ehv = transit.station("ehv")!!
+        val t0 = LocalDateTime.of(2026, 11, 4, 17, 36)
+        val initialLeg = JourneyLeg(
+            tripId = "bus-29-1",
+            mode = TransitMode.BUS,
+            operator = Operator.UOV,
+            lineName = "Bus 29",
+            direction = "Science Park",
+            from = ut,
+            to = ehv,
+            plannedDeparture = t0,
+            plannedArrival = t0.plusMinutes(20),
+            departureDelayMin = 0,
+            arrivalDelayMin = 0,
+        )
+        val initialJourney = Journey("motis-1", ut, ehv, listOf(initialLeg))
+        val updatedJourney = Journey(
+            "motis-1-shifted",
+            ut,
+            ehv,
+            listOf(initialLeg.copy(tripId = "bus-29-live", departureDelayMin = -2, arrivalDelayMin = -2)),
+        )
+        var currentResults = listOf(initialJourney)
+        val refreshEvents = MutableStateFlow(0L)
+        val repo = object : TransitRepository by transit {
+            override val dataRefreshEvents: StateFlow<Long> = refreshEvents
+            override fun planJourneys(
+                fromId: String,
+                toId: String,
+                time: LocalDateTime,
+                mode: TimeMode,
+                options: JourneyOptions,
+            ): List<Journey> = currentResults
+        }
+        val vm = PlannerViewModel(
+            transit = repo,
+            savedRepo = SavedRouteRepository(FakeSavedRouteDao(), transit::station),
+            nowProvider = { t0.minusMinutes(5) },
+            enableLiveTicker = false,
+            computeDispatcher = dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        vm.openJourneyDetails(initialJourney)
+        assertEquals("motis-1", vm.uiState.value.selectedJourney?.id)
+
+        currentResults = listOf(updatedJourney)
+        refreshEvents.value = 1L
+
+        assertEquals("motis-1-shifted", vm.uiState.value.selectedJourney?.id)
+        assertEquals(-2, vm.uiState.value.selectedJourney?.effectiveDelayMin)
+    }
+
+    @Test
+    fun replanFromCurrentLocationSetsGpsOriginAndResetsToNow() = runTest {
+        val stopPos = GeoPoint(52.0810, 5.1110)
+        var expireCalls = 0
+        val repo = object : TransitRepository by transit {
+            override fun expireJourneys() {
+                expireCalls++
+            }
+        }
+        val tracker = object : LocationTracker(null) {
+            override fun hasPermission() = true
+            override suspend fun lastKnown(labelPrefix: String, maxAgeMs: Long) =
+                Station(Station.CURRENT_LOCATION_ID, labelPrefix, labelPrefix, location = stopPos, isCurrentLocation = true)
+            override suspend fun freshLocation(labelPrefix: String) =
+                Station(Station.CURRENT_LOCATION_ID, "$labelPrefix • Koningin Wilhelminalaan", "Koningin Wilhelminalaan", location = stopPos, isCurrentLocation = true)
+            override suspend fun refreshLocation(labelPrefix: String) = freshLocation(labelPrefix)
+        }
+        val vm = PlannerViewModel(
+            transit = repo,
+            savedRepo = SavedRouteRepository(FakeSavedRouteDao(), transit::station),
+            nowProvider = { LocalDateTime.of(2026, 11, 4, 17, 34) },
+            enableLiveTicker = false,
+            locationTracker = tracker,
+            computeDispatcher = dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        val dest = transit.station("gvc")!!
+        vm.setQueryMoment(TimeMode.ARRIVE, LocalDateTime.of(2026, 11, 5, 10, 0))
+        vm.openJourneyDetails(vm.uiState.value.journeys.first())
+
+        vm.replanFromCurrentLocation(dest)
+
+        assertEquals(1, expireCalls)
+        assertTrue(vm.uiState.value.fromStation.isCurrentLocation)
+        assertEquals(stopPos, vm.uiState.value.fromStation.location)
+        assertEquals(dest.id, vm.uiState.value.toStation.id)
+        assertNull(vm.uiState.value.customDateTime)
+        assertEquals(TimeMode.DEPART, vm.uiState.value.timeMode)
+        assertNull(vm.uiState.value.selectedJourney)
+    }
+
+    @Test
+    fun concurrentRefreshCancelsPreviousWithoutStaleRefreshingState() = runTest {
+        val firstFetchGate = CompletableDeferred<Unit>()
+        var fetchCalls = 0
+        var forceRefreshCalls = 0
+        val repo = object : TransitRepository by transit {
+            override suspend fun forceRefresh() {
+                forceRefreshCalls++
+            }
+            override suspend fun fetchJourneys(
+                fromId: String,
+                toId: String,
+                time: LocalDateTime,
+                mode: TimeMode,
+                options: JourneyOptions,
+            ): List<Journey> {
+                val call = ++fetchCalls
+                if (call == 1) firstFetchGate.await()
+                return transit.planJourneys(fromId, toId, time, mode, options)
+            }
+        }
+        val vm = PlannerViewModel(
+            transit = repo,
+            savedRepo = SavedRouteRepository(FakeSavedRouteDao(), transit::station),
+            nowProvider = { LocalDateTime.of(2026, 11, 4, 8, 30) },
+            enableLiveTicker = false,
+            computeDispatcher = dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        vm.refresh()
+        assertTrue(vm.uiState.value.isRefreshing)
+
+        vm.refresh()
+        assertEquals(2, forceRefreshCalls)
+        assertEquals(2, fetchCalls)
+        assertFalse(vm.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun journeyOptionsDraftPreservesWalkingSpeed() {
+        val initial = JourneyOptions(
+            walkingSpeed = WalkingSpeed.FAST,
+            extraTransferMinutes = 2,
+            stopsNearby = false,
+        )
+        val draft = JourneyOptionsDraft(initial)
+        draft.stopsNearby = true
+        val applied = draft.toOptions()
+
+        assertEquals(WalkingSpeed.FAST, applied.walkingSpeed)
+        assertEquals(2, applied.extraTransferMinutes)
+        assertTrue(applied.stopsNearby)
     }
 }

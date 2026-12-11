@@ -25,15 +25,19 @@ object TripSchedule {
     /** How long after a ride's grace the phone looks for the traveller on it. */
     const val CHECK_WINDOW_SECONDS = 240L
 
-    private val MIN_REFRESH: Duration = Duration.ofMinutes(3)
+    private val MIN_REFRESH: Duration = Duration.ofMinutes(1)
+    private val BOARDING_MIN_REFRESH: Duration = Duration.ofMinutes(1)
+    private val NEAR_BOARDING_WINDOW: Duration = Duration.ofMinutes(10)
     private val MAX_REFRESH: Duration = Duration.ofMinutes(15)
 
     /**
-     * How long live times can wait: half the time to the next step, so they are checked more often as a departure or
-     * arrival comes closer (15, 7, 3 minutes before) and seldom in the middle of a long ride.
+     * How long live times can wait: half the time to the next step, down to 1 minute near boarding so early
+     * departures and sudden urban bus delays are caught in time, and up to 15 minutes in the middle of a long ride.
      */
-    fun refreshDelay(untilNextEvent: Duration): Duration =
-        untilNextEvent.dividedBy(2).coerceIn(MIN_REFRESH, MAX_REFRESH)
+    fun refreshDelay(untilNextEvent: Duration): Duration {
+        val floor = if (untilNextEvent <= NEAR_BOARDING_WINDOW) BOARDING_MIN_REFRESH else MIN_REFRESH
+        return untilNextEvent.dividedBy(2).coerceIn(floor, MAX_REFRESH)
+    }
 
     /**
      * The next moment to wake the phone for this trip: its step ends, a ride has just gone (see [rideToCheck]),
@@ -53,11 +57,12 @@ object TripSchedule {
         } else {
             null
         }
+        val liveRefreshWake = if (untilEvent > MIN_REFRESH) now.plus(refreshDelay(untilEvent)) else null
         val moments = listOfNotNull(
             step.nextEventAt?.plusSeconds(5),
             journey.transitLegs.map(::checkStart).filter { it.isAfter(now) }.minOrNull(),
             alightingWake,
-            now.plus(refreshDelay(untilEvent)),
+            liveRefreshWake,
         )
         return maxOf(moments.min(), now.plusSeconds(15))
     }

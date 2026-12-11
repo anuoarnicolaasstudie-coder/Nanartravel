@@ -10,7 +10,6 @@ import androidx.room.Room
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.maps.MapsInitializer
-import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,9 +33,11 @@ import nl.nanartravel.app.data.local.NanartravelDatabase
 import nl.nanartravel.app.data.location.LocationTracker
 import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.remote.CachingNsTrainInfoService
+import nl.nanartravel.app.data.remote.GtfsRtSource
 import nl.nanartravel.app.data.remote.NsApiService
 import nl.nanartravel.app.data.remote.NsTrackShapeLoader
 import nl.nanartravel.app.data.remote.NsTrainInfoService
+import nl.nanartravel.app.data.remote.OpenOvGtfsRtClient
 import nl.nanartravel.app.data.remote.OvApiService
 import nl.nanartravel.app.data.remote.TransitousApiService
 import nl.nanartravel.app.data.repository.LiveTransitRepository
@@ -51,6 +52,7 @@ import nl.nanartravel.app.data.repository.TransitRepository
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.util.CrashLog
 import nl.nanartravel.app.util.FieldTraces
+import nl.nanartravel.app.util.nlNow
 
 /** Manual dependency container (no DI framework needed for this app size). */
 class AppContainer(context: Context) {
@@ -63,21 +65,31 @@ class AppContainer(context: Context) {
             Log.e("Nanartravel", "Background job failed", error)
         },
     )
+
+    /** Dedicated I/O coroutine scope so blocking HTTP / protobuf work never starves [Dispatchers.Default]. */
+    val ioScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
+            Log.e("Nanartravel", "I/O job failed", error)
+        },
+    )
     val settings = SettingsRepository(context)
     val savedPlaces = SavedPlaces(SharedPrefsPlaceStore(context))
     val routeHistory = RouteHistoryRepository(SharedPrefsRouteHistoryStore(context))
+    val trainInfo: NsTrainInfoService = CachingNsTrainInfoService(
+        delegate = NsTrainInfoService.create(languageProvider = { settings.language.value.code }),
+        scope = ioScope,
+    )
+    val gtfsRt: GtfsRtSource = OpenOvGtfsRtClient.create()
     val transit: TransitRepository = LiveTransitRepository(
         nsApi = NsApiService.create(languageProvider = { settings.language.value.code }),
         transitousApi = TransitousApiService.create(),
         ovApi = OvApiService.create(),
-        ioScope = appScope,
+        gtfsRt = gtfsRt,
+        ioScope = ioScope,
+        onExpireTrainInfo = { (trainInfo as? CachingNsTrainInfoService)?.expire() },
     )
     val planner = JourneyPlanner(transit)
-    val trainInfo: NsTrainInfoService = CachingNsTrainInfoService(
-        delegate = NsTrainInfoService.create(languageProvider = { settings.language.value.code }),
-        scope = appScope,
-    )
-    val trackShapes = NsTrackShapeLoader(trainInfo, scope = appScope)
+    val trackShapes = NsTrackShapeLoader(trainInfo, scope = ioScope)
     private val database = Room.databaseBuilder(context, NanartravelDatabase::class.java, "nanartravel.db")
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()
@@ -109,7 +121,7 @@ class NanartravelApplication : Application() {
         container = AppContainer(this)
         container.notifier.createChannel()
         container.appScope.launch {
-            container.scheduledTrips.pruneFinished(LocalDateTime.now())
+            container.scheduledTrips.pruneFinished(nlNow())
             container.scheduledTrips.resyncAlarms()
         }
         TripCheckWorker.schedule(this)

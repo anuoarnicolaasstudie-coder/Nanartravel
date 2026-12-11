@@ -172,7 +172,8 @@ private fun DateStepper(date: LocalDate, today: LocalDate, onChange: (LocalDate)
 private val ExtraTransferLabel: (Int) -> String = Int::toString
 
 @Stable
-private class JourneyOptionsDraft(initial: JourneyOptions) {
+internal class JourneyOptionsDraft(initial: JourneyOptions) {
+    private val walkingSpeed = initial.walkingSpeed
     var firstMile by mutableStateOf(initial.firstMile)
     var lastMile by mutableStateOf(initial.lastMile)
     var viaStation by mutableStateOf(initial.viaStation)
@@ -199,6 +200,7 @@ private class JourneyOptionsDraft(initial: JourneyOptions) {
         accessibleJourney = accessibleJourney,
         stopsNearby = stopsNearby,
         extraTransferMinutes = extraTransferMinutes,
+        walkingSpeed = walkingSpeed,
     )
 }
 

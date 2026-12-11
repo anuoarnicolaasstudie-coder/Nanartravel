@@ -10,9 +10,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyOptions
+import nl.nanartravel.app.data.planning.JourneyPlanner
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.data.repository.SavedRouteRepository
 import nl.nanartravel.app.data.repository.TransitRepository
+import nl.nanartravel.app.util.nlNow
 import nl.nanartravel.app.util.tickerFlow
 
 data class PlatformAlert(
@@ -37,8 +40,9 @@ class PlatformAlertWatcher(
     private val transit: TransitRepository,
     private val savedRoutes: SavedRouteRepository,
     private val notifier: PlatformNotifier,
-    private val now: () -> LocalDateTime = LocalDateTime::now,
+    private val now: () -> LocalDateTime = ::nlNow,
     private val settings: nl.nanartravel.app.data.repository.SettingsRepository? = null,
+    private val planner: JourneyPlanner = JourneyPlanner(transit),
 ) {
     private val _activeAlert = MutableStateFlow<PlatformAlert?>(null)
     val activeAlert: StateFlow<PlatformAlert?> = _activeAlert.asStateFlow()
@@ -61,9 +65,12 @@ class PlatformAlertWatcher(
     internal suspend fun check(routes: List<SavedRoute>, time: LocalDateTime) {
         _activeAlert.value?.let { shown -> if (!shown.departsAt.isAfter(time)) dismiss() }
         if (settings?.platformChangeAlertsEnabled?.value == false || routes.isEmpty()) return
+        val options = JourneyOptions(
+            walkingSpeed = settings?.defaultWalkingSpeed?.value ?: JourneyOptions.Default.walkingSpeed,
+        )
         val results = coroutineScope {
             routes.map { route ->
-                async { route to transit.fetchNextJourney(route.from.id, route.to.id, time) }
+                async { route to planner.fetchNext(route.from.id, route.to.id, time, options) }
             }.awaitAll()
         }
         for ((route, journey) in results) {

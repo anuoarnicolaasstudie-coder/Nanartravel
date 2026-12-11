@@ -4,6 +4,7 @@ import java.time.LocalDateTime
 import kotlin.math.roundToInt
 import nl.nanartravel.app.data.model.AccessMode
 import nl.nanartravel.app.data.model.AccessRole
+import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.JourneyOptions
@@ -16,6 +17,12 @@ private const val ACCESSIBLE_WALK_METERS_PER_MINUTE = 50
 
 /** Two named stops this close are one and the same transfer point, like a station and its bus platforms. */
 private const val SAME_PLACE_METERS = 200.0
+
+/** Maximum distance for dropping an internal walk inside a requested stop when stop names differ. */
+private const val SAME_STOP_INSIDE_METERS = 80.0
+
+/** Sanity bound when matching two stations by normalized full name with known coordinates. */
+private const val SAME_NAME_MAX_METERS = 1_000.0
 
 /** Streets are longer than the straight line between two points. */
 private const val STREET_ROUTE_FACTOR = 1.2
@@ -31,11 +38,34 @@ internal fun accessMinutes(meters: Int, mode: AccessMode, options: JourneyOption
 
 internal fun Station.isSamePlaceAs(other: Station): Boolean {
     if (id.equals(other.id, ignoreCase = true)) return true
-    val names = setOf(name.stationNameKey(), shortName.stationNameKey())
-    if (other.name.stationNameKey() in names || other.shortName.stationNameKey() in names) return true
-    val here = location ?: return false
-    val there = other.location ?: return false
-    return here.distanceMetersTo(there) <= SAME_PLACE_METERS
+    if (!stopCode.isNullOrBlank() && stopCode.equals(other.stopCode, ignoreCase = true)) return true
+    val here = location
+    val there = other.location
+    val distance = if (here != null && there != null) here.distanceMetersTo(there) else null
+    if (distance != null && distance <= SAME_PLACE_METERS) return true
+    val fullNameKey = name.stationNameKey()
+    if (fullNameKey.isNotEmpty() && fullNameKey == other.name.stationNameKey()) {
+        return distance == null || distance <= SAME_NAME_MAX_METERS
+    }
+    return false
+}
+
+/**
+ * Tighter check for [withoutWalksInsideStops]: drops internal platform-to-building walks for the exact same stop
+ * (matching id/stopCode/full name within 1 km, or <= 80 m), while keeping real 150-200 m walks between a train
+ * concourse and an adjacent bus/tram hub visible.
+ */
+private fun Station.isInsideSameStopAs(other: Station): Boolean {
+    if (id.equals(other.id, ignoreCase = true)) return true
+    if (!stopCode.isNullOrBlank() && stopCode.equals(other.stopCode, ignoreCase = true)) return true
+    val here = location
+    val there = other.location
+    val distance = if (here != null && there != null) here.distanceMetersTo(there) else null
+    val fullNameKey = name.stationNameKey()
+    if (fullNameKey.isNotEmpty() && fullNameKey == other.name.stationNameKey()) {
+        return distance == null || distance <= SAME_NAME_MAX_METERS
+    }
+    return distance != null && distance <= SAME_STOP_INSIDE_METERS
 }
 
 /**
@@ -46,8 +76,8 @@ fun List<JourneyLeg>.withoutWalksInsideStops(from: Station, to: Station): List<J
     if (none { it.isTransit }) return this
     val first = first()
     val last = last()
-    val dropFirst = !first.isTransit && from.isTransitStop && first.to.isSamePlaceAs(from)
-    val dropLast = !last.isTransit && to.isTransitStop && last.from.isSamePlaceAs(to)
+    val dropFirst = !first.isTransit && from.isTransitStop && first.to.isInsideSameStopAs(from)
+    val dropLast = !last.isTransit && to.isTransitStop && last.from.isInsideSameStopAs(to)
     return drop(if (dropFirst) 1 else 0).dropLast(if (dropLast) 1 else 0)
 }
 
@@ -71,6 +101,7 @@ internal fun accessLeg(
     arrival: LocalDateTime,
     delayMin: Int,
     meters: Int,
+    shape: List<GeoPoint> = emptyList(),
 ) = JourneyLeg(
     tripId = id,
     mode = mode.legMode,
@@ -83,6 +114,7 @@ internal fun accessLeg(
     plannedArrival = arrival,
     departureDelayMin = delayMin,
     arrivalDelayMin = delayMin,
+    shape = shape,
     distanceMeters = meters,
     accessRole = role,
     accessMode = mode,
@@ -94,15 +126,24 @@ private fun plannerMode(leg: JourneyLeg): AccessMode = if (leg.isBike) AccessMod
 
 private val JourneyLeg.isBike: Boolean get() = mode == TransitMode.BIKE
 
+/** True when an already-prepared access leg should be rebuilt because explicit non-default options changed it. */
+private fun shouldRebuildPreparedAccess(raw: JourneyLeg, mode: AccessMode, options: JourneyOptions): Boolean {
+    if (options == JourneyOptions.Default) return false
+    if (raw.accessMode != mode) return true
+    return mode == AccessMode.WALK && !keepsPlannerTiming(mode, options)
+}
+
 private fun Journey.firstMileLeg(raw: JourneyLeg?, options: JourneyOptions): JourneyLeg? {
-    if (raw?.accessRole != null) return raw
     val role = AccessRole.FIRST_MILE
+    if (raw?.accessRole != null && !shouldRebuildPreparedAccess(raw, options.firstMile, options)) return raw
     // From a stop there is nothing to add. What is left is a real walk to another stop.
     if (from.isTransitStop) return raw?.asAccess(role, plannerMode(raw))
     val mode = options.firstMile
-    if (raw != null && keepsPlannerTiming(mode, options)) return raw.asAccess(role, mode)
+    if (raw != null && raw.accessRole == null && keepsPlannerTiming(mode, options)) return raw.asAccess(role, mode)
+    if (raw != null && raw.accessRole == null && raw.isBike && mode == AccessMode.BIKE) return raw.asAccess(role, mode)
     val boarding = transitLegs.first()
     val meters = raw?.distanceMeters ?: streetMeters(from, boarding.from) ?: return raw?.asAccess(role, plannerMode(raw))
+    val preservedShape = if (raw != null && raw.mode == mode.legMode) raw.shape else emptyList()
     return accessLeg(
         id = "first-mile-${boarding.tripId}",
         role = role,
@@ -113,18 +154,21 @@ private fun Journey.firstMileLeg(raw: JourneyLeg?, options: JourneyOptions): Jou
         arrival = boarding.plannedDeparture,
         delayMin = boarding.departureDelayMin,
         meters = meters,
+        shape = preservedShape,
     )
 }
 
 private fun Journey.lastMileLeg(raw: JourneyLeg?, options: JourneyOptions): JourneyLeg? {
-    if (raw?.accessRole != null) return raw
     val role = AccessRole.LAST_MILE
+    if (raw?.accessRole != null && !shouldRebuildPreparedAccess(raw, options.lastMile, options)) return raw
     // To a stop there is nothing to add. What is left is a real walk from another stop.
     if (to.isTransitStop) return raw?.asAccess(role, plannerMode(raw))
     val mode = options.lastMile
-    if (raw != null && keepsPlannerTiming(mode, options)) return raw.asAccess(role, mode)
+    if (raw != null && raw.accessRole == null && keepsPlannerTiming(mode, options)) return raw.asAccess(role, mode)
+    if (raw != null && raw.accessRole == null && raw.isBike && mode == AccessMode.BIKE) return raw.asAccess(role, mode)
     val alighting = transitLegs.last()
     val meters = raw?.distanceMeters ?: streetMeters(alighting.to, to) ?: return raw?.asAccess(role, plannerMode(raw))
+    val preservedShape = if (raw != null && raw.mode == mode.legMode) raw.shape else emptyList()
     return accessLeg(
         id = "last-mile-${alighting.tripId}",
         role = role,
@@ -135,14 +179,15 @@ private fun Journey.lastMileLeg(raw: JourneyLeg?, options: JourneyOptions): Jour
         arrival = alighting.plannedArrival.plusMinutes(accessMinutes(meters, mode, options).toLong()),
         delayMin = alighting.arrivalDelayMin,
         meters = meters,
+        shape = preservedShape,
     )
 }
 
 /**
  * Prepares a journey for display: adds the stretch to or from an address or the GPS position, removes walks
- * inside a station the traveller asked for, and adds a fare. A journey between two stops gets no extra legs,
- * so [Journey.departure] and [Journey.arrival] are door-to-door only where there is a door.
- * Safe to call twice: legs that were prepared already keep their mode.
+ * inside a station the traveller asked for, synchronizes access-leg delays with live transit timing, and adds a fare.
+ * A journey between two stops gets no extra legs, so [Journey.departure] and [Journey.arrival] are door-to-door
+ * only where there is a door. Safe to call twice: calling again with default options keeps the chosen mode and fare.
  */
 fun Journey.withAccessLegs(options: JourneyOptions = JourneyOptions.Default): Journey {
     if (transitLegs.isEmpty()) return this
@@ -151,21 +196,34 @@ fun Journey.withAccessLegs(options: JourneyOptions = JourneyOptions.Default): Jo
     val rawLast = trimmed.last().takeUnless { it.isTransit }
     val rides = trimmed.drop(if (rawFirst != null) 1 else 0).dropLast(if (rawLast != null) 1 else 0)
     val prepared = listOfNotNull(firstMileLeg(rawFirst, options)) + rides + listOfNotNull(lastMileLeg(rawLast, options))
-    if (prepared == legs && fareCents != null &&
-        (!fareIsEstimate || (options.travelClass == nl.nanartravel.app.data.model.TravelClass.SECOND && options.discount == nl.nanartravel.app.data.model.FareDiscount.NONE))
-    ) return this
-    val decorated = copy(legs = prepared)
+    val decorated = (if (prepared == legs) this else copy(legs = prepared)).syncAccessLegDelays()
     val liveFare = fareCents?.takeUnless { fareIsEstimate }
         ?: liveTrainFareCents?.takeIf { decorated.transitLegs.all { leg -> leg.mode.isTrain } }
     return if (liveFare != null) {
         val rental = FareEstimator.rentalCents(decorated)
-        decorated.copy(
-            fareCents = liveFare + rental,
-            fareIsEstimate = rental > 0,
-            liveTrainFareCents = liveFare.takeIf { rental > 0 && decorated.transitLegs.all { leg -> leg.mode.isTrain } }
-                ?: decorated.liveTrainFareCents,
-        )
+        val expectedFare = liveFare + rental
+        val expectedEstimate = rental > 0
+        val expectedLiveTrainFare = liveFare.takeIf { rental > 0 && decorated.transitLegs.all { leg -> leg.mode.isTrain } }
+            ?: decorated.liveTrainFareCents
+        if (decorated.legs == legs &&
+            fareCents == expectedFare &&
+            fareIsEstimate == expectedEstimate &&
+            liveTrainFareCents == expectedLiveTrainFare
+        ) {
+            this
+        } else {
+            decorated.copy(
+                fareCents = expectedFare,
+                fareIsEstimate = expectedEstimate,
+                liveTrainFareCents = expectedLiveTrainFare,
+            )
+        }
     } else {
-        decorated.copy(fareCents = FareEstimator.estimateCents(decorated, options), fareIsEstimate = true)
+        val expectedFare = FareEstimator.estimateCents(decorated, options)
+        if (decorated.legs == legs && fareCents == expectedFare && fareIsEstimate) {
+            this
+        } else {
+            decorated.copy(fareCents = expectedFare, fareIsEstimate = true)
+        }
     }
 }

@@ -3,7 +3,6 @@ package nl.nanartravel.app.data.remote
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
-import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import nl.nanartravel.app.data.model.Departure
@@ -17,9 +16,10 @@ import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.model.UpcomingStop
 import nl.nanartravel.app.data.model.stationNameKey
 import nl.nanartravel.app.data.planning.withoutWalksInsideStops
+import nl.nanartravel.app.util.NlZone
+import nl.nanartravel.app.util.delayMinutesBetween
 
 internal object TransitousMappers {
-    private val nlZone: ZoneId = ZoneId.of("Europe/Amsterdam")
     private const val MUNICIPALITY_ADMIN_LEVEL = 8
 
     /** "Intercity", "Intercity IC23", "Sneltrein RE1", "RE19". Sprinter, Stoptrein and RB lines are the rest. */
@@ -28,7 +28,7 @@ internal object TransitousMappers {
     fun parseIsoInstant(raw: String?): LocalDateTime? {
         if (raw.isNullOrBlank()) return null
         return runCatching {
-            Instant.parse(raw).atZone(nlZone).toLocalDateTime()
+            Instant.parse(raw).atZone(NlZone).toLocalDateTime()
         }.getOrElse { NsApiMappers.parseDateTime(raw) }
     }
 
@@ -85,7 +85,7 @@ internal object TransitousMappers {
         val place = dto.place ?: return null
         val planned = parseIsoInstant(place.scheduledDeparture ?: place.departure) ?: return null
         val actual = parseIsoInstant(place.departure) ?: planned
-        val delay = Duration.between(planned, actual).toMinutes().toInt().coerceAtLeast(0)
+        val delay = delayMinutesBetween(planned, actual)
         val mode = mapMode(dto.mode, dto.routeShortName)
         val operator = NsApiMappers.mapOperator(dto.agencyName, dto.agencyName)
         val badge = dto.routeShortName?.trim()?.takeIf { it.isNotEmpty() } ?: mode.code
@@ -121,21 +121,46 @@ internal object TransitousMappers {
         )
     }
 
+    private fun isLegCancelled(leg: TransitousLegDto): Boolean =
+        leg.cancelled == true || leg.from?.cancelled == true || leg.to?.cancelled == true
+
+    fun mapPlanResponse(
+        response: TransitousPlanResponse,
+        fallbackFrom: Station,
+        fallbackTo: Station,
+        stationLookup: (String) -> Station?,
+        includeCancelled: Boolean = false,
+    ): List<Journey> {
+        val transitItineraries = response.itineraries.orEmpty()
+            .mapNotNull { mapItinerary(it, fallbackFrom, fallbackTo, stationLookup, includeCancelled) }
+        if (transitItineraries.isNotEmpty()) return transitItineraries
+        return response.direct.orEmpty()
+            .mapNotNull { mapItinerary(it, fallbackFrom, fallbackTo, stationLookup, includeCancelled) }
+    }
+
     fun mapItinerary(
         dto: TransitousItineraryDto,
         fallbackFrom: Station,
         fallbackTo: Station,
         stationLookup: (String) -> Station?,
+    ): Journey? = mapItinerary(dto, fallbackFrom, fallbackTo, stationLookup, includeCancelled = false)
+
+    fun mapItinerary(
+        dto: TransitousItineraryDto,
+        fallbackFrom: Station,
+        fallbackTo: Station,
+        stationLookup: (String) -> Station?,
+        includeCancelled: Boolean,
     ): Journey? {
         val rawLegs = dto.legs.orEmpty()
-        if (rawLegs.isEmpty() || rawLegs.any { it.cancelled == true || it.from?.cancelled == true || it.to?.cancelled == true }) {
+        if (rawLegs.isEmpty() || (!includeCancelled && rawLegs.any(::isLegCancelled))) {
             return null
         }
         val mapped = rawLegs.mapIndexedNotNull { idx, leg ->
             mapLeg(leg, idx, rawLegs.size, fallbackFrom, fallbackTo, stationLookup)
         }
         if (mapped.isEmpty()) return null
-        val legs = mapped.withoutWalksInsideStops(fallbackFrom, fallbackTo)
+        val legs = mapped.withoutWalksInsideStops(fallbackFrom, fallbackTo).anchorAdjacentAccessWalks()
         val id = NsApiMappers.fallbackJourneyId("motis", fallbackFrom.id, fallbackTo.id, legs)
         return Journey(
             id = id,
@@ -145,6 +170,58 @@ internal object TransitousMappers {
             fareCents = null,
             fareIsEstimate = true,
         )
+    }
+
+    /**
+     * MOTIS bakes a transit leg's initial live delay into adjacent WALK.scheduledStartTime/scheduledEndTime.
+     * Re-anchor leading/trailing access legs' planned times to the adjacent transit leg's planned departure/arrival
+     * (preserving walk duration and boarding wait) and copy its signed delay so planned times & live resync stay exact.
+     */
+    private fun List<JourneyLeg>.anchorAdjacentAccessWalks(): List<JourneyLeg> {
+        val firstTransitIdx = indexOfFirst { it.isTransit }
+        val lastTransitIdx = indexOfLast { it.isTransit }
+        if (firstTransitIdx < 0) return this
+        return mapIndexed { idx, leg ->
+            when {
+                idx == 0 && firstTransitIdx == 1 && !leg.isTransit -> {
+                    val boarding = this[firstTransitIdx]
+                    val walkDuration = Duration.between(leg.actualDeparture, leg.actualArrival)
+                        .let { if (it.isNegative) Duration.ZERO else it }
+                    val waitBeforeBoarding = Duration.between(leg.actualArrival, boarding.actualDeparture)
+                    if (!waitBeforeBoarding.isNegative && waitBeforeBoarding.toMinutes() <= 15L) {
+                        val plannedArr = boarding.plannedDeparture.minus(waitBeforeBoarding)
+                        val plannedDep = plannedArr.minus(walkDuration)
+                        leg.copy(
+                            plannedDeparture = plannedDep,
+                            plannedArrival = plannedArr,
+                            departureDelayMin = boarding.departureDelayMin,
+                            arrivalDelayMin = boarding.departureDelayMin,
+                        )
+                    } else {
+                        leg
+                    }
+                }
+                idx == lastIndex && lastTransitIdx == lastIndex - 1 && !leg.isTransit -> {
+                    val alighting = this[lastTransitIdx]
+                    val walkDuration = Duration.between(leg.actualDeparture, leg.actualArrival)
+                        .let { if (it.isNegative) Duration.ZERO else it }
+                    val waitAfterAlighting = Duration.between(alighting.actualArrival, leg.actualDeparture)
+                    if (!waitAfterAlighting.isNegative && waitAfterAlighting.toMinutes() <= 15L) {
+                        val plannedDep = alighting.plannedArrival.plus(waitAfterAlighting)
+                        val plannedArr = plannedDep.plus(walkDuration)
+                        leg.copy(
+                            plannedDeparture = plannedDep,
+                            plannedArrival = plannedArr,
+                            departureDelayMin = alighting.arrivalDelayMin,
+                            arrivalDelayMin = alighting.arrivalDelayMin,
+                        )
+                    } else {
+                        leg
+                    }
+                }
+                else -> leg
+            }
+        }
     }
 
     private fun mapLeg(
@@ -163,13 +240,13 @@ internal object TransitousMappers {
         val plannedArr = parseIsoInstant(leg.scheduledEndTime ?: toPlace.scheduledArrival ?: leg.endTime)
             ?: return null
         val actualArr = parseIsoInstant(leg.endTime ?: toPlace.arrival) ?: plannedArr
-        val depDelay = Duration.between(plannedDep, actualDep).toMinutes().toInt().coerceAtLeast(0)
-        val arrDelay = Duration.between(plannedArr, actualArr).toMinutes().toInt().coerceAtLeast(0)
+        val depDelay = delayMinutesBetween(plannedDep, actualDep)
+        val arrDelay = delayMinutesBetween(plannedArr, actualArr)
 
         val mode = mapMode(leg.mode, leg.routeShortName)
         val isAccess = mode == TransitMode.WALK || mode == TransitMode.BIKE
-        val fromStation = resolvePlace(fromPlace, if (index == 0) fallbackFrom else null, stationLookup)
-        val toStation = resolvePlace(toPlace, if (index == totalLegs - 1) fallbackTo else null, stationLookup)
+        val fromStation = resolvePlace(fromPlace, if (index == 0) fallbackFrom else null, mode, stationLookup)
+        val toStation = resolvePlace(toPlace, if (index == totalLegs - 1) fallbackTo else null, mode, stationLookup)
         val operator = if (isAccess) null else NsApiMappers.mapOperator(leg.agencyName, leg.agencyName)
         val shortRoute = leg.routeShortName?.trim().orEmpty()
         val lineName = when (mode) {
@@ -211,6 +288,7 @@ internal object TransitousMappers {
             distanceMeters = leg.distance?.roundToInt(),
             operatorName = leg.agencyName?.trim()?.removeSuffix("-eu")?.takeIf { operator == Operator.OTHER && it.isNotEmpty() },
             trainNumber = leg.tripShortName?.trim()?.takeIf { mode.isTrain && it.isNotEmpty() },
+            cancelled = isLegCancelled(leg),
             routeColor = if (isAccess) null else parseRouteColor(leg.routeColor),
             isRealTime = if (isAccess) true else leg.realTime == true,
         )
@@ -223,6 +301,7 @@ internal object TransitousMappers {
     private fun resolvePlace(
         place: TransitousPlaceDto,
         fallback: Station?,
+        mode: TransitMode,
         stationLookup: (String) -> Station?,
     ): Station {
         place.stopId?.let { id -> stationLookup(id.lowercase())?.let { return it } }
@@ -230,10 +309,16 @@ internal object TransitousMappers {
             return fallback
         }
         val name = place.name?.trim()?.takeIf { it.isNotEmpty() } ?: fallback?.name ?: "—"
+        val isNonRailStop = when {
+            mode == TransitMode.BUS || mode == TransitMode.TRAM || mode == TransitMode.METRO -> true
+            mode.isTrain -> false
+            else -> fallback?.isBusStop == true
+        }
         return Station(
             id = place.stopId ?: name.lowercase(),
             name = name,
             shortName = name.substringAfter(", ").take(22),
+            isBusStop = isNonRailStop,
             location = if (place.lat != null && place.lon != null) GeoPoint(place.lat, place.lon) else fallback?.location,
             stopCode = place.stopId,
         )
@@ -273,7 +358,7 @@ internal object TransitousMappers {
                 place.scheduledDeparture ?: place.scheduledArrival ?: place.departure ?: place.arrival,
             ) ?: return@mapNotNull null
             val actual = parseIsoInstant(place.departure ?: place.arrival) ?: planned
-            val delay = Duration.between(planned, actual).toMinutes().toInt().coerceAtLeast(0)
+            val delay = delayMinutesBetween(planned, actual)
             val platform = place.track?.trim()?.takeIf { it.isNotEmpty() }
                 ?: place.scheduledTrack?.trim()?.takeIf { it.isNotEmpty() }
             MappedTripStop(

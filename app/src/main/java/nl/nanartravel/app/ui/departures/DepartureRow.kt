@@ -71,7 +71,9 @@ internal fun DepartureRow(
     val titleLargeTnum = remember(typo) { typo.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")) }
     val bodySmallTnum = remember(typo) { typo.bodySmall.merge(TextStyle(fontFeatureSettings = "tnum")) }
     val still = shouldSnapMotion()
+    val early = departure.delayMin < 0 && !departure.cancelled
     val late = departure.delayMin > 0 && !departure.cancelled
+    val departed = departure.departed && !departure.cancelled
     val detail = remember(departure, s) {
         when {
             departure.cancelled ->
@@ -96,7 +98,8 @@ internal fun DepartureRow(
     SideEffect { timeTracker.update(departure.tripId, timeText) }
     val timeColor by animateColorAsState(
         targetValue = when {
-            departure.cancelled -> c.textTertiary
+            departure.cancelled || departed -> c.textTertiary
+            early -> c.delayRed
             late && departure.delayMin <= MINOR_DELAY_MINUTES -> c.amber
             late -> c.delayRed
             else -> c.textPrimary
@@ -168,7 +171,15 @@ internal fun DepartureRow(
                         color = c.delayRed,
                         maxLines = 1,
                     )
-                } else if (late) {
+                } else if (departed) {
+                    Text(
+                        text = s.departedLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = c.delayRed,
+                        maxLines = 1,
+                    )
+                } else if (early || late) {
                     Text(
                         text = plannedTimeText,
                         style = bodySmallTnum,
@@ -176,7 +187,7 @@ internal fun DepartureRow(
                         textDecoration = TextDecoration.LineThrough,
                         maxLines = 1,
                     )
-                    DelayChip(delayMin = departure.delayMin, changeKey = departure.tripId)
+                    DelayChip(delayMin = departure.delayMin, changeKey = departure.tripId, isRealTime = departure.isRealTime)
                 } else if (departure.isRealTime) {
                     Text(
                         text = s.onTime,

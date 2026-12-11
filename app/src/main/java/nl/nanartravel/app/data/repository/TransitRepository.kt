@@ -62,7 +62,7 @@ interface TransitRepository {
 
     /** The first viable journey still to leave (preferring non-cancelled, non-missed connections). */
     fun nextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? {
-        val upcoming = planJourneys(fromId, toId, now, TimeMode.DEPART).filter { !it.departure.isBefore(now) }
+        val upcoming = planJourneys(fromId, toId, now, TimeMode.DEPART).filter { !it.isDeparted(now) }
         return upcoming.firstOrNull { !it.isCancelled && !it.hasMissedConnection } ?: upcoming.firstOrNull()
     }
 
@@ -80,6 +80,19 @@ interface TransitRepository {
         options: JourneyOptions = JourneyOptions.Default,
     ): List<Journey> = planJourneys(fromId, toId, time, mode, options)
 
+    /**
+     * Fresh-network journey fetch used when refreshing a specific displayed/active journey:
+     * includes cancelled journeys and bypasses past-time bucketing so early-departed or newly
+     * cancelled rides can still be matched and updated.
+     */
+    suspend fun fetchJourneysForRefresh(
+        fromId: String,
+        toId: String,
+        time: LocalDateTime,
+        mode: TimeMode,
+        options: JourneyOptions = JourneyOptions.Default,
+    ): List<Journey> = fetchJourneys(fromId, toId, time, mode, options)
+
     suspend fun fetchDepartures(stationId: String, now: LocalDateTime, limit: Int = 25): List<Departure> =
         departures(stationId, now, limit)
 
@@ -88,7 +101,7 @@ interface TransitRepository {
 
     /** The first viable journey still to leave, with fresh times. */
     suspend fun fetchNextJourney(fromId: String, toId: String, now: LocalDateTime): Journey? {
-        val upcoming = fetchJourneys(fromId, toId, now, TimeMode.DEPART).filter { !it.departure.isBefore(now) }
+        val upcoming = fetchJourneys(fromId, toId, now, TimeMode.DEPART).filter { !it.isDeparted(now) }
         return upcoming.firstOrNull { !it.isCancelled && !it.hasMissedConnection } ?: upcoming.firstOrNull()
     }
 
@@ -118,6 +131,9 @@ interface TransitRepository {
      * traveller asked for by hand. What was known stays until the new answer is in.
      */
     fun expireJourneys() {}
+
+    /** Makes the next departure/arrival board lookup ask its source again instead of answering from the cache. */
+    fun expireDepartures() {}
 
     /** Registers a dynamically discovered stop or GPS station so `station(id)` resolves it. */
     fun registerDynamicStation(station: Station) {}

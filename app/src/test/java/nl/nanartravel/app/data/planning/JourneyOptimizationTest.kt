@@ -500,4 +500,125 @@ class JourneyOptimizationTest {
             .plan("home_ut", "de_rondom_1", at(8, 0), TimeMode.DEPART)
         assertEquals(listOf("short-walk", "long-walk"), result.map { it.id })
     }
+
+    @Test
+    fun tightTransferDoesNotDominateSaferTransferToSameFinalArrival() {
+        val tramStop = Station("cs_plein", "Utrecht, CS Jaarbeursplein", "CS Jaarbeursplein", isBusStop = true, location = GeoPoint(52.0890, 5.1078))
+        val busHub = Station("cs_zijde", "Utrecht, CS Jaarbeurszijde", "CS Jaarbeurszijde", isBusStop = true, location = GeoPoint(52.0882, 5.1100))
+        val dest = Station("ibb", "Utrecht, Ina Boudier-Bakkerlaan", "IBB", isBusStop = true, location = GeoPoint(52.0835, 5.1345))
+        // Tram 20 -> 350m walk (5 min) -> Bus 341 with 6 min window -> tight 1-min slack!
+        val tightTramToBus = Journey(
+            id = "tram20-bus341",
+            from = ut,
+            to = dest,
+            legs = listOf(
+                leg("tram-20", TransitMode.TRAM, ut, tramStop, at(17, 39), at(17, 45), Operator.UOV, "Tram 20"),
+                leg("walk-tight", TransitMode.WALK, tramStop, busHub, at(17, 45), at(17, 50), distanceMeters = 350),
+                leg("bus-341-a", TransitMode.BUS, busHub, dest, at(17, 51), at(17, 56), Operator.UOV, "Bus 341"),
+            ),
+        )
+        // Bus 184 -> same-hub platform hop C6->C3 (30m = 1 min) -> Bus 341 with 6 min window -> comfortable 5-min slack!
+        val saferBusToBus = Journey(
+            id = "bus184-bus341",
+            from = ut,
+            to = dest,
+            legs = listOf(
+                leg("bus-184", TransitMode.BUS, ut, busHub, at(17, 38), at(17, 45), Operator.UOV, "Bus 184"),
+                leg("walk-hub", TransitMode.WALK, busHub, busHub, at(17, 45), at(17, 46), distanceMeters = 30),
+                leg("bus-341-b", TransitMode.BUS, busHub, dest, at(17, 51), at(17, 56), Operator.UOV, "Bus 341"),
+            ),
+        )
+        assertEquals(1, tightTramToBus.minTransferSlackMin)
+        assertEquals(5, saferBusToBus.minTransferSlackMin)
+        val result = JourneyPlanner(FixedRepo(listOf(tightTramToBus, saferBusToBus)))
+            .plan(ut.id, dest.id, at(17, 34), TimeMode.DEPART)
+        assertTrue("Safer Bus 184 -> 341 transfer must not be killed by tight Tram 20 -> 341", result.any { it.id == "bus184-bus341" })
+        assertTrue(result.any { it.id == "tram20-bus341" })
+    }
+
+    @Test
+    fun delayedDepartureDoesNotDominateOnTimeAlternative() {
+        val delayed = Journey(
+            id = "delayed-bus",
+            from = ut,
+            to = ehv,
+            legs = listOf(
+                leg("d-bus", TransitMode.BUS, ut, ehv, at(17, 30), at(17, 55), Operator.UOV, "Bus 29")
+                    .copy(departureDelayMin = 5, arrivalDelayMin = 5),
+            ),
+        )
+        val onTime = Journey(
+            id = "ontime-bus",
+            from = ut,
+            to = ehv,
+            legs = listOf(
+                leg("o-bus", TransitMode.BUS, ut, ehv, at(17, 34), at(18, 0), Operator.UOV, "Bus 184"),
+            ),
+        )
+        val result = JourneyPlanner(FixedRepo(listOf(delayed, onTime)))
+            .plan("ut", "ehv", at(17, 34), TimeMode.DEPART)
+        assertTrue("Delayed ride must not strictly dominate on-time alternative", result.any { it.id == "ontime-bus" })
+    }
+
+    @Test
+    fun scheduledOnlyRouteDoesNotDominateLiveRealTimeRoute() {
+        val scheduled = Journey(
+            id = "sched-only",
+            from = ut,
+            to = ehv,
+            legs = listOf(
+                leg("s-1", TransitMode.BUS, ut, ehv, at(17, 36), at(18, 0), Operator.UOV, "Bus 28")
+                    .copy(isRealTime = false),
+            ),
+        )
+        val live = Journey(
+            id = "live-rt",
+            from = ut,
+            to = ehv,
+            legs = listOf(
+                leg("l-1", TransitMode.BUS, ut, ehv, at(17, 35), at(18, 0), Operator.UOV, "Bus 184")
+                    .copy(isRealTime = true),
+            ),
+        )
+        val result = JourneyPlanner(FixedRepo(listOf(scheduled, live)))
+            .plan("ut", "ehv", at(17, 34), TimeMode.DEPART)
+        assertTrue("Live realtime route must survive dominance by scheduled-only route", result.any { it.id == "live-rt" })
+    }
+
+    @Test
+    fun distinctBusLinesAtSameStopAndMinuteAreNotDeduplicated() {
+        val bus28 = Journey(
+            id = "bus-28",
+            from = ehvBus,
+            to = tueWielen,
+            legs = listOf(leg("b28", TransitMode.BUS, ehvBus, tueWielen, at(8, 0), at(8, 10), Operator.HERMES, "Bus 28")),
+        )
+        val bus184 = Journey(
+            id = "bus-184",
+            from = ehvBus,
+            to = tueWielen,
+            legs = listOf(leg("b184", TransitMode.BUS, ehvBus, tueWielen, at(8, 0), at(8, 10), Operator.HERMES, "Bus 184")),
+        )
+        val result = JourneyPlanner(FixedRepo(listOf(bus28, bus184)))
+            .plan(ehvBus.id, tueWielen.id, at(8, 0), TimeMode.DEPART)
+        assertEquals(setOf("bus-28", "bus-184"), result.map { it.id }.toSet())
+    }
+
+    @Test
+    fun shortestTravelTimeDropsEquallyShiftedSlowRoute() {
+        val fast = journeyWithTransfers("fast", at(8, 0), at(9, 20), transfers = 0)
+        // Planned 105 min (25 min slower than fast), shifted +15m at BOTH departure and arrival -> net delay overhead 0!
+        val equallyShiftedSlow = Journey(
+            id = "shifted-slow",
+            from = ut,
+            to = ehv,
+            legs = listOf(
+                leg("ss-1", TransitMode.SPRINTER, ut, ehv, at(8, 15), at(10, 0), Operator.NS, "SPR")
+                    .copy(departureDelayMin = 15, arrivalDelayMin = 15),
+            ),
+        )
+        val result = JourneyPlanner(FixedRepo(listOf(fast, equallyShiftedSlow)))
+            .plan("ut", "ehv", at(8, 0), TimeMode.DEPART, JourneyOptions(shortestTravelTime = true))
+        assertEquals(listOf("fast"), result.map { it.id })
+    }
 }

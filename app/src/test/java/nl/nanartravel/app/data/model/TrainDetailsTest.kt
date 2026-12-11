@@ -49,6 +49,20 @@ class TrainDetailsTest {
     }
 
     @Test
+    fun earlyIntermediateStopsPreserveNegativeDelay() {
+        val earlyJourney = NsJourneyResponse(
+            NsJourneyPayload(
+                listOf(
+                    stop("Utrecht Centraal", "STOP", "15:30"),
+                    stop("'s-Hertogenbosch", "STOP", "15:58", actual = "15:55"),
+                ),
+            ),
+        )
+        val details = TrainDetails.of(earlyJourney, null, "Utrecht Centraal")
+        assertEquals(-3, details.stops.single().delayMin)
+    }
+
+    @Test
     fun theMakeUpComesFromAllParts() {
         val composition = NsCompositionDto(
             materieeldelen = listOf(

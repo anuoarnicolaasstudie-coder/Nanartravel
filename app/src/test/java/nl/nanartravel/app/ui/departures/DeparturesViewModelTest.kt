@@ -102,8 +102,10 @@ class DeparturesViewModelTest {
     private class FakeTracker(
         private val permitted: Boolean = true,
         private val last: GeoPoint? = null,
+        var refreshResult: GeoPoint? = null,
     ) : LocationTracker(null) {
         val fix = CompletableDeferred<GeoPoint?>()
+        var refreshCalls: Int = 0
 
         private fun gps(name: String, shortName: String, point: GeoPoint) =
             Station(Station.CURRENT_LOCATION_ID, name, shortName, location = point, isCurrentLocation = true)
@@ -112,7 +114,12 @@ class DeparturesViewModelTest {
         override suspend fun lastKnown(labelPrefix: String, maxAgeMs: Long) = last?.let { gps(labelPrefix, labelPrefix, it) }
         override suspend fun freshLocation(labelPrefix: String) =
             fix.await()?.let { gps("$labelPrefix • Stationsplein", "Stationsplein", it) }
-        override suspend fun refreshLocation(labelPrefix: String) = freshLocation(labelPrefix)
+        override suspend fun refreshLocation(labelPrefix: String): Station? {
+            refreshCalls++
+            val direct = refreshResult
+            if (direct != null) return gps("$labelPrefix • Koningin Wilhelminalaan", "Koningin Wilhelminalaan", direct)
+            return freshLocation(labelPrefix)
+        }
     }
 
     @Test
@@ -125,8 +132,9 @@ class DeparturesViewModelTest {
         assertTrue(vm.uiState.value.selectedStation.isCurrentLocation)
         assertEquals(here, vm.uiState.value.selectedStation.location)
 
-        tracker.fix.complete(here.offsetBy(meters = 25.0, bearingDegrees = 90.0))
-        assertEquals(here, vm.uiState.value.selectedStation.location)
+        val nearby = here.offsetBy(meters = 25.0, bearingDegrees = 90.0)
+        tracker.fix.complete(nearby)
+        assertEquals(nearby, vm.uiState.value.selectedStation.location)
         assertTrue(vm.uiState.value.selectedStation.name.endsWith("Stationsplein"))
     }
 
@@ -179,5 +187,74 @@ class DeparturesViewModelTest {
 
         assertTrue(unavailable)
         assertEquals("ehv", vm.uiState.value.selectedStation.id)
+    }
+
+    @Test
+    fun earlyDeparturesAreCountedSeparatelyAndNotAsDelayed() = runTest {
+        val board = listOf(
+            departure("early-live", -2, cancelled = false),
+            departure("early-cancelled", -1, cancelled = true),
+            departure("late-live", 3, cancelled = false),
+        )
+        val transit = object : TransitRepository by mock {
+            override fun departures(stationId: String, now: LocalDateTime, limit: Int) = board
+        }
+        val vm = DeparturesViewModel(transit, nowProvider = { now }, computeDispatcher = dispatcher)
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        assertEquals(1, vm.uiState.value.earlyCount)
+        assertEquals(1, vm.uiState.value.delayedCount)
+        assertEquals(1, vm.uiState.value.cancelledCount)
+    }
+
+    @Test
+    fun onAppResumedRefreshesNearMeGpsAndBoard() = runTest {
+        val here = GeoPoint(52.078, 5.103)
+        val moved = here.offsetBy(meters = 354.0, bearingDegrees = 90.0)
+        var departuresCalls = 0
+        val transit = object : TransitRepository by mock {
+            override fun departures(stationId: String, now: LocalDateTime, limit: Int): List<Departure> {
+                departuresCalls++
+                return mock.departures(stationId, now, limit)
+            }
+        }
+        val tracker = FakeTracker(permitted = true, last = here, refreshResult = moved)
+        val vm = DeparturesViewModel(transit, nowProvider = { now }, locationTracker = tracker, computeDispatcher = dispatcher)
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+        tracker.fix.complete(here)
+
+        val callsBefore = departuresCalls
+        vm.onAppResumed(awayMs = 50_000L)
+
+        assertEquals(1, tracker.refreshCalls)
+        assertEquals(moved, vm.uiState.value.selectedStation.location)
+        assertTrue(departuresCalls > callsBefore)
+    }
+
+    @Test
+    fun concurrentRefreshCancelsPreviousAndClearsRefreshingFlag() = runTest {
+        val firstGate = CompletableDeferred<Unit>()
+        var fetchCalls = 0
+        var forceRefreshCalls = 0
+        val transit = object : TransitRepository by mock {
+            override suspend fun forceRefresh() {
+                forceRefreshCalls++
+            }
+            override suspend fun fetchDepartures(stationId: String, now: LocalDateTime, limit: Int): List<Departure> {
+                val call = ++fetchCalls
+                if (call == 1) firstGate.await()
+                return mock.departures(stationId, now, limit)
+            }
+        }
+        val vm = DeparturesViewModel(transit, nowProvider = { now }, computeDispatcher = dispatcher)
+        backgroundScope.launch(dispatcher) { vm.uiState.collect() }
+
+        vm.refresh()
+        assertTrue(vm.uiState.value.isRefreshing)
+
+        vm.refresh()
+        assertEquals(2, forceRefreshCalls)
+        assertEquals(2, fetchCalls)
+        assertFalse(vm.uiState.value.isRefreshing)
     }
 }

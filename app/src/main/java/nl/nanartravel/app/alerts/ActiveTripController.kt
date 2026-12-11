@@ -5,7 +5,6 @@ import android.app.Notification
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import java.time.LocalDateTime
-import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +14,8 @@ import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.ui.i18n.AppStrings
+import nl.nanartravel.app.util.nlNow
+import nl.nanartravel.app.util.toNlEpochMillis
 
 /**
  * A trip the traveller started: one Live Update that shows where they are on the journey and what to do next. It runs
@@ -55,8 +56,9 @@ class ActiveTripController(
         memory.clear()
         memory.startTrip(journey.id)
         // Planned a moment ago: its times are as fresh as they get.
-        memory.checkedAt = LocalDateTime.now()
-        show(journey, LocalDateTime.now())
+        val now = nlNow()
+        memory.checkedAt = now
+        show(journey, now)
         TripTrackingService.start(context)
     }
 
@@ -128,12 +130,12 @@ class ActiveTripController(
     }
 
     /** Redraws the started trip without asking the network: for a new position or the minute changing. */
-    fun refresh(now: LocalDateTime = LocalDateTime.now()) {
+    fun refresh(now: LocalDateTime = nlNow()) {
         _active.value?.let { show(it, now) }
     }
 
     /** The notification as it stands, for [TripTrackingService] to start in the foreground with. */
-    fun notification(now: LocalDateTime = LocalDateTime.now()): Notification? = _active.value?.let { journey ->
+    fun notification(now: LocalDateTime = nlNow()): Notification? = _active.value?.let { journey ->
         val live = TripLive.of(journey, now, memory.positionAt(now), _missed.value, memory.checkedAt)
         TripNotifications.build(context, live, strings(), actions(journey))
     }
@@ -178,7 +180,7 @@ class ActiveTripController(
     )
 
     private fun arm(at: LocalDateTime) {
-        val atMs = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val atMs = at.toNlEpochMillis()
         val exact = alarmManager.canScheduleExactAlarms()
         try {
             if (exact) {

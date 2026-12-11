@@ -73,6 +73,10 @@ internal class DisruptionFeed(
         startOrJoin(inFlight, DISRUPTIONS_KEY) { refreshSync() }
     }
 
+    /** Starts a coalesced background disruption refresh without blocking callers. */
+    fun refreshInBackground(): Deferred<Unit> =
+        startOrJoin(inFlight, DISRUPTIONS_KEY) { refreshSync() }
+
     /**
      * No answer is not "no disruptions": what was known stays, and the next search asks again after a short wait.
      * Before, one failed request showed a network without disruptions for two minutes.
@@ -87,8 +91,11 @@ internal class DisruptionFeed(
             return
         }
         clearFailure(DISRUPTIONS_KEY)
+        val previous = cachedDisruptions?.data
         cachedDisruptions = Entry(answer, System.currentTimeMillis())
-        onDisruptionsUpdated()
+        if (previous != answer) {
+            onDisruptionsUpdated()
+        }
     }
 
     private companion object {

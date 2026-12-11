@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.repository.RouteHistoryRetention
 import nl.nanartravel.app.data.repository.ScheduledTrip
@@ -136,6 +137,11 @@ private fun PlannerTabSlot(
             plannerVm.useCurrentLocation(asOrigin) { permissions.notifyUnavailable(s.locationUnavailable) }
         }
     }
+    val onReplanFromCurrentLocation = remember(plannerVm, permissions, s.locationUnavailable) {
+        { destination: Station ->
+            plannerVm.replanFromCurrentLocation(destination) { permissions.notifyUnavailable(s.locationUnavailable) }
+        }
+    }
     PlannerScreen(
         state = plannerState,
         onSwapStations = plannerVm::swapStations,
@@ -154,6 +160,7 @@ private fun PlannerTabSlot(
         tripControls = tripControls,
         onRefresh = plannerVm::refresh,
         onUseCurrentLocation = onUseCurrentLocation,
+        onReplanFromCurrentLocation = onReplanFromCurrentLocation,
         onSearchStations = plannerVm::searchStations,
         onSetPlace = plannerVm::setPlace,
         onAddExtraPlace = plannerVm::addExtraPlace,
@@ -229,6 +236,7 @@ private fun SavedTabSlot(
     permissions: ShellPermissionActions,
     onOpenPlanner: () -> Unit,
 ) {
+    val s = currentStrings
     val savedState by savedVm.uiState.collectAsStateWithLifecycle()
     val alertsHintDismissed by container.settings.alertsHintDismissed.collectAsStateWithLifecycle()
     val onTogglePlatformAlerts = remember(savedVm, permissions) {
@@ -253,6 +261,23 @@ private fun SavedTabSlot(
         { entry: nl.nanartravel.app.data.repository.RouteHistoryEntry ->
             plannerVm.planRoute(entry.from, entry.to)
             onOpenPlanner()
+        }
+    }
+    val onReplanFrom = remember(plannerVm, onOpenPlanner) {
+        { station: Station ->
+            plannerVm.selectFromStation(station)
+            plannerVm.resetToNow(TimeMode.DEPART)
+            onOpenPlanner()
+        }
+    }
+    val onReplanFromCurrentLocation = remember(plannerVm, permissions, onOpenPlanner, s.locationUnavailable) {
+        { destination: Station ->
+            permissions.requestLocationThen {
+                plannerVm.replanFromCurrentLocation(destination) {
+                    permissions.notifyUnavailable(s.locationUnavailable)
+                }
+                onOpenPlanner()
+            }
         }
     }
     SavedScreen(
@@ -281,6 +306,8 @@ private fun SavedTabSlot(
         onDismissRouteRecommendation = savedVm::dismissFrequentRouteRecommendation,
         alertsHintDismissed = alertsHintDismissed,
         onDismissAlertsHint = container.settings::dismissAlertsHint,
+        onReplanFrom = onReplanFrom,
+        onReplanFromCurrentLocation = onReplanFromCurrentLocation,
     )
 }
 

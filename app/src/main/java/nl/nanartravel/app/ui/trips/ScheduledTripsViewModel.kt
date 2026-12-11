@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import java.time.LocalDateTime
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -12,11 +11,13 @@ import kotlinx.coroutines.launch
 import nl.nanartravel.app.alerts.PlatformNotifier
 import nl.nanartravel.app.alerts.ReminderPlanner
 import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.data.repository.ScheduledTripRepository
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.map.VehicleFix
+import nl.nanartravel.app.util.nlNow
 
 /** What the journey sheet needs to save a trip and set its reminders, from whichever tab it opens in. */
 @Immutable
@@ -31,7 +32,7 @@ data class JourneyTripControls(
     /** The trip in progress with its latest live times, as its notification shows it. */
     val activeJourney: Journey? = null,
     /** Asks the sources for this journey's times now. Null when they had no answer. */
-    val refreshJourney: (suspend (Journey) -> Journey?)? = null,
+    val refreshJourney: (suspend (Journey, JourneyOptions) -> Journey?)? = null,
     val onStartTrip: (Journey) -> Unit = {},
     val onStopTrip: () -> Unit = {},
     val loadTrainComposition: (suspend (String) -> TrainDetails?)? = null,
@@ -74,7 +75,7 @@ class ScheduledTripsViewModel(
 
     /** "Test vertrek-herinnering": shows the real notification for this journey straight away. */
     fun testReminder(journey: Journey) {
-        notifier.showReminder(ReminderPlanner.previewMessage(journey, LocalDateTime.now(), strings()))
+        notifier.showReminder(ReminderPlanner.previewMessage(journey, nlNow(), strings()))
     }
 
     class Factory(

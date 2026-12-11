@@ -67,4 +67,35 @@ class AppStringsFormatsTest {
         assertEquals("Walk", EnglishStrings.legName(walk))
         assertEquals("Lopen", DutchStrings.legName(walk))
     }
+
+    @Test
+    fun negativeDurationsClampToZeroAndEarlyDepartedStringsAreLocalized() {
+        assertEquals("0 min", EnglishStrings.duration(-2))
+        assertEquals("0 min", DutchStrings.duration(-5))
+
+        assertEquals("-3 min", EnglishStrings.earlyShort(-3))
+        assertEquals("-3 min", DutchStrings.earlyShort(3))
+        assertEquals("3 min early", EnglishStrings.earlyFull(-3))
+        assertEquals("3 min eerder", DutchStrings.earlyFull(-3))
+        assertEquals("Departed", EnglishStrings.departedLabel)
+        assertEquals("Vertrokken", DutchStrings.departedLabel)
+        assertEquals("Replan from here", EnglishStrings.replanFromHere)
+        assertEquals("Opnieuw plannen vanaf hier", DutchStrings.replanFromHere)
+        assertEquals("Live times updated", EnglishStrings.liveTimesUpdated)
+        assertEquals("Live tijden bijgewerkt", DutchStrings.liveTimesUpdated)
+
+        assertEquals("-3 min", EnglishStrings.tripLive.delay(-3))
+        assertEquals("+4 min", EnglishStrings.tripLive.delay(4))
+        assertEquals("-3 min", DutchStrings.widget.delay(-3))
+        assertEquals("+4 min", DutchStrings.widget.delay(4))
+
+        assertEquals(
+            "Koningin Wilhelminalaan, 17:33, planned 17:36, 3 min early.",
+            EnglishStrings.liquid.stopRowDesc("Koningin Wilhelminalaan", "17:33", "17:36", -3, null),
+        )
+        assertEquals(
+            "Koningin Wilhelminalaan, 17:33, gepland 17:36, 3 min eerder.",
+            DutchStrings.liquid.stopRowDesc("Koningin Wilhelminalaan", "17:33", "17:36", -3, null),
+        )
+    }
 }

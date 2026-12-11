@@ -3,7 +3,6 @@ package nl.nanartravel.app.data.remote
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 import nl.nanartravel.app.data.model.AffectedSection
@@ -19,9 +18,10 @@ import nl.nanartravel.app.data.model.SectionStop
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.planning.TrainRun
+import nl.nanartravel.app.util.NlZone
+import nl.nanartravel.app.util.delayMinutesBetween
 
 internal object NsApiMappers {
-    private val nlZone: ZoneId = ZoneId.of("Europe/Amsterdam")
     private val ReplacementBusCategories = setOf("BSN", "BST", "STO")
 
     private val nsFormatter: DateTimeFormatter = DateTimeFormatterBuilder()
@@ -33,14 +33,14 @@ internal object NsApiMappers {
     fun parseDateTime(raw: String?): LocalDateTime? {
         if (raw.isNullOrBlank()) return null
         return runCatching {
-            OffsetDateTime.parse(raw, nsFormatter).atZoneSameInstant(nlZone).toLocalDateTime()
+            OffsetDateTime.parse(raw, nsFormatter).atZoneSameInstant(NlZone).toLocalDateTime()
         }.getOrElse {
             runCatching { LocalDateTime.parse(raw.take(19)) }.getOrNull()
         }
     }
 
     fun formatQueryDateTime(dateTime: LocalDateTime): String =
-        dateTime.atZone(nlZone).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        dateTime.atZone(NlZone).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
     /** Only what NS actually forecasts. It sends none on its departure boards, and sometimes says UNKNOWN. */
     fun mapCrowd(forecast: String?): CrowdLevel? = when (forecast?.uppercase()) {
@@ -114,7 +114,7 @@ internal object NsApiMappers {
     fun mapDeparture(dto: NsDepartureDto, station: Station): Departure? {
         val planned = parseDateTime(dto.plannedDateTime) ?: return null
         val actual = parseDateTime(dto.actualDateTime) ?: planned
-        val delayMin = Duration.between(planned, actual).toMinutes().toInt().coerceAtLeast(0)
+        val delayMin = delayMinutesBetween(planned, actual)
         val cat = dto.product?.categoryCode?.trim() ?: dto.trainCategory?.trim() ?: "IC"
         val mode = mapMode(cat, null, dto.product?.type)
         val number = dto.product?.number ?: dto.name?.filter { it.isDigit() }.orEmpty()
@@ -149,13 +149,14 @@ internal object NsApiMappers {
             note = message,
             cancelled = dto.cancelled == true,
             trainNumber = number.trim().takeIf { mode.isTrain && it.isNotEmpty() },
+            isRealTime = dto.actualDateTime != null,
         )
     }
 
     fun mapArrival(dto: NsArrivalDto, station: Station): Departure? {
         val planned = parseDateTime(dto.plannedDateTime) ?: return null
         val actual = parseDateTime(dto.actualDateTime) ?: planned
-        val delayMin = Duration.between(planned, actual).toMinutes().toInt().coerceAtLeast(0)
+        val delayMin = delayMinutesBetween(planned, actual)
         val cat = dto.product?.categoryCode?.trim() ?: dto.trainCategory?.trim() ?: "IC"
         val mode = mapMode(cat, null, dto.product?.type)
         val number = dto.product?.number ?: dto.name?.filter { it.isDigit() }.orEmpty()
@@ -187,6 +188,7 @@ internal object NsApiMappers {
             note = message,
             cancelled = dto.cancelled == true,
             trainNumber = number.trim().takeIf { mode.isTrain && it.isNotEmpty() },
+            isRealTime = dto.actualDateTime != null,
         )
     }
 
@@ -195,14 +197,23 @@ internal object NsApiMappers {
         fallbackFrom: Station,
         fallbackTo: Station,
         stationLookup: (String) -> Station?,
+    ): Journey? = mapTrip(dto, fallbackFrom, fallbackTo, stationLookup, includeCancelled = false)
+
+    fun mapTrip(
+        dto: NsTripDto,
+        fallbackFrom: Station,
+        fallbackTo: Station,
+        stationLookup: (String) -> Station?,
+        includeCancelled: Boolean,
     ): Journey? {
-        if (dto.status?.equals("CANCELLED", ignoreCase = true) == true) return null
+        val tripCancelled = dto.status?.equals("CANCELLED", ignoreCase = true) == true
+        if (!includeCancelled && tripCancelled) return null
         val rawLegs = dto.legs.orEmpty()
         // Without that ride the rest of the plan does not get the traveller there.
-        if (rawLegs.isEmpty() || rawLegs.any(::isLegCancelled)) return null
+        if (rawLegs.isEmpty() || (!includeCancelled && rawLegs.any(::isLegCancelled))) return null
 
         val mapped = rawLegs.mapIndexedNotNull { idx, leg ->
-            mapLeg(leg, idx, dto.crowdForecast, fallbackFrom, fallbackTo, rawLegs.size, stationLookup)
+            mapLeg(leg, idx, dto.crowdForecast, fallbackFrom, fallbackTo, rawLegs.size, tripCancelled, stationLookup)
         }
         if (mapped.isEmpty()) return null
         val mappedLegs = if (dto.status?.equals("CHANGE_NOT_POSSIBLE", ignoreCase = true) == true && mapped.none { it.connectionMissed }) {
@@ -238,11 +249,11 @@ internal object NsApiMappers {
     }
 
     internal fun fallbackJourneyId(prefix: String, fromId: String, toId: String, legs: List<JourneyLeg>): String {
-        val signature = legs.filter { it.isTransit }
-            .ifEmpty { legs }
+        val timed = legs.filter { it.isTransit }.ifEmpty { legs }
+        val signature = timed
             .joinToString("|") { "${it.mode.code}:${it.lineName}:${it.plannedDeparture}:${it.plannedArrival}" }
         val hash = signature.hashCode().toUInt().toString(16)
-        return "$prefix-$fromId-$toId-${legs.first().plannedDeparture}-$hash"
+        return "$prefix-$fromId-$toId-${timed.first().plannedDeparture}-$hash"
     }
 
     /** What [mapTrip] leaves out: the trains NS has called off in this trip. */
@@ -262,6 +273,7 @@ internal object NsApiMappers {
         fallbackFrom: Station,
         fallbackTo: Station,
         totalLegs: Int,
+        tripCancelled: Boolean,
         stationLookup: (String) -> Station?,
     ): JourneyLeg? {
         val origin = leg.origin ?: return null
@@ -271,14 +283,15 @@ internal object NsApiMappers {
         val plannedArr = parseDateTime(dest.plannedDateTime ?: dest.actualDateTime) ?: return null
         val actualArr = parseDateTime(dest.actualDateTime) ?: plannedArr
 
-        val depDelay = Duration.between(plannedDep, actualDep).toMinutes().toInt().coerceAtLeast(0)
-        val arrDelay = Duration.between(plannedArr, actualArr).toMinutes().toInt().coerceAtLeast(0)
+        val depDelay = delayMinutesBetween(plannedDep, actualDep)
+        val arrDelay = delayMinutesBetween(plannedArr, actualArr)
 
         val fromStation = resolveStation(origin, if (index == 0) fallbackFrom else null, stationLookup)
         val toStation = resolveStation(dest, if (index == totalLegs - 1) fallbackTo else null, stationLookup)
 
         val mode = mapMode(leg.product?.categoryCode, leg.travelType, leg.product?.type)
-        val operator = if (mode == TransitMode.WALK || mode == TransitMode.BIKE) null else mapNsOperator(leg.product)
+        val isAccess = mode == TransitMode.WALK || mode == TransitMode.BIKE
+        val operator = if (isAccess) null else mapNsOperator(leg.product)
         val cat = leg.product?.categoryCode?.trim()?.uppercase()
             ?: if (mode == TransitMode.SPRINTER) "SPR" else "IC"
         val number = leg.product?.number ?: leg.name?.filter { it.isDigit() }.orEmpty()
@@ -331,7 +344,9 @@ internal object NsApiMappers {
             operatorName = fullNsOperatorName(leg.product?.operatorName).takeIf { operator == Operator.OTHER },
             trainNumber = number.trim().takeIf { mode.isTrain && it.isNotEmpty() },
             connectionMissed = leg.changePossible == false || leg.reachable == false,
+            cancelled = tripCancelled || isLegCancelled(leg),
             trainType = cat.takeIf { it in setOf("ICD", "ICNG", "SNG", "SLT", "VIRM") },
+            isRealTime = if (isAccess) true else (origin.actualDateTime != null || dest.actualDateTime != null),
         )
     }
 

@@ -46,7 +46,9 @@ class TripScheduleTest {
     fun liveTimesAreCheckedMoreOftenCloseToAStep() {
         assertEquals(Duration.ofMinutes(15), TripSchedule.refreshDelay(Duration.ofMinutes(60)))
         assertEquals(Duration.ofMinutes(5), TripSchedule.refreshDelay(Duration.ofMinutes(10)))
-        assertEquals(Duration.ofMinutes(3), TripSchedule.refreshDelay(Duration.ofMinutes(2)))
+        assertEquals(Duration.ofMinutes(2), TripSchedule.refreshDelay(Duration.ofMinutes(4)))
+        assertEquals(Duration.ofMinutes(1), TripSchedule.refreshDelay(Duration.ofMinutes(2)))
+        assertEquals(Duration.ofMinutes(1), TripSchedule.refreshDelay(Duration.ofMinutes(1)))
     }
 
     @Test

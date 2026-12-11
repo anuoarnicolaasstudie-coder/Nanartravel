@@ -3,11 +3,11 @@ package nl.nanartravel.app.alerts
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.NanartravelApplication
 import nl.nanartravel.app.ui.i18n.stringsFor
+import nl.nanartravel.app.util.nlNow
 
 /**
  * Posts a reminder when its alarm fires. Also re-arms all alarms after anything that clears or shifts
@@ -36,8 +36,9 @@ class DepartureReminderReceiver : BroadcastReceiver() {
         if (!container.settings.departureRemindersEnabled.value) return
         val tripId = intent.getLongExtra(EXTRA_TRIP_ID, -1)
         val trip = container.scheduledTrips.find(tripId) ?: return
+        container.transit.expireJourneys()
         val journey = liveVersionOf(trip.journey, container) ?: trip.journey
-        val now = LocalDateTime.now()
+        val now = nlNow()
         val strings = stringsFor(container.settings.language.value)
         val message = when (intent.getStringExtra(EXTRA_KIND)) {
             ReminderKind.TRANSFER.name -> ReminderPlanner.transferMessage(

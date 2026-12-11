@@ -1,11 +1,14 @@
 package nl.nanartravel.app.data.remote
 
+import java.time.LocalDateTime
 import nl.nanartravel.app.data.mock.MockTransitRepository
 import nl.nanartravel.app.data.model.GeoPoint
+import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransitMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -259,5 +262,237 @@ class TransitousMappersTest {
         val details = TransitousMappers.mapTripToDetails(itinerary, dep)!!
         assertEquals(listOf("Stadsschouwburg", "De Uithof WKZ"), details.stops.map { it.name })
         assertEquals(2, details.stops.first().delayMin)
+    }
+
+    @Test
+    fun earlyNegativeDelaysArePreservedAcrossMotisNsAndOvApiMappers() {
+        val stop = Station("stop-1", "Utrecht, Koningin Wilhelminalaan", "Koningin Wilhelminalaan", isBusStop = true, stopCode = "nl-OpenOV_3111012")
+        val earlyStopEvent = TransitousMappers.mapStoptime(
+            TransitousStopEventDto(
+                place = TransitousPlaceDto(
+                    scheduledDeparture = "2026-12-07T16:36:00Z",
+                    departure = "2026-12-07T16:33:00Z",
+                ),
+                mode = "BUS",
+                realTime = true,
+                routeShortName = "29",
+                agencyName = "U-OV",
+                headsign = "Bilthoven",
+            ),
+            stop,
+        )!!
+        assertEquals(-3, earlyStopEvent.delayMin)
+        assertEquals(LocalDateTime.of(2026, 12, 7, 17, 33), earlyStopEvent.actualTime)
+
+        val earlyBusLeg = TransitousLegDto(
+            mode = "BUS",
+            from = TransitousPlaceDto(name = "Utrecht, Koningin Wilhelminalaan", stopId = "nl-OpenOV_3111012", lat = 52.08, lon = 5.10),
+            to = TransitousPlaceDto(name = "Utrecht, Ina Boudier-Bakkerlaan", stopId = "nl-OpenOV_3111099", lat = 52.085, lon = 5.13),
+            scheduledStartTime = "2026-12-07T16:36:00Z",
+            startTime = "2026-12-07T16:33:00Z",
+            scheduledEndTime = "2026-12-07T16:44:00Z",
+            endTime = "2026-12-07T16:41:00Z",
+            realTime = true,
+            routeShortName = "29",
+            agencyName = "U-OV",
+        )
+        val journey = TransitousMappers.mapItinerary(TransitousItineraryDto(legs = listOf(earlyBusLeg)), stop, stop) { null }!!
+        val leg = journey.legs.single()
+        assertEquals(-3, leg.departureDelayMin)
+        assertEquals(-3, leg.arrivalDelayMin)
+        assertTrue("Bus stops resolved from MOTIS BUS legs must have isBusStop=true", leg.from.isBusStop)
+        assertTrue(leg.to.isBusStop)
+
+        val nsEarlyDep = NsApiMappers.mapDeparture(
+            NsDepartureDto(
+                direction = "Eindhoven",
+                plannedDateTime = "2026-12-07T17:36:00+01:00",
+                actualDateTime = "2026-12-07T17:35:00+01:00",
+                product = NsProductDto(number = "3500", categoryCode = "IC"),
+            ),
+            ut,
+        )!!
+        assertEquals(-1, nsEarlyDep.delayMin)
+        assertTrue(nsEarlyDep.isRealTime)
+
+        val nsScheduledOnly = NsApiMappers.mapDeparture(
+            NsDepartureDto(
+                direction = "Eindhoven",
+                plannedDateTime = "2026-12-07T17:36:00+01:00",
+                actualDateTime = null,
+                product = NsProductDto(number = "3500", categoryCode = "IC"),
+            ),
+            ut,
+        )!!
+        assertFalse(nsScheduledOnly.isRealTime)
+    }
+
+    @Test
+    fun motisAdjacentWalkLegsAnchorPlannedTimesToTransitAndPreserveDuration() {
+        val home = Station("home", "Van Vollenhovenlaan 655", "Van Vollenhovenlaan 655", location = GeoPoint(52.078, 5.101), isAddress = true)
+        val dest = Station("dest", "Ina Boudier-Bakkerlaan 1", "IBB 1", location = GeoPoint(52.086, 5.132), isAddress = true)
+        // Live MOTIS bakes Bus 29's -3 min shift into the adjacent WALK's scheduledStartTime/scheduledEndTime.
+        val walkIn = TransitousLegDto(
+            mode = "WALK",
+            from = TransitousPlaceDto(name = "START", lat = 52.078, lon = 5.101),
+            to = TransitousPlaceDto(name = "Utrecht, Koningin Wilhelminalaan", stopId = "nl-OpenOV_3111012", lat = 52.080, lon = 5.103),
+            scheduledStartTime = "2026-12-07T16:32:00Z",
+            startTime = "2026-12-07T16:32:00Z",
+            scheduledEndTime = "2026-12-07T16:33:00Z",
+            endTime = "2026-12-07T16:33:00Z",
+            distance = 70.0,
+        )
+        val bus29 = TransitousLegDto(
+            mode = "BUS",
+            from = TransitousPlaceDto(name = "Utrecht, Koningin Wilhelminalaan", stopId = "nl-OpenOV_3111012", lat = 52.080, lon = 5.103),
+            to = TransitousPlaceDto(name = "Utrecht, Ina Boudier-Bakkerlaan", stopId = "nl-OpenOV_3111099", lat = 52.085, lon = 5.130),
+            scheduledStartTime = "2026-12-07T16:36:00Z",
+            startTime = "2026-12-07T16:33:00Z",
+            scheduledEndTime = "2026-12-07T16:44:00Z",
+            endTime = "2026-12-07T16:41:00Z",
+            realTime = true,
+            routeShortName = "29",
+            agencyName = "U-OV",
+        )
+        val walkOut = TransitousLegDto(
+            mode = "WALK",
+            from = TransitousPlaceDto(name = "Utrecht, Ina Boudier-Bakkerlaan", stopId = "nl-OpenOV_3111099", lat = 52.085, lon = 5.130),
+            to = TransitousPlaceDto(name = "END", lat = 52.086, lon = 5.132),
+            scheduledStartTime = "2026-12-07T16:41:00Z",
+            startTime = "2026-12-07T16:41:00Z",
+            scheduledEndTime = "2026-12-07T16:48:00Z",
+            endTime = "2026-12-07T16:48:00Z",
+            distance = 490.0,
+        )
+        val journey = TransitousMappers.mapItinerary(TransitousItineraryDto(legs = listOf(walkIn, bus29, walkOut)), home, dest) { null }!!
+        assertEquals(3, journey.legs.size)
+        val firstWalk = journey.legs[0]
+        val lastWalk = journey.legs[2]
+        assertEquals(LocalDateTime.of(2026, 12, 7, 17, 35), firstWalk.plannedDeparture)
+        assertEquals(LocalDateTime.of(2026, 12, 7, 17, 36), firstWalk.plannedArrival)
+        assertEquals(-3, firstWalk.departureDelayMin)
+        assertEquals(LocalDateTime.of(2026, 12, 7, 17, 32), firstWalk.actualDeparture)
+        assertEquals(LocalDateTime.of(2026, 12, 7, 17, 35), journey.plannedDeparture)
+        assertEquals(LocalDateTime.of(2026, 12, 7, 17, 32), journey.departure)
+
+        assertEquals(LocalDateTime.of(2026, 12, 7, 17, 44), lastWalk.plannedDeparture)
+        assertEquals(LocalDateTime.of(2026, 12, 7, 17, 51), lastWalk.plannedArrival)
+        assertEquals(-3, lastWalk.arrivalDelayMin)
+        assertEquals(LocalDateTime.of(2026, 12, 7, 17, 48), lastWalk.actualArrival)
+    }
+
+    @Test
+    fun includeCancelledAndDirectWalkResponsesAndStableFallbackIdWork() {
+        val cancelledJourney = TransitousMappers.mapItinerary(
+            dto = TransitousItineraryDto(legs = listOf(trainLeg.copy(cancelled = true))),
+            fallbackFrom = ut,
+            fallbackTo = ehv,
+            stationLookup = { null },
+            includeCancelled = true,
+        )
+        assertNotNull(cancelledJourney)
+        assertTrue(cancelledJourney!!.isCancelled)
+
+        val directWalk = TransitousItineraryDto(
+            legs = listOf(
+                TransitousLegDto(
+                    mode = "WALK",
+                    from = TransitousPlaceDto(name = "START", lat = 52.08, lon = 5.11),
+                    to = TransitousPlaceDto(name = "END", lat = 52.082, lon = 5.112),
+                    startTime = "2026-12-07T16:30:00Z",
+                    endTime = "2026-12-07T16:38:00Z",
+                    distance = 560.0,
+                ),
+            ),
+        )
+        val mappedDirect = TransitousMappers.mapPlanResponse(
+            TransitousPlanResponse(itineraries = emptyList(), direct = listOf(directWalk)),
+            ut,
+            ehv,
+            { null },
+        )
+        assertEquals(1, mappedDirect.size)
+        assertEquals(TransitMode.WALK, mappedDirect.single().legs.single().mode)
+
+        val nsCancelled = NsApiMappers.mapTrip(
+            dto = NsTripDto(
+                status = "CANCELLED",
+                legs = listOf(
+                    NsLegDto(
+                        idx = "0",
+                        product = NsProductDto(number = "3500", categoryCode = "IC"),
+                        origin = NsLegStopDto(name = "Utrecht Centraal", stationCode = "UT", plannedDateTime = "2026-12-07T17:30:00+01:00"),
+                        destination = NsLegStopDto(name = "Eindhoven Centraal", stationCode = "EHV", plannedDateTime = "2026-12-07T18:15:00+01:00"),
+                    ),
+                ),
+            ),
+            fallbackFrom = ut,
+            fallbackTo = ehv,
+            stationLookup = { null },
+            includeCancelled = true,
+        )
+        assertNotNull(nsCancelled)
+        assertTrue(nsCancelled!!.isCancelled)
+
+        // fallbackJourneyId must anchor on first transit leg plannedDeparture so walk duration changes do not alter ID.
+        val addr = Station("home", "Home", "Home", isAddress = true)
+        val shortWalk = TransitousLegDto(
+            mode = "WALK",
+            from = TransitousPlaceDto(name = "START", lat = 52.08, lon = 5.10),
+            to = trainLeg.from,
+            startTime = "2026-11-05T06:04:00Z",
+            endTime = "2026-11-05T06:09:00Z",
+        )
+        val longerWalk = shortWalk.copy(startTime = "2026-11-05T06:01:00Z")
+        val jShort = TransitousMappers.mapItinerary(TransitousItineraryDto(legs = listOf(shortWalk, trainLeg)), addr, ehv) { null }!!
+        val jLong = TransitousMappers.mapItinerary(TransitousItineraryDto(legs = listOf(longerWalk, trainLeg)), addr, ehv) { null }!!
+        assertEquals(jShort.id, jLong.id)
+    }
+
+    @Test
+    fun ovApiUnwrapsTwoLevelStopAreaJsonMapsStatusesAndNegativeDelaysAndOperatorFallback() {
+        val stop = Station("stop-1", "Utrecht, CS Jaarbeurszijde", "CS Jaarbeurszijde", isBusStop = true)
+        val twoLevelJson = """{
+            "UTCS": {
+                "50002410": {
+                    "Passes": {
+                        "p1": {
+                            "TargetDepartureTime": "2026-12-07T17:36:00",
+                            "ExpectedDepartureTime": "2026-12-07T17:33:00",
+                            "LinePublicNumber": "29",
+                            "DestinationName50": "Bilthoven",
+                            "TransportType": "BUS",
+                            "DataOwnerCode": "NL",
+                            "OperatorCode": "UOV",
+                            "SideCode": "C6",
+                            "TripStopStatus": "PASSED"
+                        },
+                        "p2": {
+                            "TargetDepartureTime": "2026-12-07T17:51:00",
+                            "ExpectedDepartureTime": "2026-12-07T17:51:00",
+                            "LinePublicNumber": "341",
+                            "DestinationName50": "Science Park",
+                            "TransportType": "BUS",
+                            "DataOwnerCode": "UOV",
+                            "SideCode": "C3",
+                            "TripStopStatus": "PLANNED"
+                        }
+                    }
+                }
+            }
+        }"""
+        val deps = OvApiService.parseStopDepartures(com.google.gson.JsonParser.parseString(twoLevelJson).asJsonObject, stop)
+        assertEquals(2, deps.size)
+        val bus29 = deps.first { it.badgeLabel == "29" }
+        assertEquals(-3, bus29.delayMin)
+        assertTrue(bus29.isRealTime)
+        assertTrue(bus29.departed)
+        assertFalse(bus29.cancelled)
+        assertEquals(Operator.UOV, bus29.operator)
+
+        val bus341 = deps.first { it.badgeLabel == "341" }
+        assertEquals(0, bus341.delayMin)
+        assertFalse("PLANNED KV78 entry must have isRealTime=false", bus341.isRealTime)
+        assertFalse(bus341.departed)
     }
 }

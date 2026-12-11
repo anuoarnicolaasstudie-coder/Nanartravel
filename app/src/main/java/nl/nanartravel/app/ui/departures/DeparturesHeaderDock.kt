@@ -43,6 +43,7 @@ import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.ui.design.InnerCardShape
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.BoundsCapture
 import nl.nanartravel.app.ui.kit.DataSourcePill
@@ -63,7 +64,12 @@ import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
 
-private data class DepartureHeroStatusSpec(val text: String, val ok: Boolean, val severe: Boolean = false)
+private data class DepartureHeroStatusSpec(
+    val text: String,
+    val ok: Boolean,
+    val severe: Boolean = false,
+    val neutral: Boolean = false,
+)
 
 @Composable
 internal fun DeparturesHero(
@@ -72,6 +78,7 @@ internal fun DeparturesHero(
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val ls = currentLiquidStrings
     val eyebrow = if (state.dataSource == DataSourceStatus.OFFLINE) {
         "${s.tabDepartures} · ${state.liveClockText}"
     } else {
@@ -121,9 +128,11 @@ internal fun DeparturesHero(
             state.dataSource == DataSourceStatus.OFFLINE -> DepartureHeroStatusSpec(s.offlineStatus, ok = false)
             state.dataSource == DataSourceStatus.LOADING -> null
             state.cancelledCount > 0 -> DepartureHeroStatusSpec(s.cancelledDepartures(state.cancelledCount), ok = false, severe = true)
+            state.earlyCount > 0 -> DepartureHeroStatusSpec(s.earlyDepartures(state.earlyCount), ok = false, severe = true)
             state.platformChangeCount > 0 -> DepartureHeroStatusSpec(s.platformChangesAtStation(state.platformChangeCount), ok = false)
             state.delayedCount > 0 -> DepartureHeroStatusSpec(s.delayedDepartures(state.delayedCount), ok = false)
             state.departures.isEmpty() -> null
+            state.departures.none { it.isRealTime } -> DepartureHeroStatusSpec(ls.scheduledOnlyLabel, ok = false, neutral = true)
             else -> DepartureHeroStatusSpec(s.allDeparturesOnTime, ok = true)
         }
         AnimatedContent(
@@ -135,7 +144,7 @@ internal fun DeparturesHero(
             },
             label = "departuresHeroStatus",
         ) { spec ->
-            if (spec != null) StatusBadge(text = spec.text, ok = spec.ok, severe = spec.severe)
+            if (spec != null) StatusBadge(text = spec.text, ok = spec.ok, severe = spec.severe, neutral = spec.neutral)
         }
         if (state.activeDisruptions.isNotEmpty()) {
             DepartureDisruptionBanner(

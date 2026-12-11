@@ -87,7 +87,12 @@ import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.tactile
 import nl.nanartravel.app.util.hhmm
 
-private data class HeroStatusSpec(val text: String, val ok: Boolean, val severe: Boolean = false)
+private data class HeroStatusSpec(
+    val text: String,
+    val ok: Boolean,
+    val severe: Boolean = false,
+    val neutral: Boolean = false,
+)
 
 @Composable
 internal fun PlannerViewingHeader(
@@ -108,7 +113,12 @@ internal fun PlannerViewingHeader(
         if (nextCommute != null) {
             val firstLeg = nextCommute.journey.transitLegs.firstOrNull()
             val prefix = if (nextCommute.journey.firstMile != null) s.leaveInPrefix else s.inPrefix
-            val badgeSpec = HeroStatusSpec(commuteStatusText(nextCommute, s), !nextCommute.isDisrupted, nextCommute.isSevere)
+            val badgeSpec = HeroStatusSpec(
+                text = commuteStatusText(nextCommute, s),
+                ok = !nextCommute.isDisrupted && nextCommute.journey.allRealTime,
+                severe = nextCommute.isSevere,
+                neutral = !nextCommute.isDisrupted && !nextCommute.journey.allRealTime,
+            )
             PlannerHero(
                 eyebrow = "${s.nextTripPrefix} · ${nextCommute.route.label}",
                 eyebrowIcon = Icons.Rounded.PushPin,
@@ -167,7 +177,7 @@ private fun AnimatedHeroStatusBadge(spec: HeroStatusSpec, still: Boolean) {
         },
         label = "plannerHeroStatus",
     ) { shown ->
-        StatusBadge(text = shown.text, ok = shown.ok, severe = shown.severe)
+        StatusBadge(text = shown.text, ok = shown.ok, severe = shown.severe, neutral = shown.neutral)
     }
 }
 

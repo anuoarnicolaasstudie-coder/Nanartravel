@@ -212,6 +212,7 @@ private fun AppShellContent(
         container = container,
         plannerVm = plannerVm,
         arrivedWithDestination = hasDeepLink,
+        departuresVm = departuresVm,
     )
     val initialLastSeenVersion = remember { container.settings.lastSeenUpdateVersionCode }
     var showUpdateSummary by rememberSaveable {
@@ -324,6 +325,16 @@ private fun AppShellContent(
                             plannerVm.resetToNow(TimeMode.DEPART)
                             currentTab = LiquidTab.PLANNER
                             showActiveTripSheet = false
+                        },
+                        journeyOptions = plannerVm.uiState.value.options,
+                        onReplanFromCurrentLocation = { destination ->
+                            permissions.requestLocationThen {
+                                plannerVm.replanFromCurrentLocation(destination) {
+                                    permissions.notifyUnavailable(stringsFor(container.settings.language.value).locationUnavailable)
+                                }
+                                currentTab = LiquidTab.PLANNER
+                                showActiveTripSheet = false
+                            }
                         },
                     )
                 }

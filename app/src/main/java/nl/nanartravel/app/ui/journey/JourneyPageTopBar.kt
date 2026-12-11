@@ -34,9 +34,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.kit.LiquidChip
@@ -44,6 +46,19 @@ import nl.nanartravel.app.ui.kit.LiquidIconButton
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
+import nl.nanartravel.app.util.nlNow
+
+internal fun planStripChipText(journey: Journey, now: LocalDateTime, s: AppStrings): String {
+    val base = "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}"
+    val suffix = when {
+        journey.isCancelled -> " · ${s.cancelledLabel}"
+        journey.isDeparted(now) -> " · ${s.departedLabel}"
+        journey.effectiveDelayMin < 0 -> " ${journey.effectiveDelayMin}'"
+        journey.effectiveDelayMin > 0 -> " +${journey.effectiveDelayMin}'"
+        else -> ""
+    }
+    return "$base$suffix"
+}
 
 @Composable
 internal fun JourneyPageTopBar(
@@ -54,6 +69,7 @@ internal fun JourneyPageTopBar(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     pageOffsetFraction: () -> Float = { 0f },
+    now: LocalDateTime = nlNow(),
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
@@ -134,16 +150,19 @@ internal fun JourneyPageTopBar(
                 )
             }
         }
-        if (journeys.size > 1) PlanStripRow(journeys, currentPage, pageOffsetFraction, onSelectPage)
+        if (journeys.size > 1) PlanStripRow(journeys, currentPage, pageOffsetFraction, now, onSelectPage)
     }
 }
+
 @Composable
 private fun PlanStripRow(
     journeys: List<Journey>,
     currentPage: Int,
     pageOffsetFraction: () -> Float,
+    now: LocalDateTime,
     onSelectPage: (Int) -> Unit,
 ) {
+    val s = currentStrings
     val snapMotion = shouldSnapMotion()
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentPage.coerceAtLeast(0))
     LaunchedEffect(currentPage, journeys.size, snapMotion) {
@@ -168,9 +187,8 @@ private fun PlanStripRow(
     ) {
         itemsIndexed(items = journeys, key = { _, item -> item.id }) { index, item ->
             val selected = index == currentPage
-            val delaySuffix = if (item.maxDelayMin > 0) " +${item.maxDelayMin}'" else ""
             LiquidChip(
-                text = "${item.departure.hhmm()} → ${item.arrival.hhmm()}$delaySuffix",
+                text = planStripChipText(item, now, s),
                 selected = selected,
                 onClick = { onSelectPage(index) },
                 modifier = Modifier.graphicsLayer {

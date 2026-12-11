@@ -1,6 +1,7 @@
 package nl.nanartravel.app.data.planning
 
 import java.time.LocalDateTime
+import nl.nanartravel.app.data.model.AccessRole
 import nl.nanartravel.app.data.model.CrowdLevel
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
@@ -8,6 +9,7 @@ import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransitMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -117,5 +119,37 @@ class NsTrainDetailsTest {
         val tram = leg(null, mode = TransitMode.TRAM)
         val stretches = journey(leg("1"), leg("2"), tram, leg("3")).trainStretches()
         assertEquals(listOf(listOf("1", "2"), listOf("3")), stretches.map { s -> s.map { it.trainNumber } })
+    }
+
+    @Test
+    fun withNsTrainsSyncsAccessWalkDelaysAndPropagatesIsRealTime() {
+        val firstWalk = JourneyLeg(
+            tripId = "w1", mode = TransitMode.WALK, operator = null, lineName = "Lopen", direction = ut.name,
+            from = home, to = ut,
+            plannedDeparture = at.minusMinutes(6), plannedArrival = at,
+            accessRole = AccessRole.FIRST_MILE,
+        )
+        val train = leg("3941").copy(isRealTime = false)
+        val lastWalk = JourneyLeg(
+            tripId = "w2", mode = TransitMode.WALK, operator = null, lineName = "Lopen", direction = "Dest",
+            from = ehv, to = home,
+            plannedDeparture = train.plannedArrival, plannedArrival = train.plannedArrival.plusMinutes(5),
+        )
+        val nsLive = nsLeg.copy(departureDelayMin = 3, arrivalDelayMin = 6, isRealTime = true)
+        val enriched = Journey("d2d", home, home, listOf(firstWalk, train, lastWalk))
+            .withNsTrains(listOf(answer(nsLive)))!!
+        assertTrue(enriched.transitLegs.single().isRealTime)
+        assertEquals(3, enriched.legs.first().departureDelayMin)
+        assertEquals(6, enriched.legs.last().arrivalDelayMin)
+        assertEquals(enriched.transitLegs.single().actualArrival.plusMinutes(5), enriched.arrival)
+    }
+
+    @Test
+    fun withNsTrainsKeepCancelledMarksJourneyCancelledInsteadOfDropping() {
+        val answer = NsTrainAnswer(emptyList(), listOf(TrainRun("303941", at)))
+        val kept = journey(leg("3941")).withNsTrains(listOf(answer), keepCancelled = true)
+        assertNotNull(kept)
+        assertTrue(kept!!.isCancelled)
+        assertTrue(kept.legs.single().cancelled)
     }
 }

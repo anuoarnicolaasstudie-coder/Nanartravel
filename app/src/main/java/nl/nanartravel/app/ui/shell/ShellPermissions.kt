@@ -11,10 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import nl.nanartravel.app.AppContainer
+import nl.nanartravel.app.alerts.INTERACTIVE_LIVE_CHECK_TIMEOUT_MS
 import nl.nanartravel.app.alerts.liveVersionOf
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
@@ -26,12 +26,16 @@ import nl.nanartravel.app.ui.kit.LocalLiquidSnackbar
 import nl.nanartravel.app.ui.map.VehicleFix
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
+import nl.nanartravel.app.util.locationRefusedForGood
+import nl.nanartravel.app.util.nlNow
+import nl.nanartravel.app.util.openAppSettings
 
 @Immutable
 class ShellPermissionActions(
     val requestNotificationPermissionIfNeeded: () -> Unit,
     val requestTestReminder: (Journey) -> Unit,
     val notifyUnavailable: (String) -> Unit,
+    val requestLocationThen: (() -> Unit) -> Unit = { it() },
 )
 
 @Composable
@@ -43,6 +47,7 @@ fun rememberShellPermissionActions(
     val s = currentStrings
     val snackbar = LocalLiquidSnackbar.current
     var pendingTestReminder by remember { mutableStateOf<Journey?>(null) }
+    var pendingLocationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -56,6 +61,30 @@ fun rememberShellPermissionActions(
                     Toast.makeText(context, s.notificationsOff, Toast.LENGTH_LONG).show()
                 }
                 pendingTestReminder = null
+            }
+        },
+    )
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+        onResult = { granted ->
+            val action = pendingLocationAction
+            pendingLocationAction = null
+            if (granted.values.any { it }) {
+                action?.invoke()
+            } else if (context.locationRefusedForGood()) {
+                if (snackbar != null) {
+                    snackbar.show(s.allowLocationInSettings, isError = true)
+                } else {
+                    Toast.makeText(context, s.allowLocationInSettings, Toast.LENGTH_LONG).show()
+                }
+                context.openAppSettings()
+            } else {
+                if (snackbar != null) {
+                    snackbar.show(s.locationUnavailable, isError = true)
+                } else {
+                    Toast.makeText(context, s.locationUnavailable, Toast.LENGTH_LONG).show()
+                }
             }
         },
     )
@@ -81,6 +110,16 @@ fun rememberShellPermissionActions(
                     snackbar.show(message, isError = true)
                 } else {
                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                }
+            },
+            requestLocationThen = { action ->
+                if (container.locationTracker.hasPermission()) {
+                    action()
+                } else {
+                    pendingLocationAction = action
+                    locationPermissionLauncher.launch(
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    )
                 }
             },
         )
@@ -109,12 +148,17 @@ fun rememberJourneyTripControls(
         onTestReminder = permissions.requestTestReminder,
         activeJourneyId = activeTrip?.id,
         activeJourney = activeTrip,
-        refreshJourney = { journey ->
+        refreshJourney = { journey, options ->
             // Asked for by hand: the sources are asked again, whatever the cache holds.
             container.transit.expireJourneys()
-            liveVersionOf(journey, container)?.also { live ->
+            liveVersionOf(
+                journey = journey,
+                container = container,
+                options = options,
+                timeoutMs = INTERACTIVE_LIVE_CHECK_TIMEOUT_MS,
+            )?.also { live ->
                 if (container.activeTrip.active.value?.id == journey.id) {
-                    container.activeTrip.showLive(live, LocalDateTime.now())
+                    container.activeTrip.showLive(live, nlNow())
                 }
             }
         },

@@ -24,6 +24,7 @@ private fun JourneyLeg.withDetailsOf(ns: JourneyLeg): JourneyLeg {
         lineName = ns.lineName,
         crowd = ns.crowd,
         connectionMissed = ns.connectionMissed,
+        cancelled = ns.cancelled || cancelled,
         departureDelayMin = ns.departureDelayMin,
         departurePlatform = ns.departurePlatform ?: departurePlatform,
         plannedDeparturePlatform = ns.plannedDeparturePlatform ?: plannedDeparturePlatform,
@@ -31,6 +32,7 @@ private fun JourneyLeg.withDetailsOf(ns: JourneyLeg): JourneyLeg {
         arrivalPlatform = ns.arrivalPlatform?.takeIf { sameEnd } ?: arrivalPlatform,
         plannedArrivalPlatform = ns.plannedArrivalPlatform?.takeIf { sameEnd } ?: plannedArrivalPlatform,
         trainType = ns.trainType ?: trainType,
+        isRealTime = ns.isRealTime,
     )
 }
 
@@ -81,14 +83,22 @@ internal fun Journey.trainStretches(): List<List<JourneyLeg>> {
 
 /**
  * Adds what NS knows to the trains of a route planned elsewhere: crowd, platforms, delays and the real type of
- * train. Null when NS has called off one of the trains. Trains NS did not mention stay exactly as they were.
+ * train. Returns null when NS has called off one of the trains unless [keepCancelled] is true (used during live
+ * refresh so cancelled saved/active journeys surface as cancelled instead of disappearing). Also shifts adjacent
+ * first/last-mile access walks to stay in sync with NS train delays.
  */
-internal fun Journey.withNsTrains(answers: List<NsTrainAnswer>): Journey? {
+internal fun Journey.withNsTrains(
+    answers: List<NsTrainAnswer>,
+    keepCancelled: Boolean = false,
+): Journey? {
     if (answers.isEmpty()) return this
     val stretches = trainStretches()
-    if (stretches.flatten().any { leg -> answers.any { it.hasCancelled(leg) } }) return null
+    val hasCancelledTrain = stretches.flatten().any { leg -> answers.any { it.hasCancelled(leg) } }
+    if (hasCancelledTrain && !keepCancelled) return null
     val detailed = legs.map { leg ->
-        answers.firstNotNullOfOrNull { it.legFor(leg) }?.let(leg::withDetailsOf) ?: leg
+        val cancelledByNs = answers.any { it.hasCancelled(leg) }
+        val enriched = answers.firstNotNullOfOrNull { it.legFor(leg) }?.let(leg::withDetailsOf) ?: leg
+        if (cancelledByNs) enriched.copy(cancelled = true) else enriched
     }
     val fares = stretches.map { stretch ->
         answers.firstNotNullOfOrNull { it.tripWith(stretch) }?.takeUnless { it.fareIsEstimate }?.fareCents
@@ -96,9 +106,10 @@ internal fun Journey.withNsTrains(answers: List<NsTrainAnswer>): Journey? {
     val everyTrainPriced = fares.isNotEmpty() && null !in fares &&
         stretches.sumOf { it.size } == transitLegs.count { it.mode.isTrain }
     val trainFare = fares.filterNotNull().sum().takeIf { everyTrainPriced }
-    return when {
+    val updated = when {
         trainFare == null -> copy(legs = detailed)
         transitLegs.all { it.mode.isTrain } -> copy(legs = detailed, fareCents = trainFare, fareIsEstimate = false)
         else -> copy(legs = detailed, liveTrainFareCents = trainFare)
     }
+    return updated.syncAccessLegDelays(includeUnmarkedAccess = true)
 }

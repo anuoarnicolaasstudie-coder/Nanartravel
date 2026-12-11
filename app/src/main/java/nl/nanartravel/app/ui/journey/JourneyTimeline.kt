@@ -1,6 +1,5 @@
 package nl.nanartravel.app.ui.journey
 
-import java.time.Duration
 import java.time.LocalDateTime
 import nl.nanartravel.app.data.model.AccessRole
 import nl.nanartravel.app.data.model.GeoPoint
@@ -9,6 +8,7 @@ import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransferInfo
 import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.data.model.transferInfoBetween
 
 /** How the vertical timeline rail connects above or below a row. */
 enum class RailStyle { NONE, SOLID, DOTTED }
@@ -157,20 +157,13 @@ private fun MutableList<TimelineRow>.addTransferRows(
     val nextLeg = journey.legs[nextLegIdx]
     val betweenIdx = (legIdx + 1 until nextLegIdx).firstOrNull { !journey.legs[it].isTransit }
     val walkLeg = betweenIdx?.let { journey.legs[it] }
-    val walkMin = walkLeg?.durationMin?.toInt()?.coerceAtLeast(1) ?: leg.to.transferWalkMinutes
-    val windowMin = Duration.between(leg.actualArrival, nextLeg.actualDeparture).toMinutes()
-    val transfer = TransferInfo(
-        station = leg.to,
-        walkMinutes = walkMin,
-        windowMinutes = windowMin,
-        fromPlatform = leg.arrivalPlatform,
-        toPlatform = nextLeg.departurePlatform,
-        fromMode = leg.mode,
-        toMode = nextLeg.mode,
-        connectionMissed = nextLeg.connectionMissed,
-    )
+    val transfer = journey.transferInfoBetween(legIdx, nextLegIdx)
     val replanStation = leg.to.takeIf { transfer.isMissed }
-    val sameStation = leg.to.id == nextLeg.from.id && (walkLeg == null || walkLeg.distanceMeters == null)
+    val sameStation = !transfer.requiresInterStopWalk && (
+        walkLeg != null ||
+            leg.to.id.equals(nextLeg.from.id, ignoreCase = true) ||
+            leg.to.name.equals(nextLeg.from.name, ignoreCase = true)
+        )
     if (sameStation) {
         this += TimelineRow.StationTransfer(
             station = leg.to,
@@ -209,7 +202,7 @@ private fun MutableList<TimelineRow>.addTransferRows(
         leg = walkLeg,
         legIndex = betweenIdx,
         mode = walkLeg?.mode ?: TransitMode.WALK,
-        durationMin = walkLeg?.durationMin ?: walkMin.toLong(),
+        durationMin = transfer.walkMinutes.toLong(),
         distanceMeters = walkLeg?.distanceMeters,
         accessRole = null,
         stationForFacilities = null,

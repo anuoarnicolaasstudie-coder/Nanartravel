@@ -58,10 +58,12 @@ import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.countdown
 import nl.nanartravel.app.ui.i18n.duration
 import nl.nanartravel.app.ui.i18n.label
+import nl.nanartravel.app.ui.i18n.liquid
 import nl.nanartravel.app.ui.i18n.relativeMoment
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.util.hhmm
+import nl.nanartravel.app.util.nlNow
 
 internal fun stationIcon(station: Station): ImageVector = when {
     station.isCurrentLocation -> Icons.Rounded.MyLocation
@@ -139,18 +141,31 @@ internal fun rememberSecondsUntil(target: LocalDateTime): Long {
 }
 
 private fun secondsUntil(target: LocalDateTime): Long =
-    Duration.between(LocalDateTime.now(), target).seconds.coerceAtLeast(0)
+    Duration.between(nlNow(), target).seconds.coerceAtLeast(0)
 
 internal fun heroCountdown(seconds: Long, s: AppStrings): String =
     if (seconds >= 60) s.duration(seconds / 60) else s.countdown(seconds)
 
-internal fun commuteStatusText(info: NextCommuteInfo, s: AppStrings): String = when {
-    info.isOffline -> s.offlineStatus
-    info.delayMin > 0 && info.platformChanged -> s.delayAndPlatformChange(info.delayMin)
-    info.delayMin > 0 -> s.delayOnRoute(info.delayMin)
-    info.platformChanged -> s.platformChangeOnRoute
-    info.disruptionTitle != null -> s.nsNotice(info.disruptionTitle)
-    else -> s.noDelaysOnRoute
+internal fun commuteStatusText(info: NextCommuteInfo, s: AppStrings): String {
+    val earlyShift = when {
+        info.journey.firstTransitDepartureDelayMin < 0 -> info.journey.firstTransitDepartureDelayMin
+        info.delayMin < 0 -> info.delayMin
+        else -> 0
+    }
+    return when {
+        info.isOffline -> s.offlineStatus
+        info.journey.isCancelled -> s.cancelledLabel
+        info.journey.hasMissedConnection -> s.missedConnection
+        earlyShift < 0 && info.platformChanged -> s.earlyAndPlatformChange(earlyShift)
+        earlyShift < 0 -> s.earlyOnRoute(earlyShift)
+        info.delayMin > 0 && info.platformChanged -> s.delayAndPlatformChange(info.delayMin)
+        info.delayMin > 0 -> s.delayOnRoute(info.delayMin)
+        info.platformChanged -> s.platformChangeOnRoute
+        info.disruptionTitle != null -> s.nsNotice(info.disruptionTitle)
+        !info.journey.hasRealTime -> s.liquid.scheduledOnlyLabel
+        !info.journey.allRealTime -> s.liquid.partialRealTimeLabel
+        else -> s.noDelaysOnRoute
+    }
 }
 
 internal fun rollingSegments(text: String): List<String> {

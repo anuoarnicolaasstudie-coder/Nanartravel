@@ -1,11 +1,15 @@
 package nl.nanartravel.app.data.planning
 
 import java.time.LocalDateTime
+import nl.nanartravel.app.data.model.AccessRole
+import nl.nanartravel.app.data.model.Departure
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
+import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransitMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -110,5 +114,142 @@ class LiveRidesTest {
         val live = journey.withLiveRides(listOf(answer(cancelledTrain)))!!
         assertTrue(live.isCancelled)
         assertTrue(live.hasMissedConnection)
+    }
+
+    @Test
+    fun withLiveRidesPropagatesIsRealTimeFlag() {
+        val scheduledOnly = journey.copy(
+            legs = journey.legs.map { if (it.tripId == "bus-1") it.copy(isRealTime = false) else it },
+        )
+        val liveUpdate = leg("fresh", "12", a, b, 6, 20, TransitMode.BUS, depDelay = -2, arrDelay = -2)
+            .copy(isRealTime = true)
+        val updated = scheduledOnly.withLiveRides(listOf(answer(liveUpdate)))!!
+        assertTrue(updated.legs[1].isRealTime)
+        assertEquals(-2, updated.legs[1].departureDelayMin)
+
+        val stillScheduled = scheduledOnly.withLiveRides(
+            listOf(answer(liveUpdate.copy(isRealTime = false))),
+        )!!
+        assertFalse(stillScheduled.legs[1].isRealTime)
+    }
+
+    @Test
+    fun withLiveDeparturesShiftsArrivalDelayAndPreservesDurationForEarlyAndLateBuses() {
+        fun busDeparture(delayMin: Int, destination: String = b.name, isRealTime: Boolean = true) = Departure(
+            tripId = "dep-$delayMin",
+            station = a,
+            plannedTime = t.plusMinutes(6),
+            delayMin = delayMin,
+            mode = TransitMode.BUS,
+            operator = Operator.UOV,
+            badgeLabel = "12",
+            lineName = "Bus 12",
+            destination = destination,
+            via = null,
+            platform = "A",
+            plannedPlatform = "A",
+            crowd = null,
+            isRealTime = isRealTime,
+        )
+
+        val scheduledJourney = journey.copy(
+            legs = journey.legs.map { if (it.tripId == "bus-1") it.copy(isRealTime = false) else it },
+        )
+        val early = scheduledJourney.withLiveDepartures(listOf(busDeparture(delayMin = -3)))!!
+        val earlyBus = early.legs[1]
+        assertEquals(-3, earlyBus.departureDelayMin)
+        assertEquals(-3, earlyBus.arrivalDelayMin)
+        assertEquals(14L, earlyBus.durationMin)
+        assertTrue(earlyBus.isRealTime)
+
+        // +8 min delay shifts arrival from +20 to +28, missing the +25 train connection!
+        val late = scheduledJourney.withLiveDepartures(listOf(busDeparture(delayMin = 8)))!!
+        val lateBus = late.legs[1]
+        assertEquals(8, lateBus.departureDelayMin)
+        assertEquals(8, lateBus.arrivalDelayMin)
+        assertEquals(14L, lateBus.durationMin)
+        assertTrue("Arrival shift must propagate missed transfer detection", late.hasMissedConnection)
+    }
+
+    @Test
+    fun withLiveDeparturesRejectsOppositeDirectionBusAtSameStopAndMinute() {
+        val busLeg = leg("bus-28", "Bus 28", a, b, 6, 20, TransitMode.BUS)
+            .copy(direction = "Utrecht, Science Park")
+        val trip = Journey("bus28", a, b, listOf(busLeg))
+        val oppositeDep = Departure(
+            tripId = "dep-opp",
+            station = a,
+            plannedTime = t.plusMinutes(6),
+            delayMin = 12,
+            mode = TransitMode.BUS,
+            operator = Operator.UOV,
+            badgeLabel = "28",
+            lineName = "Bus 28",
+            destination = "Utrecht, Kanaleneiland",
+            via = null,
+            platform = "B",
+            plannedPlatform = "B",
+            crowd = null,
+        )
+        assertNull("Opposite-direction bus must not cross-match", trip.withLiveDepartures(listOf(oppositeDep)))
+
+        val sameDirDep = oppositeDep.copy(tripId = "dep-same", destination = "Science Park via Centrum", delayMin = -2)
+        val matched = trip.withLiveDepartures(listOf(sameDirDep))!!
+        assertEquals(-2, matched.legs.single().departureDelayMin)
+    }
+
+    @Test
+    fun syncAccessLegDelaysReanchorsMotisWalkWithBakedEarlyDelayWithoutDoubleShifting() {
+        val start = LocalDateTime.of(2026, 11, 11, 17, 0)
+        // MOTIS bakes Bus 29's -3m early departure (17:36 -> 17:33) into WALK scheduled times (17:29..17:33, delay=0).
+        val rawFirstWalk = JourneyLeg(
+            tripId = "w1", mode = TransitMode.WALK, operator = null, lineName = "Lopen", direction = a.name,
+            from = here, to = a,
+            plannedDeparture = start.plusMinutes(29), plannedArrival = start.plusMinutes(33),
+            departureDelayMin = 0, arrivalDelayMin = 0, accessRole = AccessRole.FIRST_MILE,
+        )
+        val earlyBus = JourneyLeg(
+            tripId = "b29", mode = TransitMode.BUS, operator = Operator.UOV, lineName = "Bus 29", direction = b.name,
+            from = a, to = b,
+            plannedDeparture = start.plusMinutes(36), plannedArrival = start.plusMinutes(45),
+            departureDelayMin = -3, arrivalDelayMin = -3,
+        )
+        val rawLastWalk = JourneyLeg(
+            tripId = "w2", mode = TransitMode.WALK, operator = null, lineName = "Lopen", direction = c.name,
+            from = b, to = c,
+            plannedDeparture = start.plusMinutes(42), plannedArrival = start.plusMinutes(47),
+            departureDelayMin = 0, arrivalDelayMin = 0, accessRole = AccessRole.LAST_MILE,
+        )
+        val synced = Journey("m29", here, c, listOf(rawFirstWalk, earlyBus, rawLastWalk)).syncAccessLegDelays()
+        assertEquals("Actual departure stays 17:29 (no double shift)", start.plusMinutes(29), synced.departure)
+        assertEquals("Planned departure re-anchors to 17:32", start.plusMinutes(32), synced.plannedDeparture)
+        assertEquals(-3, synced.firstMile!!.departureDelayMin)
+        assertEquals("Actual arrival stays 17:47 (no double shift)", start.plusMinutes(47), synced.arrival)
+        assertEquals("Planned arrival re-anchors to 17:50", start.plusMinutes(50), synced.plannedArrival)
+        assertEquals(-3, synced.lastMile!!.arrivalDelayMin)
+
+        // Subsequent live update changing bus to +5m shifts the re-anchored walks cleanly.
+        val lateBus = earlyBus.copy(departureDelayMin = 5, arrivalDelayMin = 5)
+        val refreshed = synced.withLiveRides(listOf(answer(lateBus)))!!
+        assertEquals(start.plusMinutes(37), refreshed.departure)
+        assertEquals(start.plusMinutes(55), refreshed.arrival)
+    }
+
+    @Test
+    fun syncAccessLegDelaysToleratesSmallBoardingAndAlightingBuffers() {
+        val buffered = Journey(
+            id = "buf",
+            from = here,
+            to = c,
+            legs = listOf(
+                leg("fm", "Lopen", here, a, 0, 5, TransitMode.WALK).copy(accessRole = AccessRole.FIRST_MILE),
+                leg("bus-1", "Bus 12", a, b, 6, 20, TransitMode.BUS),
+                leg("lm", "Lopen", b, c, 21, 27, TransitMode.WALK).copy(accessRole = AccessRole.LAST_MILE),
+            ),
+        )
+        val shiftedBus = leg("fresh", "12", a, b, 6, 20, TransitMode.BUS, depDelay = -3, arrDelay = 4)
+        val live = buffered.withLiveRides(listOf(answer(shiftedBus)))!!
+        assertEquals(-3, live.firstMile!!.departureDelayMin)
+        assertEquals(4, live.lastMile!!.arrivalDelayMin)
     }
 }

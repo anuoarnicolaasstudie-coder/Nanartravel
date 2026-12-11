@@ -5,10 +5,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import java.time.LocalDateTime
-import java.time.ZoneId
 import nl.nanartravel.app.data.repository.ReminderScheduler
 import nl.nanartravel.app.data.repository.ScheduledTrip
+import nl.nanartravel.app.util.nlNow
+import nl.nanartravel.app.util.toNlEpochMillis
 
 /**
  * Arms reminders with [AlarmManager]. They fire to the minute when the user allows exact alarms, and
@@ -22,8 +22,8 @@ class AlarmReminderScheduler(private val context: Context) : ReminderScheduler {
 
     override fun schedule(trip: ScheduledTrip) {
         cancel(trip)
-        for (event in ReminderPlanner.events(trip, LocalDateTime.now())) {
-            val triggerAtMs = event.triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        for (event in ReminderPlanner.events(trip, nlNow())) {
+            val triggerAtMs = event.triggerAt.toNlEpochMillis()
             arm(triggerAtMs, pendingIntent(trip.id, event.kind, event.transferIndex))
         }
     }

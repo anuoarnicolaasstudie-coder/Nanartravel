@@ -461,9 +461,11 @@ internal fun JourneyOptionCard(
     journey: Journey,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isDeparted: Boolean = false,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val ls = currentLiquidStrings
     val typo = MaterialTheme.typography
     val timeStyle = remember(typo) { typo.titleMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum") }
     val durationStyle = remember(typo) { typo.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum") }
@@ -471,12 +473,18 @@ internal fun JourneyOptionCard(
 
     val summary = remember(journey, s) {
         val firstTransit = journey.transitLegs.firstOrNull()
-        val depDelay = firstTransit?.departureDelayMin ?: journey.legs.first().departureDelayMin
+        val effectiveDelay = journey.effectiveDelayMin
+        val earlyShift = when {
+            journey.firstTransitDepartureDelayMin < 0 -> journey.firstTransitDepartureDelayMin
+            effectiveDelay < 0 -> effectiveDelay
+            else -> 0
+        }
         val dep = journey.departure.hhmm()
         val arr = journey.arrival.hhmm()
         CompactCardModel(
             firstTransit = firstTransit,
-            depDelay = depDelay,
+            effectiveDelay = effectiveDelay,
+            earlyShift = earlyShift,
             timeRange = "$dep → $arr",
             timeRangeDesc = "$dep ${s.toWord} $arr",
             durationCompact = compactDuration(journey.durationMin, s.hourUnit),
@@ -488,9 +496,9 @@ internal fun JourneyOptionCard(
     val still = shouldSnapMotion()
     val timeColor by animateColorAsState(
         targetValue = when {
-            journey.isCancelled -> c.textTertiary
-            summary.depDelay > MINOR_DELAY_MINUTES -> c.delayRed
-            summary.depDelay > 0 -> c.amber
+            journey.isCancelled || isDeparted -> c.textTertiary
+            summary.earlyShift < 0 || summary.effectiveDelay > MINOR_DELAY_MINUTES || journey.hasMissedConnection -> c.delayRed
+            summary.effectiveDelay > 0 -> c.amber
             else -> c.textPrimary
         },
         animationSpec = NanarSprings.calm(still),
@@ -524,10 +532,13 @@ internal fun JourneyOptionCard(
                 )
                 when {
                     journey.isCancelled -> CompactStatusPill(text = s.cancelledLabel, severe = true)
-                    journey.maxDelayMin > 0 -> CompactStatusPill(
-                        text = "+${journey.maxDelayMin} min",
-                        severe = journey.maxDelayMin > MINOR_DELAY_MINUTES,
+                    isDeparted -> CompactStatusPill(text = s.departedLabel, severe = true)
+                    summary.earlyShift < 0 -> CompactStatusPill(text = s.earlyShort(summary.earlyShift), severe = true)
+                    summary.effectiveDelay > 0 -> CompactStatusPill(
+                        text = "+${summary.effectiveDelay} min",
+                        severe = summary.effectiveDelay > MINOR_DELAY_MINUTES,
                     )
+                    !journey.hasRealTime -> CompactNeutralPill(text = ls.scheduledOnlyLabel)
                 }
             }
             Row(
@@ -571,7 +582,8 @@ internal fun JourneyOptionCard(
 
 private data class CompactCardModel(
     val firstTransit: JourneyLeg?,
-    val depDelay: Int,
+    val effectiveDelay: Int,
+    val earlyShift: Int,
     val timeRange: String,
     val timeRangeDesc: String,
     val durationCompact: String,
@@ -596,6 +608,23 @@ private fun CompactStatusPill(text: String, severe: Boolean) {
         softWrap = false,
         modifier = Modifier
             .squircleSurface(bg, c.hairline, CompactBadgeShape)
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
+private fun CompactNeutralPill(text: String) {
+    val c = NanarDesign.colors
+    val typo = MaterialTheme.typography
+    val pillStyle = remember(typo) { typo.labelSmall.copy(fontWeight = FontWeight.SemiBold) }
+    Text(
+        text = text,
+        style = pillStyle,
+        color = c.textSecondary,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier
+            .squircleSurface(c.cardElevated, c.hairline, CompactBadgeShape)
             .padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }

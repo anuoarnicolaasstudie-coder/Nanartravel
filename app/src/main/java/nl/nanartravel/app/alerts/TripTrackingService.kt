@@ -11,7 +11,6 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.NanartravelApplication
+import nl.nanartravel.app.util.nlNow
 
 /**
  * Lets a started trip use the phone's position, and keeps that as short as it can ([TripSchedule.need]): while
@@ -56,7 +56,7 @@ class TripTrackingService : Service() {
         val filter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) }
         ContextCompat.registerReceiver(this, screen, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         // Every redraw of the trip (a step ended, a ride left, new times) is a moment to look at what it needs now.
-        scope.launch { container.activeTrip.pulse.collect { fixes?.set(watch.need(LocalDateTime.now(), isScreenOn())) } }
+        scope.launch { container.activeTrip.pulse.collect { fixes?.set(watch.need(nlNow(), isScreenOn())) } }
         onScreen(isScreenOn())
         return START_NOT_STICKY
     }
@@ -67,7 +67,7 @@ class TripTrackingService : Service() {
     private fun onScreen(on: Boolean) {
         val watch = watcher ?: return
         screenJob?.cancel()
-        screenJob = scope.launch { if (on) watch.whileScreenOn() else fixes?.set(watch.need(LocalDateTime.now(), false)) }
+        screenJob = scope.launch { if (on) watch.whileScreenOn() else fixes?.set(watch.need(nlNow(), false)) }
     }
 
     override fun onDestroy() {

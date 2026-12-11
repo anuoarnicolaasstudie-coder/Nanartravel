@@ -313,6 +313,14 @@ class JourneyPlannerTest {
                 options: JourneyOptions,
             ): List<Journey> = emptyList()
 
+            override suspend fun fetchJourneysForRefresh(
+                fromId: String,
+                toId: String,
+                time: LocalDateTime,
+                mode: TimeMode,
+                options: JourneyOptions,
+            ): List<Journey> = emptyList()
+
             override suspend fun fetchDepartures(
                 stationId: String,
                 now: LocalDateTime,
@@ -322,5 +330,163 @@ class JourneyPlannerTest {
         val live = JourneyPlanner(repo).refreshedLive(original, now = ride.plannedDeparture.minusMinutes(10))!!
         assertEquals(original.id, live.id)
         assertTrue("Mid-trip cancellation must propagate via origin departure board", live.isCancelled)
+    }
+
+    @Test
+    fun nearNowDepartDropsEarlyDepartedBusAndFutureArriveDropsDepartedTrips() {
+        val mock = MockTransitRepository()
+        val ut = mock.station("ut")!!
+        val ehv = mock.station("ehv")!!
+        val now = LocalDateTime.of(2026, 11, 4, 17, 34)
+        // Bus 29 planned 17:36 running -3m early -> left at 17:33 (< now 17:34).
+        val earlyGone = Journey(
+            id = "bus-29-gone",
+            from = ut,
+            to = ehv,
+            legs = listOf(
+                nl.nanartravel.app.data.model.JourneyLeg(
+                    tripId = "b29", mode = TransitMode.BUS, operator = nl.nanartravel.app.data.model.Operator.UOV,
+                    lineName = "Bus 29", direction = "Eindhoven", from = ut, to = ehv,
+                    plannedDeparture = LocalDateTime.of(2026, 11, 4, 17, 36),
+                    plannedArrival = LocalDateTime.of(2026, 11, 4, 17, 55),
+                    departureDelayMin = -3, arrivalDelayMin = -3,
+                ),
+            ),
+        )
+        val upcoming = Journey(
+            id = "bus-184-ok",
+            from = ut,
+            to = ehv,
+            legs = listOf(
+                nl.nanartravel.app.data.model.JourneyLeg(
+                    tripId = "b184", mode = TransitMode.BUS, operator = nl.nanartravel.app.data.model.Operator.UOV,
+                    lineName = "Bus 184", direction = "Eindhoven", from = ut, to = ehv,
+                    plannedDeparture = LocalDateTime.of(2026, 11, 4, 17, 38),
+                    plannedArrival = LocalDateTime.of(2026, 11, 4, 18, 0),
+                ),
+            ),
+        )
+        val repo = object : TransitRepository by mock {
+            override fun planJourneys(
+                fromId: String, toId: String, time: LocalDateTime, mode: TimeMode, options: JourneyOptions,
+            ): List<Journey> = listOf(earlyGone, upcoming)
+        }
+        val p = JourneyPlanner(repo)
+        val depart = p.plan("ut", "ehv", now, TimeMode.DEPART, now = now)
+        assertEquals(listOf("bus-184-ok"), depart.map { it.id })
+
+        val arrive = p.plan("ut", "ehv", LocalDateTime.of(2026, 11, 4, 18, 10), TimeMode.ARRIVE, now = now)
+        assertEquals(listOf("bus-184-ok"), arrive.map { it.id })
+    }
+
+    @Test
+    fun refreshedLiveUsesRefreshFetchAndMatchesEarlyAndCancelledRides() = kotlinx.coroutines.runBlocking {
+        val mock = MockTransitRepository()
+        val ut = mock.station("ut")!!
+        val ehv = mock.station("ehv")!!
+        val now = LocalDateTime.of(2026, 11, 4, 17, 34)
+        val original = Journey(
+            id = "saved-bus-29",
+            from = ut,
+            to = ehv,
+            legs = listOf(
+                nl.nanartravel.app.data.model.JourneyLeg(
+                    tripId = "b29", mode = TransitMode.BUS, operator = nl.nanartravel.app.data.model.Operator.UOV,
+                    lineName = "Bus 29", direction = "Eindhoven", from = ut, to = ehv,
+                    plannedDeparture = LocalDateTime.of(2026, 11, 4, 17, 36),
+                    plannedArrival = LocalDateTime.of(2026, 11, 4, 17, 55),
+                ),
+            ),
+        )
+        val earlyAndCancelled = original.copy(
+            id = "fresh-b29",
+            legs = original.legs.map { it.copy(departureDelayMin = -3, arrivalDelayMin = -3, cancelled = true) },
+        )
+        var refreshCalled = false
+        val repo = object : TransitRepository by mock {
+            override suspend fun fetchJourneysForRefresh(
+                fromId: String, toId: String, time: LocalDateTime, mode: TimeMode, options: JourneyOptions,
+            ): List<Journey> {
+                refreshCalled = true
+                return listOf(earlyAndCancelled)
+            }
+        }
+        val live = JourneyPlanner(repo).refreshedLive(original, now = now)!!
+        assertTrue(refreshCalled)
+        assertEquals("saved-bus-29", live.id)
+        assertEquals(-3, live.legs.single().departureDelayMin)
+        assertTrue(live.isCancelled)
+    }
+
+    @Test
+    fun findSameRidesAsRejectsWrongLineOrLegCountFallback() {
+        val mock = MockTransitRepository()
+        val ut = mock.station("ut")!!
+        val ehv = mock.station("ehv")!!
+        val dep = LocalDateTime.of(2026, 11, 4, 17, 36)
+        val arr = LocalDateTime.of(2026, 11, 4, 17, 55)
+        val bus29 = Journey(
+            id = "j29", from = ut, to = ehv,
+            legs = listOf(
+                nl.nanartravel.app.data.model.JourneyLeg(
+                    "b29", TransitMode.BUS, nl.nanartravel.app.data.model.Operator.UOV, "Bus 29", "Eindhoven", ut, ehv, dep, arr,
+                ),
+            ),
+        )
+        val bus184SameTimes = Journey(
+            id = "j184", from = ut, to = ehv,
+            legs = listOf(
+                nl.nanartravel.app.data.model.JourneyLeg(
+                    "b184", TransitMode.BUS, nl.nanartravel.app.data.model.Operator.UOV, "Bus 184", "Eindhoven", ut, ehv, dep, arr,
+                ),
+            ),
+        )
+        assertEquals(null, listOf(bus184SameTimes).findSameRidesAs(bus29))
+    }
+
+    @Test
+    fun earlierPrefersLatestViableJourneysOverBrokenOnesSortedToEnd() {
+        val mock = MockTransitRepository()
+        val ut = mock.station("ut")!!
+        val ehv = mock.station("ehv")!!
+        fun trip(id: String, min: Long, cancelled: Boolean = false) = Journey(
+            id = id, from = ut, to = ehv,
+            legs = listOf(
+                nl.nanartravel.app.data.model.JourneyLeg(
+                    "l-$id", TransitMode.INTERCITY, nl.nanartravel.app.data.model.Operator.NS, "IC $id", "Eindhoven",
+                    ut, ehv, time.plusMinutes(min), time.plusMinutes(min + 45), cancelled = cancelled,
+                ),
+            ),
+        )
+        val current = listOf(trip("cur", 60))
+        val repo = object : TransitRepository by mock {
+            override fun planJourneys(
+                fromId: String, toId: String, time: LocalDateTime, mode: TimeMode, options: JourneyOptions,
+            ): List<Journey> = listOf(
+                trip("v1", 35),
+                trip("v2", 40),
+                trip("v3", 45),
+                trip("v4", 50),
+                trip("broken1", 42, cancelled = true),
+                trip("broken2", 52, cancelled = true),
+            )
+        }
+        val earlier = JourneyPlanner(repo).earlier(current, "ut", "ehv", JourneyOptions.Default)
+        assertEquals(listOf("v1", "v2", "v3", "v4"), earlier.map { it.id })
+    }
+
+    @Test
+    fun fetchNextReturnsFirstViableUpcomingJourney() = kotlinx.coroutines.runBlocking {
+        val mock = MockTransitRepository()
+        val sample = mock.planJourneys("ut", "ehv", time, TimeMode.DEPART).take(3)
+        val cancelled = sample[0].copy(id = "canc", legs = sample[0].legs.map { it.copy(cancelled = true) })
+        val valid = sample[1].copy(id = "ok")
+        val repo = object : TransitRepository by mock {
+            override suspend fun fetchJourneys(
+                fromId: String, toId: String, time: LocalDateTime, mode: TimeMode, options: JourneyOptions,
+            ): List<Journey> = listOf(cancelled, valid)
+        }
+        val picked = JourneyPlanner(repo).fetchNext("ut", "ehv", now = time)
+        assertEquals("ok", picked?.id)
     }
 }

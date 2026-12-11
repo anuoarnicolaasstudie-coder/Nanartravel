@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -35,6 +37,8 @@ import nl.nanartravel.app.data.repository.SavedRouteRepository
 import nl.nanartravel.app.data.repository.TransitRepository
 import nl.nanartravel.app.ui.common.StationSearchController
 import nl.nanartravel.app.util.minuteTickerFlow
+import nl.nanartravel.app.util.nlNow
+import nl.nanartravel.app.util.pokeClockRefresh
 
 @Immutable
 data class SavedRouteWithPreview(
@@ -65,7 +69,7 @@ data class SavedUiState(
 class SavedViewModel(
     private val transit: TransitRepository,
     private val savedRepo: SavedRouteRepository,
-    private val nowProvider: () -> LocalDateTime = LocalDateTime::now,
+    private val nowProvider: () -> LocalDateTime = ::nlNow,
     private val routeHistory: RouteHistoryRepository? = null,
     private val places: SavedPlaces? = null,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -74,6 +78,8 @@ class SavedViewModel(
 
     private val planner = JourneyPlanner(transit)
     private val isRefreshing = MutableStateFlow(false)
+    private var refreshJob: Job? = null
+    private var refreshToken: Long = 0L
     private val searchResults = MutableStateFlow<List<Station>>(emptyList())
     private val isSearching = MutableStateFlow(false)
     private val stationSearch = StationSearchController(
@@ -113,7 +119,7 @@ class SavedViewModel(
         } else {
             routes.map { route ->
                 val planned = planner.plan(route.from.id, route.to.id, now, TimeMode.DEPART)
-                    .filter { !it.departure.isBefore(now) }
+                    .filterNot { it.isDeparted(now) }
                 val viable = planned.filter { !it.isCancelled && !it.hasMissedConnection }
                 val upcoming = (viable.ifEmpty { planned }).take(MAX_UPCOMING_PER_ROUTE)
                 SavedRouteWithPreview(
@@ -174,13 +180,16 @@ class SavedViewModel(
     )
 
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        val token = ++refreshToken
+        pokeClockRefresh()
+        refreshJob = viewModelScope.launch {
             isRefreshing.value = true
             try {
                 routeHistory?.pruneExpired()
                 transit.forceRefresh()
                 val now = nowProvider()
-                val routes = uiState.value.items.map { it.route }
+                val routes = savedRepo.routes.first()
                 if (routes.isNotEmpty()) {
                     coroutineScope {
                         routes.map { route ->
@@ -189,7 +198,9 @@ class SavedViewModel(
                     }
                 }
             } finally {
-                isRefreshing.value = false
+                if (refreshToken == token) {
+                    isRefreshing.value = false
+                }
             }
         }
     }

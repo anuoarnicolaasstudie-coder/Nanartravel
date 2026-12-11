@@ -71,4 +71,4 @@ internal object BoardViews {
     }
 }
 
-internal fun departureTime(departure: Departure): String = departure.plannedTime.hhmm()
+internal fun departureTime(departure: Departure): String = departure.actualTime.hhmm()

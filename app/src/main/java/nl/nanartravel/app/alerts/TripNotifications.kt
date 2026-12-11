@@ -7,11 +7,11 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.ProgressStyle
 import androidx.core.app.NotificationManagerCompat
-import java.time.ZoneId
 import nl.nanartravel.app.MainActivity
 import nl.nanartravel.app.R
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.tripLive
+import nl.nanartravel.app.util.toNlEpochMillis
 
 /**
  * The ongoing notification of a started trip, promoted to a Live Update (lock screen, Now Bar, status bar chip). The
@@ -55,7 +55,7 @@ internal object TripNotifications {
         // The countdown, also in the status bar chip and the Now Bar, is the system's own chronometer: it stays right
         // without the app waking up to redraw it, which a text of its own ("9 min") would need every minute.
         live.step.nextEventAt?.let { at ->
-            builder.setWhen(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+            builder.setWhen(at.toNlEpochMillis())
                 .setShowWhen(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)

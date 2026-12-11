@@ -11,13 +11,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import java.time.Duration
-import java.time.LocalDateTime
-import java.time.ZoneId
 import nl.nanartravel.app.MainActivity
 import nl.nanartravel.app.R
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.tripLive
 import nl.nanartravel.app.util.hhmm
+import nl.nanartravel.app.util.nlNow
+import nl.nanartravel.app.util.toNlEpochMillis
 
 /** Posts "Spoorwijziging" notifications and departure reminders, each on their own channel. */
 class PlatformNotifier(
@@ -65,7 +65,7 @@ class PlatformNotifier(
         val pending = PendingIntent.getActivity(
             context, notificationId, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val countdownEndMs = message.countdownTo.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val countdownEndMs = message.countdownTo.toNlEpochMillis()
         val notification = NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_train)
             .setColor(0xFF5AA9FF.toInt())
@@ -78,7 +78,7 @@ class PlatformNotifier(
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
-            .setTimeoutAfter(Duration.between(LocalDateTime.now(), message.countdownTo).toMillis().coerceAtLeast(1))
+            .setTimeoutAfter(Duration.between(nlNow(), message.countdownTo).toMillis().coerceAtLeast(1))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()

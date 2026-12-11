@@ -88,6 +88,11 @@ class DoorToDoorNsDetailsTest {
             maxPreTransitTime: Int?,
             maxPostTransitTime: Int?,
             numItineraries: Int?,
+            useRoutedTransfers: Boolean?,
+            preTransitModes: String?,
+            postTransitModes: String?,
+            pedestrianSpeed: Double?,
+            via: List<String>?,
         ) = TransitousPlanResponse(
             itineraries = listOf(
                 TransitousItineraryDto(
@@ -161,11 +166,17 @@ class DoorToDoorNsDetailsTest {
             maxPreTransitTime: Int?,
             maxPostTransitTime: Int?,
             numItineraries: Int?,
+            useRoutedTransfers: Boolean?,
+            preTransitModes: String?,
+            postTransitModes: String?,
+            pedestrianSpeed: Double?,
+            via: List<String>?,
         ): TransitousPlanResponse {
             origins += fromPlace
             return OneTrainPlanner.plan(
                 fromPlace, toPlace, time, arriveBy, minTransferTime, additionalTransferTime,
                 pedestrianProfile, maxPreTransitTime, maxPostTransitTime, numItineraries,
+                useRoutedTransfers, preTransitModes, postTransitModes, pedestrianSpeed, via,
             )
         }
     }

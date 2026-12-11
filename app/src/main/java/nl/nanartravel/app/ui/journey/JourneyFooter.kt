@@ -88,6 +88,7 @@ import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.perform
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.trips.JourneyTripControls
+import nl.nanartravel.app.util.nlNow
 
 @Composable
 internal fun JourneyFooter(
@@ -98,7 +99,7 @@ internal fun JourneyFooter(
     onToggleReminderPanel: (Rect?) -> Unit,
     modifier: Modifier = Modifier,
     popoverState: LiquidPopoverHostState? = null,
-    now: LocalDateTime = LocalDateTime.now(),
+    now: LocalDateTime = nlNow(),
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
     onActionRowHeight: ((Int) -> Unit)? = null,
@@ -433,7 +434,7 @@ internal fun JourneyReminderPanelContent(
     journey: Journey,
     trip: ScheduledTrip?,
     controls: JourneyTripControls,
-    now: LocalDateTime = LocalDateTime.now(),
+    now: LocalDateTime = nlNow(),
     onClose: (() -> Unit)? = null,
 ) {
     val c = NanarDesign.colors

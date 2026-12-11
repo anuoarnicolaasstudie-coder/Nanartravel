@@ -5,13 +5,16 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import java.time.Duration
 import java.time.LocalDateTime
-import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import nl.nanartravel.app.AppContainer
+import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.ui.i18n.stringsFor
+import nl.nanartravel.app.util.nlNow
+import nl.nanartravel.app.util.toNlEpochMillis
 import nl.nanartravel.app.widget.NextTripViews
 import nl.nanartravel.app.widget.TripState
 import nl.nanartravel.app.widget.WidgetKit
@@ -32,8 +35,31 @@ class NextTripWidget : AppWidgetProvider() {
     override fun onDisabled(context: Context) = WidgetKit.cancelRedraw(context, Widgets.REDRAW_TRIP)
 
     companion object {
+        private const val NEAR_DEPARTURE_MINUTES = 15L
+        private const val NEAR_DEPARTURE_POLL_MS = 2 * 60_000L
+        private const val AFTER_DEPARTURE_GRACE_MS = 30_000L
+        private const val MIN_REDRAW_DELAY_MS = 60_000L
+
         /** The route the widget shows: the pinned one, else the first. */
         fun routeOf(routes: List<SavedRoute>): SavedRoute? = routes.firstOrNull { it.pinned } ?: routes.firstOrNull()
+
+        /**
+         * Next redraw timestamp in epoch ms:
+         * - When departure is > 15 min away: wakes at `departure - 15 min` so live delays/early shifts get polled before leaving.
+         * - When departure is within 15 min: wakes every ~2 min (or right after departure + 30s if closer) so an early bus
+         *   updates the widget before the user misses it.
+         */
+        internal fun nextRedrawAtMs(departure: LocalDateTime, now: LocalDateTime, nowMs: Long): Long {
+            val leavesMs = departure.toNlEpochMillis()
+            val afterLeavesMs = leavesMs + AFTER_DEPARTURE_GRACE_MS
+            val minutesUntil = Duration.between(now, departure).toMinutes()
+            val targetMs = when {
+                minutesUntil > NEAR_DEPARTURE_MINUTES -> departure.minusMinutes(NEAR_DEPARTURE_MINUTES).toNlEpochMillis()
+                minutesUntil >= 0L -> minOf(nowMs + NEAR_DEPARTURE_POLL_MS, afterLeavesMs)
+                else -> nowMs + MIN_REDRAW_DELAY_MS
+            }
+            return maxOf(targetMs, nowMs + MIN_REDRAW_DELAY_MS)
+        }
 
         /** The route drawn last, so a refresh of the same route keeps its times on screen while it loads. */
         @Volatile
@@ -62,8 +88,9 @@ class NextTripWidget : AppWidgetProvider() {
             }
             if (shownRouteId != route.id) draw(TripState.Waiting(route))
             shownRouteId = route.id
-            val now = LocalDateTime.now()
-            val journey = runCatching { container.transit.fetchNextJourney(route.from.id, route.to.id, now) }
+            val now = nlNow()
+            val options = JourneyOptions(walkingSpeed = container.settings.defaultWalkingSpeed.value)
+            val journey = runCatching { container.planner.fetchNext(route.from.id, route.to.id, now, options) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 .getOrNull()
             if (journey == null) {
@@ -71,9 +98,11 @@ class NextTripWidget : AppWidgetProvider() {
                 return draw(TripState.Missing(route, offline))
             }
             draw(TripState.Ready(route, journey))
-            // When it has left, the next one takes its place.
-            val leaves = journey.departure.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            WidgetKit.scheduleRedraw(context, Widgets.REDRAW_TRIP, leaves + 30_000L)
+            WidgetKit.scheduleRedraw(
+                context,
+                Widgets.REDRAW_TRIP,
+                nextRedrawAtMs(journey.departure, now, System.currentTimeMillis()),
+            )
         }
     }
 }

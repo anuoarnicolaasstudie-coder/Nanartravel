@@ -18,7 +18,7 @@ private val DutchWidgetStrings = WidgetStrings(
     offline = "Geen verbinding",
     refresh = "Vernieuwen",
     leaveAt = { time -> "Vertrek $time" },
-    delay = { minutes -> "+$minutes min" },
+    delay = { minutes -> if (minutes < 0) "$minutes min" else "+$minutes min" },
 )
 
 private val EnglishWidgetStrings = WidgetStrings(
@@ -28,7 +28,7 @@ private val EnglishWidgetStrings = WidgetStrings(
     offline = "No connection",
     refresh = "Refresh",
     leaveAt = { time -> "Leave $time" },
-    delay = { minutes -> "+$minutes min" },
+    delay = { minutes -> if (minutes < 0) "$minutes min" else "+$minutes min" },
 )
 
 val AppStrings.widget: WidgetStrings

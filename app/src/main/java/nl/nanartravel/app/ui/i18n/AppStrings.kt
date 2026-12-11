@@ -129,6 +129,16 @@ class AppStrings(
     val nsNotice: (String) -> String get() = journey.nsNotice
     val delayAndPlatformChange: (Int) -> String get() = journey.delayAndPlatformChange
     val delayOnRoute: (Int) -> String get() = journey.delayOnRoute
+    val earlyShort: (Int) -> String get() = journey.earlyShort
+    val earlyFull: (Int) -> String get() = journey.earlyFull
+    val earlyOnRoute: (Int) -> String get() = journey.earlyOnRoute
+    val earlyAndPlatformChange: (Int) -> String get() = journey.earlyAndPlatformChange
+    val departedLabel: String get() = journey.departedLabel
+    val alreadyDepartedLabel: String get() = journey.alreadyDepartedLabel
+    val departedDetailNotice: String get() = journey.departedDetailNotice
+    val replanFromHere: String get() = journey.replanFromHere
+    val liveTimesUpdated: String get() = journey.liveTimesUpdated
+    val refreshFailedShort: String get() = journey.refreshFailedShort
     val platformChangeOnRoute: String get() = journey.platformChangeOnRoute
     val platformChangedFrom: (String, String) -> String get() = journey.platformChangedFrom
     val crowdLabel: String get() = journey.crowdLabel
@@ -196,6 +206,7 @@ class AppStrings(
     val noReminder: String get() = saved.noReminder
     val platformChangesAtStation: (Int) -> String get() = departures.platformChangesAtStation
     val delayedDepartures: (Int) -> String get() = departures.delayedDepartures
+    val earlyDepartures: (Int) -> String get() = departures.earlyDepartures
     val cancelledDepartures: (Int) -> String get() = departures.cancelledDepartures
     val addRouteLabel: String get() = saved.addRouteLabel
     val routesWithAlerts: (Int) -> String get() = saved.routesWithAlerts

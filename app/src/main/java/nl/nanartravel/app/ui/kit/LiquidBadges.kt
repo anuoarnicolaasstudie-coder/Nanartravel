@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Subway
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.Tram
@@ -349,7 +350,7 @@ private fun LivePlatformBadge(
     }
 }
 
-/** Delay chip (`+4 min` / `On time` / `Scheduled`) using amber <= 3 min and red beyond. */
+/** Delay chip (`-2 min` / `+4 min` / `On time` / `Partially live` / `Scheduled`). */
 @Composable
 fun DelayChip(
     delayMin: Int,
@@ -357,52 +358,63 @@ fun DelayChip(
     showOnTime: Boolean = false,
     changeKey: Any? = null,
     isRealTime: Boolean = true,
+    allRealTime: Boolean = isRealTime,
 ) {
-    val shownDelay = delayMin.coerceAtLeast(0)
+    val shownDelay = delayMin
     val tracker = remember { LiveChangeTracker(changeKey, shownDelay) }
     val hasLiveChange = changeKey != null && tracker.peek(changeKey, shownDelay)
     SideEffect { tracker.update(changeKey, shownDelay) }
-    if (shownDelay <= 0 && !showOnTime) return
+    if (shownDelay == 0 && !showOnTime) return
     val reduced = NanarDesign.reducedMotion
     if (!hasLiveChange) {
-        DelayChipText(shownDelay, isRealTime, modifier)
+        DelayChipText(shownDelay, isRealTime, allRealTime, modifier)
     } else {
         AnimatedContent(
-            targetState = shownDelay to isRealTime,
+            targetState = Triple(shownDelay, isRealTime, allRealTime),
             transitionSpec = {
                 if (reduced) fadeIn(snap()) togetherWith fadeOut(snap())
                 else fadeIn(NanarSprings.calm()) togetherWith fadeOut(NanarSprings.calm())
             },
             label = "delayChip",
             modifier = modifier,
-        ) { (delay, realTime) -> DelayChipText(delay, realTime) }
+        ) { (delay, realTime, allLive) -> DelayChipText(delay, realTime, allLive) }
     }
 }
 
 @Composable
-private fun DelayChipText(delay: Int, isRealTime: Boolean = true, modifier: Modifier = Modifier) {
+private fun DelayChipText(
+    delay: Int,
+    isRealTime: Boolean = true,
+    allRealTime: Boolean = isRealTime,
+    modifier: Modifier = Modifier,
+) {
     val c = NanarDesign.colors
     val s = currentStrings
     val ls = currentLiquidStrings
+    val early = delay < 0
     val late = delay > 0
     val minor = late && delay <= MINOR_DELAY_MINUTES
     val bg = when {
+        early -> DutchTransitBrand.StatusDisruption.copy(alpha = 0.18f)
         minor -> DutchTransitBrand.StatusDelay.copy(alpha = 0.18f)
         late -> DutchTransitBrand.StatusDisruption.copy(alpha = 0.18f)
-        !isRealTime -> c.cardElevated
+        !isRealTime || !allRealTime -> c.cardElevated
         else -> DutchTransitBrand.StatusOnTime.copy(alpha = 0.18f)
     }
     val fg = when {
+        early -> DutchTransitBrand.StatusDisruption
         minor -> DutchTransitBrand.StatusDelay
         late -> DutchTransitBrand.StatusDisruption
-        !isRealTime -> c.textSecondary
+        !isRealTime || !allRealTime -> c.textSecondary
         else -> DutchTransitBrand.StatusOnTime
     }
     Text(
         text = when {
+            early -> s.earlyShort(delay)
             late -> "+$delay min"
-            isRealTime -> s.onTime
-            else -> ls.scheduledOnlyLabel
+            !isRealTime -> ls.scheduledOnlyLabel
+            !allRealTime -> ls.partialRealTimeLabel
+            else -> s.onTime
         },
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,
@@ -443,21 +455,35 @@ fun CrowdIndicator(level: CrowdLevel?, modifier: Modifier = Modifier, showLabel:
     }
 }
 
-/** Status capsule for viewing areas: neutral glass when clear, amber/red tinted glass on disruptions. */
+/** Status capsule for viewing areas: neutral glass when clear, muted when scheduled-only, amber/red tinted on disruptions. */
 @Composable
-fun StatusBadge(text: String, ok: Boolean, modifier: Modifier = Modifier, severe: Boolean = false) {
+fun StatusBadge(
+    text: String,
+    ok: Boolean,
+    modifier: Modifier = Modifier,
+    severe: Boolean = false,
+    neutral: Boolean = false,
+) {
     val c = NanarDesign.colors
+    val icon = when {
+        neutral -> Icons.Rounded.Schedule
+        ok -> Icons.Rounded.CheckCircle
+        else -> Icons.Rounded.WarningAmber
+    }
     val iconTint = when {
+        neutral -> c.textSecondary
         ok -> DutchTransitBrand.StatusOnTime
         severe -> DutchTransitBrand.StatusDisruption
         else -> DutchTransitBrand.StatusDelay
     }
     val textColor = when {
+        neutral -> c.textSecondary
         ok -> c.textPrimary
         severe -> DutchTransitBrand.StatusDisruption
         else -> DutchTransitBrand.StatusDelay
     }
     val background = when {
+        neutral -> c.cardElevated
         ok -> c.controlTint
         severe -> DutchTransitBrand.StatusDisruption.copy(alpha = 0.18f)
         else -> DutchTransitBrand.StatusDelay.copy(alpha = 0.18f)
@@ -467,7 +493,7 @@ fun StatusBadge(text: String, ok: Boolean, modifier: Modifier = Modifier, severe
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+            imageVector = icon,
             contentDescription = null,
             tint = iconTint,
             modifier = Modifier.size(17.dp),

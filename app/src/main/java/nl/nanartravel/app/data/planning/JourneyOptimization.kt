@@ -20,7 +20,10 @@ private const val MAX_FEWEST_TRANSFERS_WALK_METERS = 1_200
 private const val FAST_WALK_MAX_METERS = 1_500
 private const val MAX_DIRECT_WALK_METERS = 2_000
 private const val MAX_DIRECT_BIKE_METERS = 5_000
+private const val MAX_SLOWER_DIRECT_WALK_METERS = 1_200
+private const val MAX_SLOWER_DIRECT_BIKE_METERS = 2_000
 private const val MAX_ACCESSIBLE_WALK_METERS = 1_200
+private const val TIGHT_TRANSFER_SLACK_MIN = 1
 private const val NEARBY_MAX_METERS = 500
 private const val SIGNIFICANT_EXTRA_WALK_METERS = 500
 private const val BROKEN_REPLACE_WINDOW_MIN = 15L
@@ -55,6 +58,7 @@ private fun shouldPruneShortHop(
     options: JourneyOptions,
 ): Boolean {
     if (hop.mode == TransitMode.INTERCITY || hop.durationMin > MAX_WASTEFUL_HOP_MINUTES) return false
+    if (hop.mode.isTrain && mode != AccessMode.WALK) return false
     val maxMeters = maxDirectMeters(mode, options)
     if (directMeters > maxMeters) return false
     if (options.stopsNearby && directMeters > NEARBY_MAX_METERS) return false
@@ -63,6 +67,8 @@ private fun shouldPruneShortHop(
     }
     val tolerance = if (options.fewestTransfers) FEWEST_TRANSFERS_PRUNE_TOLERANCE_MIN else BASE_PRUNE_TOLERANCE_MIN
     if (directMin > segmentDurationMin + tolerance) return false
+    val maxSlowerMeters = if (mode == AccessMode.WALK) MAX_SLOWER_DIRECT_WALK_METERS else MAX_SLOWER_DIRECT_BIKE_METERS
+    if (directMin > segmentDurationMin && directMeters > maxSlowerMeters) return false
     val wastefulWalkRemains = existingWalkMeters >= directMeters / 2
     val fastLimit = if (mode == AccessMode.WALK) FAST_WALK_MAX_METERS else MAX_DIRECT_BIKE_METERS
     val clearlyFasterDirect = directMin <= segmentDurationMin - CLEAR_TIME_SAVING_MIN && directMeters <= fastLimit
@@ -75,7 +81,11 @@ private fun Journey.withRecomputedFare(options: JourneyOptions): Journey {
     val rental = FareEstimator.rentalCents(this)
     val liveTrains = liveTrainFareCents
     return if (liveTrains != null && transitLegs.all { it.mode.isTrain }) {
-        copy(fareCents = liveTrains + rental, fareIsEstimate = rental > 0, liveTrainFareCents = null)
+        copy(
+            fareCents = liveTrains + rental,
+            fareIsEstimate = rental > 0,
+            liveTrainFareCents = liveTrains.takeIf { rental > 0 },
+        )
     } else {
         copy(fareCents = FareEstimator.estimateCents(this, options), fareIsEstimate = true)
     }
@@ -168,6 +178,7 @@ internal fun Journey.pruneWastefulAccessHops(
 
 private data class TransitLegSignature(
     val mode: TransitMode,
+    val vehicleKey: String,
     val fromKey: String,
     val toKey: String,
     val plannedDeparture: LocalDateTime,
@@ -178,8 +189,11 @@ private data class PrunedCandidate(val journey: Journey, val pruned: Boolean)
 
 internal fun Journey.transitLegSignatures(): List<Any> =
     transitLegs.takeIf { it.isNotEmpty() }?.map { leg ->
+        val vehicleKey = leg.trainNumber?.let { if (it.length == 6 && it.startsWith("30")) it.drop(2) else it }
+            ?: normalizedLineKey(leg.lineName)
         TransitLegSignature(
             mode = leg.mode,
+            vehicleKey = vehicleKey,
             fromKey = leg.from.name.stationNameKey(),
             toKey = leg.to.name.stationNameKey(),
             plannedDeparture = leg.plannedDeparture,
@@ -245,10 +259,14 @@ internal fun List<Journey>.filterShortestTravelTime(): List<Journey> {
     return filter { journey ->
         val planned = journey.plannedDurationMin()
         val actual = journey.durationMin.coerceAtLeast(1L)
+        // Credit only net in-ride/transfer delay overhead (arrival delayed more than departure),
+        // not an equal shift of both departure and arrival on a genuinely slow route.
+        val delayOverheadMin = journey.transitLegs.ifEmpty { journey.legs }
+            .sumOf { (it.arrivalDelayMin - it.departureDelayMin).coerceAtLeast(0).toLong() }
         planned <= limit ||
             actual <= limit ||
             journey.disruptions.isNotEmpty() ||
-            (journey.maxDelayMin > 0 && (actual - journey.maxDelayMin) <= limit)
+            (delayOverheadMin > 0L && (actual - delayOverheadMin) <= limit)
     }.ifEmpty { this }
 }
 
@@ -258,6 +276,19 @@ private fun Journey.strictlyDominates(
     leastWalking: Boolean,
 ): Boolean {
     if (hasSevereDisruption && !candidate.hasSevereDisruption) return false
+    if (!hasRealTime && candidate.hasRealTime) return false
+    val mySlack = minTransferSlackMin
+    val candSlack = candidate.minTransferSlackMin
+    if (mySlack != null && mySlack <= TIGHT_TRANSFER_SLACK_MIN &&
+        (candSlack == null || candSlack > mySlack)
+    ) {
+        return false
+    }
+    if (firstTransitDepartureDelayMin > candidate.firstTransitDepartureDelayMin &&
+        plannedDeparture.isBefore(candidate.plannedDeparture)
+    ) {
+        return false
+    }
     if (departure.isBefore(candidate.departure) || arrival.isAfter(candidate.arrival)) return false
     if (transfers > candidate.transfers) return false
     if (stopsNearby && maxAccessMeters() > candidate.maxAccessMeters()) return false

@@ -2,12 +2,16 @@ package nl.nanartravel.app.data.repository
 
 import java.io.IOException
 import java.time.LocalDateTime
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import nl.nanartravel.app.data.model.AccessMode
 import nl.nanartravel.app.data.model.CrowdLevel
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.model.WalkingSpeed
 import nl.nanartravel.app.data.remote.NsApiService
 import nl.nanartravel.app.data.remote.NsArrivalsResponse
 import nl.nanartravel.app.data.remote.NsDepartureDto
@@ -160,8 +164,13 @@ class LiveTransitRepositoryTest {
         }
 
         val repo = LiveTransitRepository(nsApi = fakeApi, apiKeyProvider = { "test-key" })
-        // Loads the disruptions first: otherwise they arrive in the background, at any moment.
-        runBlocking { repo.forceRefresh() }
+        // forceRefresh starts disruptions in parallel; await population before asserting disruption attachment.
+        runBlocking {
+            repo.forceRefresh()
+            withTimeout(2_000L) {
+                while (repo.activeDisruptionDetails().isEmpty()) delay(5)
+            }
+        }
         val journeys = runBlocking { repo.fetchJourneys("ut", "ehv", sampleTime, TimeMode.DEPART) }
         assertEquals(1, journeys.size)
         assertEquals(DataSourceStatus.LIVE_NS, repo.dataSourceForRoute("ut", "ehv"))
@@ -223,6 +232,11 @@ class LiveTransitRepositoryTest {
             val maxPreTransitTime: Int?,
             val maxPostTransitTime: Int?,
             val numItineraries: Int?,
+            val useRoutedTransfers: Boolean?,
+            val preTransitModes: String?,
+            val postTransitModes: String?,
+            val pedestrianSpeed: Double?,
+            val via: List<String>?,
         )
         val captured = mutableListOf<PlanTransferParams>()
         val recordingTransitous = object : TransitousApiService {
@@ -237,6 +251,11 @@ class LiveTransitRepositoryTest {
                 maxPreTransitTime: Int?,
                 maxPostTransitTime: Int?,
                 numItineraries: Int?,
+                useRoutedTransfers: Boolean?,
+                preTransitModes: String?,
+                postTransitModes: String?,
+                pedestrianSpeed: Double?,
+                via: List<String>?,
             ): TransitousPlanResponse {
                 captured += PlanTransferParams(
                     additionalTransferTime = additionalTransferTime,
@@ -244,6 +263,11 @@ class LiveTransitRepositoryTest {
                     maxPreTransitTime = maxPreTransitTime,
                     maxPostTransitTime = maxPostTransitTime,
                     numItineraries = numItineraries,
+                    useRoutedTransfers = useRoutedTransfers,
+                    preTransitModes = preTransitModes,
+                    postTransitModes = postTransitModes,
+                    pedestrianSpeed = pedestrianSpeed,
+                    via = via,
                 )
                 return TransitousPlanResponse(itineraries = emptyList())
             }
@@ -260,12 +284,14 @@ class LiveTransitRepositoryTest {
             transitousApi = recordingTransitous,
             apiKeyProvider = { "" },
         )
+        val viaStop = Station("bus_v", "Halte V", "Halte V", isBusStop = true, location = GeoPoint(52.085, 5.115), stopCode = "nl-v")
         repo.registerDynamicStation(
             Station("bus_a", "Halte A", "Halte A", isBusStop = true, location = GeoPoint(52.08, 5.11), stopCode = "nl-a"),
         )
         repo.registerDynamicStation(
             Station("bus_b", "Halte B", "Halte B", isBusStop = true, location = GeoPoint(52.09, 5.12), stopCode = "nl-b"),
         )
+        repo.registerDynamicStation(viaStop)
 
         runBlocking {
             repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions())
@@ -275,21 +301,44 @@ class LiveTransitRepositoryTest {
             repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(stopsNearby = true))
             repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(shortestTravelTime = true))
             repo.fetchJourneys("bus_a", "bus_b", sampleTime, TimeMode.DEPART, JourneyOptions(leastWalking = true))
+            repo.fetchJourneys(
+                "bus_a",
+                "bus_b",
+                sampleTime,
+                TimeMode.DEPART,
+                JourneyOptions(
+                    firstMile = AccessMode.BIKE,
+                    lastMile = AccessMode.OV_FIETS,
+                    walkingSpeed = WalkingSpeed.FAST,
+                    viaStation = viaStop,
+                ),
+            )
+            repo.fetchJourneys(
+                "bus_a",
+                "bus_b",
+                sampleTime,
+                TimeMode.DEPART,
+                JourneyOptions(walkingSpeed = WalkingSpeed.SLOW),
+            )
         }
 
         assertEquals(
             listOf(
-                PlanTransferParams(2, null, 1_500, 1_500, null),
-                PlanTransferParams(7, null, 1_500, 1_500, null),
-                PlanTransferParams(7, null, null, null, null),
-                PlanTransferParams(2, null, 1_500, 1_500, 12),
+                PlanTransferParams(2, null, 1_500, 1_500, 8, true, null, null, null, null),
+                PlanTransferParams(7, null, 1_500, 1_500, 8, true, null, null, null, null),
+                PlanTransferParams(7, null, null, null, 8, true, null, null, null, null),
+                PlanTransferParams(2, null, 1_500, 1_500, 12, true, null, null, null, null),
                 // stopsNearby tries 600s first and falls back to default (null) when empty
-                PlanTransferParams(2, null, 600, 600, null),
-                PlanTransferParams(2, null, null, null, null),
-                PlanTransferParams(2, null, 1_500, 1_500, 12),
+                PlanTransferParams(2, null, 600, 600, 8, true, null, null, null, null),
+                PlanTransferParams(2, null, null, null, 8, true, null, null, null, null),
+                PlanTransferParams(2, null, 1_500, 1_500, 12, true, null, null, null, null),
                 // leastWalking tries 600s first with 12 itineraries and falls back to default (null) when empty
-                PlanTransferParams(2, null, 600, 600, 12),
-                PlanTransferParams(2, null, null, null, 12),
+                PlanTransferParams(2, null, 600, 600, 12, true, null, null, null, null),
+                PlanTransferParams(2, null, null, null, 12, true, null, null, null, null),
+                // bike access, fast walking speed, and via station
+                PlanTransferParams(2, null, 1_500, 1_500, 8, true, "BIKE", "BIKE", 1.47, listOf("nl-v")),
+                // slow walking speed
+                PlanTransferParams(2, null, 1_500, 1_500, 8, true, null, null, 0.92, null),
             ),
             captured,
         )

@@ -48,6 +48,7 @@ data class LiquidStrings(
     val stationsSectionTitle: String,
     val clearDestination: String,
     val scheduledOnlyLabel: String,
+    val partialRealTimeLabel: String,
     val loadingVehicleRoute: String,
     val vehicleRouteUnavailable: String,
     val dismissAlertsHint: String,
@@ -84,10 +85,10 @@ private val DutchLiquidStrings = LiquidStrings(
     stopRowDesc = { station, actual, planned, delay, platform ->
         buildString {
             append(station).append(", ")
-            if (delay > 0 && planned != null) {
-                append("$actual, gepland $planned, +$delay min vertraging")
-            } else {
-                append(actual)
+            when {
+                delay > 0 && planned != null -> append("$actual, gepland $planned, +$delay min vertraging")
+                delay < 0 && planned != null -> append("$actual, gepland $planned, ${-delay} min eerder")
+                else -> append(actual)
             }
             if (!platform.isNullOrBlank()) append(", ").append(platform)
             append('.')
@@ -138,6 +139,7 @@ private val DutchLiquidStrings = LiquidStrings(
     stationsSectionTitle = "Stations & haltes",
     clearDestination = "Bestemming wissen",
     scheduledOnlyLabel = "Gepland",
+    partialRealTimeLabel = "Deels live",
     loadingVehicleRoute = "Route laden…",
     vehicleRouteUnavailable = "Halteoverzicht niet beschikbaar",
     dismissAlertsHint = "Melding verbergen",
@@ -167,10 +169,10 @@ private val EnglishLiquidStrings = LiquidStrings(
     stopRowDesc = { station, actual, planned, delay, platform ->
         buildString {
             append(station).append(", ")
-            if (delay > 0 && planned != null) {
-                append("$actual, planned $planned, +$delay min delay")
-            } else {
-                append(actual)
+            when {
+                delay > 0 && planned != null -> append("$actual, planned $planned, +$delay min delay")
+                delay < 0 && planned != null -> append("$actual, planned $planned, ${-delay} min early")
+                else -> append(actual)
             }
             if (!platform.isNullOrBlank()) append(", ").append(platform)
             append('.')
@@ -221,6 +223,7 @@ private val EnglishLiquidStrings = LiquidStrings(
     stationsSectionTitle = "Stations & stops",
     clearDestination = "Clear destination",
     scheduledOnlyLabel = "Scheduled",
+    partialRealTimeLabel = "Partially live",
     loadingVehicleRoute = "Loading route…",
     vehicleRouteUnavailable = "Route stops unavailable",
     dismissAlertsHint = "Dismiss notice",

@@ -9,6 +9,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +30,7 @@ import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
 import nl.nanartravel.app.data.planning.JourneyPlanner
+import nl.nanartravel.app.data.planning.findSameRidesAs
 import nl.nanartravel.app.data.planning.withAccessLegs
 import nl.nanartravel.app.data.repository.RecordRouteResult
 import nl.nanartravel.app.data.repository.RouteHistoryRepository
@@ -46,6 +48,8 @@ import nl.nanartravel.app.ui.common.StationSearchController
 import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.util.minuteTickerFlow
+import nl.nanartravel.app.util.nlNow
+import nl.nanartravel.app.util.pokeClockRefresh
 
 enum class PlaceSlot { HOME, WORK }
 
@@ -63,10 +67,14 @@ data class NextCommuteInfo(
     val dataSource: nl.nanartravel.app.data.repository.DataSourceStatus =
         nl.nanartravel.app.data.repository.DataSourceStatus.LIVE_NS,
 ) {
-    val delayMin: Int get() = journey.maxDelayMin
+    val delayMin: Int get() = journey.effectiveDelayMin
+    val isEarly: Boolean get() = journey.firstTransitDepartureDelayMin < 0 || delayMin < 0
     val platformChanged: Boolean get() = journey.hasPlatformChange
-    val isDisrupted: Boolean get() = isOffline || delayMin > 0 || platformChanged || disruptionTitle != null
-    val isSevere: Boolean get() = !isOffline && delayMin > 0
+    val isDisrupted: Boolean
+        get() = isOffline || journey.isCancelled || journey.hasMissedConnection ||
+            isEarly || delayMin != 0 || platformChanged || disruptionTitle != null
+    val isSevere: Boolean
+        get() = !isOffline && (journey.isCancelled || journey.hasMissedConnection || isEarly || delayMin != 0)
 }
 
 @Immutable
@@ -79,7 +87,7 @@ data class PlannerUiState(
     val timeMode: TimeMode = TimeMode.DEPART,
     /** The moment chosen in the time sheet, or null for "Nu". */
     val customDateTime: LocalDateTime? = null,
-    val queryDateTime: LocalDateTime = LocalDateTime.now(),
+    val queryDateTime: LocalDateTime = nlNow(),
     val today: LocalDate = queryDateTime.toLocalDate(),
     val options: JourneyOptions = JourneyOptions.Default,
     val canLoadEarlier: Boolean = true,
@@ -124,7 +132,7 @@ private fun Station.withLocationLabel(label: String): Station {
 class PlannerViewModel(
     private val transit: TransitRepository,
     private val savedRepo: SavedRouteRepository,
-    private val nowProvider: () -> LocalDateTime = LocalDateTime::now,
+    private val nowProvider: () -> LocalDateTime = ::nlNow,
     enableLiveTicker: Boolean = true,
     private val planner: JourneyPlanner = JourneyPlanner(transit),
     private val locationTracker: LocationTracker? = null,
@@ -161,6 +169,7 @@ class PlannerViewModel(
         val stationSearchResults: List<Station> = emptyList(),
         val isSearchingStations: Boolean = false,
         val currentLocationStation: Station? = null,
+        val replanSeq: Long = 0L,
     )
 
     private val initialStartsAtGps: Boolean =
@@ -194,6 +203,8 @@ class PlannerViewModel(
     )
     private var searchActionSeq: Long = 0L
     private var lastRecordedAtSearchSeq: Long = -1L
+    private var refreshJob: Job? = null
+    private var refreshToken: Long = 0L
 
     private val locationLabel: String
         get() = stringsFor(settings?.language?.value ?: AppLanguage.NL).currentLocation
@@ -280,8 +291,10 @@ class PlannerViewModel(
         val effectiveTime = (params.customDateTime ?: now).withSecond(0).withNano(0)
         val planKey = listOf(
             params.from.id,
+            params.from.name,
             params.from.location,
             params.to.id,
+            params.to.name,
             params.to.location,
             effectiveTime,
             nowMinute,
@@ -289,6 +302,7 @@ class PlannerViewModel(
             params.options,
             params.earlierPages,
             params.laterPages,
+            params.replanSeq,
             refreshSeq,
         )
         // Nothing can be planned from "somewhere" or while destination is blank.
@@ -345,10 +359,12 @@ class PlannerViewModel(
         val routeDisruptions = (journeys + listOfNotNull(commuteJourney)).flatMap { it.disruptions }.distinctBy { it.id }
         val routeDisruption = routeDisruptions.firstOrNull()?.title
 
-        // Prefers fresh data from results or hero commute, keeping the snapshot once the journey has left the list.
+        // Prefers fresh data from results or hero commute (matching by ID or ride sequence), keeping the snapshot once the journey has left the list.
         val selected = params.selectedJourney?.let { shown ->
             journeys.find { it.id == shown.id }
+                ?: journeys.findSameRidesAs(shown)
                 ?: commuteJourney?.takeIf { it.id == shown.id }
+                ?: listOfNotNull(commuteJourney).findSameRidesAs(shown)
                 ?: shown
         }
 
@@ -455,6 +471,15 @@ class PlannerViewModel(
         repeat(params.earlierPages) { journeys = planner.earlier(journeys, fromId, toId, params.options) + journeys }
         repeat(params.laterPages) { journeys = journeys + planner.later(journeys, fromId, toId, params.options) }
         return journeys
+            .distinctBy { it.id }
+            .sortedWith(
+                compareBy<Journey>(
+                    { it.isCancelled || it.hasMissedConnection },
+                    { it.departure },
+                    { it.arrival },
+                    { it.transfers },
+                ),
+            )
     }
 
     /** Applies a change to the search itself, which starts the Eerder/Later paging over. */
@@ -684,7 +709,11 @@ class PlannerViewModel(
     }
 
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        locationController.cancelLocating()
+        val token = ++refreshToken
+        pokeClockRefresh()
+        refreshJob = viewModelScope.launch {
             queryParams.update { it.copy(isRefreshing = true) }
             try {
                 if (queryParams.value.from.isCurrentLocation || queryParams.value.to.isCurrentLocation) {
@@ -707,8 +736,37 @@ class PlannerViewModel(
                     transit.fetchJourneys(params.from.id, params.to.id, effectiveTime, params.timeMode, params.options)
                 }
             } finally {
-                queryParams.update { it.copy(isRefreshing = false) }
+                if (refreshToken == token) {
+                    queryParams.update { it.copy(isRefreshing = false) }
+                }
             }
+        }
+    }
+
+    /** Replans immediately from the traveller's current GPS position to [destination] leaving now. */
+    fun replanFromCurrentLocation(destination: Station, onUnavailable: () -> Unit = {}) {
+        pokeClockRefresh()
+        transit.expireJourneys()
+        transit.registerDynamicStation(destination)
+        cachedPlanKey = null
+        updateSearch {
+            it.copy(
+                to = destination,
+                timeMode = TimeMode.DEPART,
+                customDateTime = null,
+                selectedJourney = null,
+                replanSeq = it.replanSeq + 1L,
+            )
+        }
+        useCurrentLocation(asOrigin = true, onUnavailable = onUnavailable)
+    }
+
+    /** Refreshes GPS position in the background when either endpoint is current location. */
+    fun refreshActiveGpsIfNeeded() {
+        val params = queryParams.value
+        if (locationTracker?.hasPermission() != true) return
+        if (params.from.isCurrentLocation || params.to.isCurrentLocation) {
+            locationController.refreshIfActive()
         }
     }
 
@@ -779,7 +837,19 @@ class PlannerViewModel(
         locationController.startAtCurrentLocation(again, onUnavailable)
 
     /** For a start that already says where to go: a reminder or a shortcut. The search is then left alone. */
-    fun skipStartAtCurrentLocation() = locationController.skipStartAtCurrentLocation()
+    fun skipStartAtCurrentLocation() {
+        locationController.skipStartAtCurrentLocation()
+        queryParams.update { current ->
+            if (current.from.awaitsPosition) {
+                current.copy(
+                    from = defaultFrom,
+                    to = if (current.to.isBlank) defaultTo else current.to,
+                )
+            } else {
+                current
+            }
+        }
+    }
 
     /** Puts a new position in whichever end of the search is the GPS position. */
     private fun applyPosition(position: Station) {
@@ -802,6 +872,7 @@ class PlannerViewModel(
      * break, refreshes GPS if used and triggers a cache-respecting live check for the displayed route.
      */
     fun onAppResumed(awayMs: Long) {
+        pokeClockRefresh()
         val params = queryParams.value
         val tracker = locationTracker?.takeIf { it.hasPermission() }
         if (tracker != null && awayMs >= NEW_START_AFTER_MS && params.selectedJourney == null && startAtLocationEnabled()) {
@@ -828,7 +899,7 @@ class PlannerViewModel(
         /** Keeps the per-second recalculation cheap, as every page is another search. */
         const val MAX_EXTRA_PAGES = 6
         const val NEW_START_AFTER_MS = 30 * 60_000L
-        const val STALE_POSITION_AFTER_MS = 2 * 60_000L
+        const val STALE_POSITION_AFTER_MS = 30_000L
         const val STALE_RESULTS_AFTER_MS = 60_000L
     }
 

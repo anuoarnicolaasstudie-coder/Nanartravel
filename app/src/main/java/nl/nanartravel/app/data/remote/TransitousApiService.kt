@@ -24,6 +24,11 @@ interface TransitousApiService {
         @Query("maxPreTransitTime") maxPreTransitTime: Int? = null,
         @Query("maxPostTransitTime") maxPostTransitTime: Int? = null,
         @Query("numItineraries") numItineraries: Int? = null,
+        @Query("useRoutedTransfers") useRoutedTransfers: Boolean? = null,
+        @Query("preTransitModes") preTransitModes: String? = null,
+        @Query("postTransitModes") postTransitModes: String? = null,
+        @Query("pedestrianSpeed") pedestrianSpeed: Double? = null,
+        @Query("via") via: List<String>? = null,
     ): TransitousPlanResponse
 
     @GET("api/v1/geocode")

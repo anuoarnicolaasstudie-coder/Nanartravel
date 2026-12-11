@@ -1,6 +1,7 @@
 package nl.nanartravel.app.data.remote
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -22,6 +23,14 @@ class CachingNsTrainInfoService(
 
     private val cache = ConcurrentHashMap<String, Entry<Any>>()
     private val inFlight = ConcurrentHashMap<String, Deferred<Any>>()
+    private val generation = AtomicLong(0L)
+
+    /** Expires dynamic live caches (journeys, vehicles, compositions, OV-fiets) while keeping static track geometry. */
+    fun expire() {
+        generation.incrementAndGet()
+        cache.keys.removeIf { !it.startsWith("track:") }
+        inFlight.keys.removeIf { !it.startsWith("track:") }
+    }
 
     override suspend fun getJourney(trainNumber: String): NsJourneyResponse =
         cached("journey:$trainNumber", JOURNEY_TTL_MS) { delegate.getJourney(trainNumber) }
@@ -46,16 +55,19 @@ class CachingNsTrainInfoService(
         val now = nowMs()
         cache[key]?.takeIf { ttlMs == Long.MAX_VALUE || now - it.fetchedAtMs < ttlMs }?.let { return it.value as T }
         inFlight[key]?.let { return it.await() as T }
+        val requestGen = generation.get()
         val created = scope.async(start = CoroutineStart.LAZY) {
             fetch().also { value ->
-                if (cache.size >= MAX_CACHE_ENTRIES) {
-                    evictExpired(nowMs())
+                if (ttlMs == Long.MAX_VALUE || generation.get() == requestGen) {
                     if (cache.size >= MAX_CACHE_ENTRIES) {
-                        val excess = cache.size - MAX_CACHE_ENTRIES + 1
-                        cache.entries.sortedBy { it.value.fetchedAtMs }.take(excess).forEach { cache.remove(it.key) }
+                        evictExpired(nowMs())
+                        if (cache.size >= MAX_CACHE_ENTRIES) {
+                            val excess = cache.size - MAX_CACHE_ENTRIES + 1
+                            cache.entries.sortedBy { it.value.fetchedAtMs }.take(excess).forEach { cache.remove(it.key) }
+                        }
                     }
+                    cache[key] = Entry(value, nowMs())
                 }
-                cache[key] = Entry(value, nowMs())
             }
         }
         created.invokeOnCompletion { inFlight.remove(key, created) }

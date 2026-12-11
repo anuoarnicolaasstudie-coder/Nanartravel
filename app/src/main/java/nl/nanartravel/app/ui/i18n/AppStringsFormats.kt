@@ -29,10 +29,11 @@ fun AppStrings.label(speed: WalkingSpeed): String = pick(speed.labelNl, speed.la
 fun AppStrings.label(appearance: AppearanceMode): String = pick(appearance.labelNl, appearance.labelEn)
 fun AppStrings.label(type: DisruptionType): String = pick(type.labelNl, type.labelEn)
 
-/** "1 u 12 min" in Dutch, "1 h 12 min" in English, "48 min" in both. */
+/** "1 u 12 min" in Dutch, "1 h 12 min" in English, "48 min" in both. Clamps negative values to "0 min". */
 fun AppStrings.duration(minutes: Long): String {
-    val hours = minutes / 60
-    val rest = minutes % 60
+    val safe = minutes.coerceAtLeast(0L)
+    val hours = safe / 60
+    val rest = safe % 60
     return if (hours > 0) "$hours $hourUnit $rest min" else "$rest min"
 }
 

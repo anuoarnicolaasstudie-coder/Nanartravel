@@ -8,6 +8,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -23,6 +24,25 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Station
+
+/** Pure fix quality gate shared by cached and fresh GPS readings; testable on JVM without Play Services. */
+internal fun isAcceptableLocationFix(
+    lat: Double,
+    lng: Double,
+    ageMs: Long,
+    accuracyMeters: Float?,
+    maxAgeMs: Long,
+    maxAccuracyMeters: Float,
+): Boolean {
+    if (!lat.isFinite() || !lng.isFinite()) return false
+    if (lat !in -90.0..90.0 || lng !in -180.0..180.0) return false
+    if (lat == 0.0 && lng == 0.0) return false
+    if (ageMs < 0L || ageMs > maxAgeMs) return false
+    if (accuracyMeters != null && (!accuracyMeters.isFinite() || accuracyMeters <= 0f || accuracyMeters > maxAccuracyMeters)) {
+        return false
+    }
+    return true
+}
 
 /**
  * Resolves the traveller's GPS coordinates via [FusedLocationProviderClient] (`PRIORITY_HIGH_ACCURACY`)
@@ -52,19 +72,24 @@ open class LocationTracker(private val context: Context?) {
 
     /**
      * The position the phone already has, without waiting for a new fix or an address, so it can show at once.
-     * Null when there is none or it is older than [maxAgeMs]: an old position is not where the traveller is.
+     * Null when there is none, it is too inaccurate, or it is older than [maxAgeMs].
      */
     @SuppressLint("MissingPermission")
     open suspend fun lastKnown(labelPrefix: String, maxAgeMs: Long = LAST_KNOWN_MAX_AGE_MS): Station? {
         if (!hasPermission() || fusedClient == null) return null
-        val last = suspendCancellableCoroutine<Location?> { cont ->
-            fusedClient.lastLocation
-                .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
-                .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+        val last = withTimeoutOrNull(LAST_KNOWN_TIMEOUT_MS) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                fusedClient.lastLocation
+                    .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
+                    .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+                    .addOnCanceledListener { if (cont.isActive) cont.resume(null) }
+            }
         } ?: return null
-        if (last.latitude == 0.0 && last.longitude == 0.0) return null
-        val ageMs = (SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos) / 1_000_000
-        if (ageMs < 0L || ageMs > maxAgeMs) return null
+        val ageMs = locationAgeMs(last)
+        val accuracy = if (last.hasAccuracy()) last.accuracy else null
+        if (!isAcceptableLocationFix(last.latitude, last.longitude, ageMs, accuracy, maxAgeMs, MAX_ACCURACY_METERS)) {
+            return null
+        }
         val point = GeoPoint(last.latitude, last.longitude)
         val knownAddress = cachedAddress?.takeIf { it.first.distanceMetersTo(point) <= ADDRESS_CACHE_METERS }?.second
         val fullTitle = if (!knownAddress.isNullOrBlank()) "$labelPrefix • $knownAddress" else labelPrefix
@@ -81,7 +106,7 @@ open class LocationTracker(private val context: Context?) {
         }
     }
 
-    /** A new fix with its address. Falls back to a recent fix under ten minutes old, never hours-old coordinates. */
+    /** A fresh fix with its address. Falls back to a recent fix under two minutes old, never stale coordinates. */
     open suspend fun refreshLocation(labelPrefix: String): Station? {
         freshLocation(labelPrefix)?.let { return it }
         lastKnown(labelPrefix, STALE_FIX_MAX_AGE_MS)?.let { return it }
@@ -96,9 +121,9 @@ open class LocationTracker(private val context: Context?) {
         if (!hasPermission() || fusedClient == null) return@withContext null
         // High accuracy first; if GPS hardware stalls indoors or in battery saver, fall back to Wi-Fi/cell fix.
         val point = withTimeoutOrNull(HIGH_ACCURACY_TIMEOUT_MS) {
-            fetchGpsPoint(fusedClient, Priority.PRIORITY_HIGH_ACCURACY)
+            fetchGpsPoint(fusedClient, Priority.PRIORITY_HIGH_ACCURACY, HIGH_ACCURACY_TIMEOUT_MS)
         } ?: withTimeoutOrNull(BALANCED_TIMEOUT_MS) {
-            fetchGpsPoint(fusedClient, Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+            fetchGpsPoint(fusedClient, Priority.PRIORITY_BALANCED_POWER_ACCURACY, BALANCED_TIMEOUT_MS)
         } ?: return@withContext null
         val addressLabel = resolveAddress(point)
         val fullTitle = if (!addressLabel.isNullOrBlank()) "$labelPrefix • $addressLabel" else labelPrefix
@@ -115,26 +140,51 @@ open class LocationTracker(private val context: Context?) {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private suspend fun fetchGpsPoint(client: FusedLocationProviderClient, priority: Int): GeoPoint? =
-        suspendCancellableCoroutine { cont ->
-            val cts = CancellationTokenSource()
-            cont.invokeOnCancellation { cts.cancel() }
-            client.getCurrentLocation(priority, cts.token)
-                .addOnSuccessListener { loc ->
-                    val valid = loc?.takeUnless { it.latitude == 0.0 && it.longitude == 0.0 }
-                    if (cont.isActive) cont.resume(valid?.let { GeoPoint(it.latitude, it.longitude) })
-                }
-                .addOnFailureListener { if (cont.isActive) cont.resume(null) }
-        }
+    private fun locationAgeMs(location: Location): Long =
+        (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
 
-    private companion object {
+    @SuppressLint("MissingPermission")
+    private suspend fun fetchGpsPoint(
+        client: FusedLocationProviderClient,
+        priority: Int,
+        durationMs: Long,
+    ): GeoPoint? = suspendCancellableCoroutine { cont ->
+        val cts = CancellationTokenSource()
+        cont.invokeOnCancellation { cts.cancel() }
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(priority)
+            .setMaxUpdateAgeMillis(FRESH_MAX_UPDATE_AGE_MS)
+            .setDurationMillis(durationMs)
+            .build()
+        client.getCurrentLocation(request, cts.token)
+            .addOnSuccessListener { loc ->
+                val valid = loc?.takeIf {
+                    isAcceptableLocationFix(
+                        lat = it.latitude,
+                        lng = it.longitude,
+                        ageMs = locationAgeMs(it),
+                        accuracyMeters = if (it.hasAccuracy()) it.accuracy else null,
+                        maxAgeMs = FRESH_FIX_MAX_AGE_MS,
+                        maxAccuracyMeters = MAX_ACCURACY_METERS,
+                    )
+                }
+                if (cont.isActive) cont.resume(valid?.let { GeoPoint(it.latitude, it.longitude) })
+            }
+            .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+            .addOnCanceledListener { if (cont.isActive) cont.resume(null) }
+    }
+
+    internal companion object {
+        const val LAST_KNOWN_TIMEOUT_MS = 2_000L
         const val LAST_KNOWN_MAX_AGE_MS = 120_000L
-        const val STALE_FIX_MAX_AGE_MS = 600_000L
+        const val STALE_FIX_MAX_AGE_MS = 120_000L
+        const val FRESH_MAX_UPDATE_AGE_MS = 15_000L
+        const val FRESH_FIX_MAX_AGE_MS = 60_000L
+        const val MAX_ACCURACY_METERS = 250f
         const val HIGH_ACCURACY_TIMEOUT_MS = 5_000L
         const val BALANCED_TIMEOUT_MS = 3_000L
         const val GEOCODE_TIMEOUT_MS = 2_500L
-        const val ADDRESS_CACHE_METERS = 50.0
+        const val ADDRESS_CACHE_METERS = 35.0
     }
 
     private suspend fun resolveAddress(point: GeoPoint): String? {

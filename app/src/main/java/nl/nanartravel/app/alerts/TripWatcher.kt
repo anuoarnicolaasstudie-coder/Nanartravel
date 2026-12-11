@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.util.nlNow
 
 /**
  * What [TripTrackingService] does for a started trip: say what the trip needs from the phone's position right now,
@@ -35,17 +36,36 @@ internal class TripWatcher(private val container: AppContainer) {
         )
     }
 
-    /** Runs until the screen goes off: times that may be old are checked once, then the trip moves every half minute. */
+    /** Runs until the screen goes off: refreshes live times periodically and moves the trip every half minute. */
     suspend fun whileScreenOn() {
-        trips.refresh()
-        val journey = trips.active.value ?: return
-        val checked = trips.memory.checkedAt
-        if (checked == null || Duration.between(checked, LocalDateTime.now()).seconds >= STALE_SECONDS) {
-            liveVersionOf(journey, container)?.let { trips.showLive(it, LocalDateTime.now()) }
-        }
         while (true) {
+            val now = nlNow()
+            val journey = trips.active.value ?: return
+            val checked = trips.memory.checkedAt
+            val staleLimitSec = staleSecondsFor(journey, now)
+            if (checked == null || Duration.between(checked, now).seconds >= staleLimitSec) {
+                container.transit.expireJourneys()
+                val live = liveVersionOf(journey, container)
+                if (live != null) {
+                    trips.showLive(live, nlNow())
+                } else {
+                    trips.refresh(nlNow())
+                }
+            } else {
+                trips.refresh(now)
+            }
             delay(SCREEN_TICK_MS)
-            trips.refresh()
+        }
+    }
+
+    private fun staleSecondsFor(journey: Journey, now: LocalDateTime): Long {
+        val nextBoarding = journey.transitLegs.firstOrNull { !it.actualDeparture.isBefore(now.minusMinutes(2)) }
+            ?.actualDeparture
+        val minutesToBoarding = nextBoarding?.let { Duration.between(now, it).toMinutes() }
+        return if (minutesToBoarding != null && minutesToBoarding <= NEAR_BOARDING_MINUTES) {
+            NEAR_BOARDING_STALE_SECONDS
+        } else {
+            STALE_SECONDS
         }
     }
 
@@ -108,6 +128,8 @@ internal class TripWatcher(private val container: AppContainer) {
         /** Fixes vaguer than this are only used to draw, never to decide a ride was missed. */
         const val MAX_ACCURACY_M = 120f
         const val CONFIRM_SECONDS = 30L
+        const val NEAR_BOARDING_MINUTES = 10L
+        const val NEAR_BOARDING_STALE_SECONDS = 60L
         const val STALE_SECONDS = 90L
         const val SCREEN_TICK_MS = 30_000L
     }

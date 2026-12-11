@@ -38,8 +38,10 @@ class StartAtLocationTest {
     private class FakeTracker(
         private val permitted: Boolean = true,
         private val last: GeoPoint? = null,
+        var refreshResult: GeoPoint? = null,
     ) : LocationTracker(null) {
         val fix = CompletableDeferred<GeoPoint?>()
+        var refreshCalls: Int = 0
 
         private fun gps(name: String, point: GeoPoint) =
             Station(Station.CURRENT_LOCATION_ID, name, name, location = point, isCurrentLocation = true)
@@ -47,7 +49,12 @@ class StartAtLocationTest {
         override fun hasPermission() = permitted
         override suspend fun lastKnown(labelPrefix: String, maxAgeMs: Long) = last?.let { gps(labelPrefix, it) }
         override suspend fun freshLocation(labelPrefix: String) = fix.await()?.let { gps("$labelPrefix • Lijnmarkt", it) }
-        override suspend fun refreshLocation(labelPrefix: String) = freshLocation(labelPrefix)
+        override suspend fun refreshLocation(labelPrefix: String): Station? {
+            refreshCalls++
+            val direct = refreshResult
+            if (direct != null) return gps("$labelPrefix • Koningin Wilhelminalaan", direct)
+            return freshLocation(labelPrefix)
+        }
     }
 
     @Before
@@ -67,7 +74,7 @@ class StartAtLocationTest {
     ).also { vm -> backgroundScope.launch(dispatcher) { vm.uiState.collect() } }
 
     @Test
-    fun theLastPositionShowsAtOnceAndAFixNearbyOnlyAddsTheAddress() = runTest {
+    fun theLastPositionShowsAtOnceAndAFreshFixKeepsFreshCoordinates() = runTest {
         val tracker = FakeTracker(last = home)
         val vm = viewModel(tracker)
 
@@ -78,8 +85,9 @@ class StartAtLocationTest {
         assertTrue("the destination starts blank", vm.uiState.value.toStation.isBlank)
         assertTrue(vm.uiState.value.journeys.isEmpty())
 
-        tracker.fix.complete(home.offsetBy(meters = 30.0, bearingDegrees = 90.0))
-        assertEquals("thirty metres is the same place", home, vm.uiState.value.fromStation.location)
+        val nearby = home.offsetBy(meters = 30.0, bearingDegrees = 90.0)
+        tracker.fix.complete(nearby)
+        assertEquals("fresh fix coordinates must not be discarded", nearby, vm.uiState.value.fromStation.location)
         assertTrue(vm.uiState.value.fromStation.name.endsWith("Lijnmarkt"))
     }
 
@@ -159,5 +167,55 @@ class StartAtLocationTest {
         assertTrue(vm.uiState.value.toStation.isBlank)
         assertEquals(null, vm.uiState.value.customDateTime)
         assertEquals(TimeMode.DEPART, vm.uiState.value.timeMode)
+    }
+
+    @Test
+    fun skipStartAtCurrentLocationClearsPendingGpsPlaceholder() = runTest {
+        val tracker = FakeTracker(last = null)
+        val vm = viewModel(tracker)
+
+        vm.startAtCurrentLocation()
+        assertTrue(vm.uiState.value.isLocating)
+        assertTrue(vm.uiState.value.fromStation.isCurrentLocation)
+
+        vm.skipStartAtCurrentLocation()
+        assertFalse(vm.uiState.value.isLocating)
+        assertEquals("ut", vm.uiState.value.fromStation.id)
+        assertEquals("ehv", vm.uiState.value.toStation.id)
+    }
+
+    @Test
+    fun onAppResumedRefreshesActiveGpsAfterThirtySeconds() = runTest {
+        val moved = home.offsetBy(meters = 354.0, bearingDegrees = 180.0)
+        val tracker = FakeTracker(last = home, refreshResult = moved)
+        val vm = viewModel(tracker)
+
+        vm.startAtCurrentLocation()
+        tracker.fix.complete(home)
+        assertEquals(home, vm.uiState.value.fromStation.location)
+
+        vm.onAppResumed(awayMs = 15_000L)
+        assertEquals(0, tracker.refreshCalls)
+        assertEquals(home, vm.uiState.value.fromStation.location)
+
+        vm.onAppResumed(awayMs = 35_000L)
+        assertEquals(1, tracker.refreshCalls)
+        assertEquals(moved, vm.uiState.value.fromStation.location)
+    }
+
+    @Test
+    fun refreshActiveGpsIfNeededOnlyRefreshesWhenUsingGps() = runTest {
+        val moved = home.offsetBy(meters = 200.0, bearingDegrees = 45.0)
+        val tracker = FakeTracker(last = home, refreshResult = moved)
+        val vm = viewModel(tracker)
+
+        vm.refreshActiveGpsIfNeeded()
+        assertEquals(0, tracker.refreshCalls)
+
+        vm.startAtCurrentLocation()
+        tracker.fix.complete(home)
+        vm.refreshActiveGpsIfNeeded()
+        assertEquals(1, tracker.refreshCalls)
+        assertEquals(moved, vm.uiState.value.fromStation.location)
     }
 }

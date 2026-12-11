@@ -11,6 +11,7 @@ import nl.nanartravel.app.data.repository.RouteRecommendation
 import nl.nanartravel.app.data.repository.SavedRoute
 import nl.nanartravel.app.ui.i18n.DutchStrings
 import nl.nanartravel.app.ui.i18n.EnglishStrings
+import nl.nanartravel.app.ui.i18n.liquid
 import nl.nanartravel.app.ui.saved.SavedRouteWithPreview
 import nl.nanartravel.app.ui.saved.savedRouteListIndex
 import nl.nanartravel.app.ui.saved.savedRowOffsetInList
@@ -47,6 +48,41 @@ class PlannerHelpersTest {
 
         val delayed = NextCommuteInfo(route, journey, t, disruptionTitle = null, isOffline = false)
         assertEquals(EnglishStrings.delayOnRoute(5), commuteStatusText(delayed, EnglishStrings))
+    }
+
+    @Test
+    fun commuteStatusSurfacesEarlyCancelledMissedAndScheduledOnly() {
+        val ut = Station("ut", "Utrecht Centraal", "Utrecht")
+        val ehv = Station("ehv", "Eindhoven Centraal", "Eindhoven")
+        val std = Station("std", "Sittard", "Sittard")
+        val t = LocalDateTime.of(2026, 11, 14, 9, 0)
+        val route = SavedRoute(1L, ut, ehv, pinned = true, platformAlerts = false)
+
+        val earlyLeg = JourneyLeg("b1", TransitMode.BUS, Operator.UOV, "Bus 29", "Science Park", ut, ehv, t, t.plusMinutes(20), departureDelayMin = -3, arrivalDelayMin = -3)
+        val earlyInfo = NextCommuteInfo(route, Journey("j-early", ut, ehv, listOf(earlyLeg)), t.minusMinutes(3), disruptionTitle = null)
+        assertEquals(EnglishStrings.earlyOnRoute(-3), commuteStatusText(earlyInfo, EnglishStrings))
+        assertTrue(earlyInfo.isDisrupted)
+        assertTrue(earlyInfo.isSevere)
+
+        val earlyPlatformLeg = earlyLeg.copy(departurePlatform = "B2", plannedDeparturePlatform = "B1")
+        val earlyPlatformInfo = NextCommuteInfo(route, Journey("j-early-plat", ut, ehv, listOf(earlyPlatformLeg)), t.minusMinutes(3), disruptionTitle = null)
+        assertEquals(EnglishStrings.earlyAndPlatformChange(-3), commuteStatusText(earlyPlatformInfo, EnglishStrings))
+
+        val cancelledInfo = NextCommuteInfo(route, Journey("j-cancel", ut, ehv, listOf(earlyLeg.copy(departureDelayMin = 0, cancelled = true))), t, disruptionTitle = null)
+        assertEquals(EnglishStrings.cancelledLabel, commuteStatusText(cancelledInfo, EnglishStrings))
+        assertTrue(cancelledInfo.isSevere)
+
+        val missedInfo = NextCommuteInfo(route, Journey("j-missed", ut, ehv, listOf(earlyLeg.copy(departureDelayMin = 0, connectionMissed = true))), t, disruptionTitle = null)
+        assertEquals(EnglishStrings.missedConnection, commuteStatusText(missedInfo, EnglishStrings))
+        assertTrue(missedInfo.isSevere)
+
+        val scheduledLeg = earlyLeg.copy(departureDelayMin = 0, arrivalDelayMin = 0, isRealTime = false)
+        val scheduledInfo = NextCommuteInfo(route, Journey("j-sched", ut, ehv, listOf(scheduledLeg)), t, disruptionTitle = null)
+        assertEquals(EnglishStrings.liquid.scheduledOnlyLabel, commuteStatusText(scheduledInfo, EnglishStrings))
+
+        val liveLeg = JourneyLeg("t2", TransitMode.INTERCITY, Operator.NS, "IC", "Sittard", ehv, std, t.plusMinutes(25), t.plusMinutes(60), isRealTime = true)
+        val partialInfo = NextCommuteInfo(route, Journey("j-partial", ut, std, listOf(scheduledLeg, liveLeg)), t, disruptionTitle = null)
+        assertEquals(EnglishStrings.liquid.partialRealTimeLabel, commuteStatusText(partialInfo, EnglishStrings))
     }
 
     @Test

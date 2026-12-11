@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
-import java.time.LocalDate
 import nl.nanartravel.app.MainActivity
 import nl.nanartravel.app.R
 import nl.nanartravel.app.data.model.Journey
@@ -13,10 +12,34 @@ import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.duration
 import nl.nanartravel.app.ui.i18n.lineName
+import nl.nanartravel.app.ui.i18n.liquid
 import nl.nanartravel.app.ui.i18n.platformLabel
 import nl.nanartravel.app.ui.i18n.relativeDate
 import nl.nanartravel.app.ui.i18n.widget
 import nl.nanartravel.app.util.hhmm
+import nl.nanartravel.app.util.nlNow
+
+internal data class NextTripStatusDisplay(
+    val text: String,
+    val tone: WidgetTone,
+    val showWhenSmall: Boolean,
+)
+
+internal fun nextTripStatus(journey: Journey, s: AppStrings): NextTripStatusDisplay {
+    val delay = journey.effectiveDelayMin
+    val cancelled = journey.isCancelled
+    val missed = journey.hasMissedConnection
+    val hasRealTime = journey.hasRealTime
+    return when {
+        cancelled -> NextTripStatusDisplay(s.cancelledLabel, WidgetTone.RED, showWhenSmall = true)
+        missed -> NextTripStatusDisplay(s.missedConnection, WidgetTone.RED, showWhenSmall = true)
+        delay < 0 -> NextTripStatusDisplay(s.widget.delay(delay), WidgetTone.RED, showWhenSmall = true)
+        delay > MINOR_DELAY_MINUTES -> NextTripStatusDisplay(s.widget.delay(delay), WidgetTone.RED, showWhenSmall = true)
+        delay > 0 -> NextTripStatusDisplay(s.widget.delay(delay), WidgetTone.AMBER, showWhenSmall = true)
+        !hasRealTime -> NextTripStatusDisplay(s.liquid.scheduledOnlyLabel, WidgetTone.SECONDARY, showWhenSmall = true)
+        else -> NextTripStatusDisplay(s.onTime, WidgetTone.GREEN, showWhenSmall = false)
+    }
+}
 
 /** What the Next trip widget knows. */
 internal sealed interface TripState {
@@ -64,31 +87,17 @@ internal object NextTripViews {
 
     private fun fill(context: Context, s: AppStrings, theme: WidgetTheme, views: RemoteViews, journey: Journey, large: Boolean) {
         val first = journey.transitLegs.firstOrNull()
-        val today = LocalDate.now()
+        val today = nlNow().toLocalDate()
         val day = journey.departure.toLocalDate().takeIf { it != today }?.let { s.relativeDate(it, today) }
         views.setTextViewText(
             R.id.trip_times,
             if (large) "${journey.departure.hhmm()} → ${journey.arrival.hhmm()}" else journey.departure.hhmm(),
         )
-        val delay = journey.maxDelayMin
-        val cancelled = journey.isCancelled
-        val missed = journey.hasMissedConnection
-        if (cancelled || missed || delay > 0 || large) {
+        val status = nextTripStatus(journey, s)
+        if (status.showWhenSmall || large) {
             views.setViewVisibility(R.id.trip_status, View.VISIBLE)
-            val statusText = when {
-                cancelled -> s.cancelledLabel
-                missed -> s.missedConnection
-                delay > 0 -> s.widget.delay(delay)
-                else -> s.onTime
-            }
-            views.setTextViewText(R.id.trip_status, statusText)
-            theme.text(views, R.id.trip_status) {
-                when {
-                    cancelled || missed || delay > MINOR_DELAY_MINUTES -> it.red
-                    delay > 0 -> it.amber
-                    else -> it.green
-                }
-            }
+            views.setTextViewText(R.id.trip_status, status.text)
+            theme.text(views, R.id.trip_status) { it.colorFor(status.tone) }
             if (large) theme.chip(views, R.id.trip_status)
         } else {
             views.setViewVisibility(R.id.trip_status, View.GONE)

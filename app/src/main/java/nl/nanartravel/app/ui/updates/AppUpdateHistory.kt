@@ -4,6 +4,42 @@ package nl.nanartravel.app.ui.updates
 object AppUpdateHistory {
     val entries: List<AppUpdateEntry> = listOf(
         AppUpdateEntry(
+            versionCode = 55,
+            versionName = "1.0.0-alpha38",
+            headlineNl = "Live bustijden, sneller verversen & slimmere overstappen",
+            headlineEn = "Live bus times, reliable refresh & smarter transfers",
+            items = listOf(
+                UpdateItem(
+                    kind = UpdateKind.FIXED,
+                    titleNl = "Actuele tijden voor vroege en vertraagde bussen",
+                    detailNl = "Bussen en trams in heel Nederland tonen nu actuele vertrektijden, ook wanneer een bus eerder vertrekt dan gepland of al is weggereden.",
+                    titleEn = "Live times for early and delayed buses",
+                    detailEn = "Buses and trams across the Netherlands now show live updates, including when a bus leaves earlier than planned or has already departed.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.FIXED,
+                    titleNl = "Betrouwbare verversknop in je reisadvies",
+                    detailNl = "Tikken op verversen werkt voortaan direct je actuele tijden en alternatieve reizen bij, met duidelijke bevestiging op het scherm.",
+                    titleEn = "Reliable refresh button on your trip",
+                    detailEn = "Tapping refresh on a trip now updates live times and alternative plans right away, with clear confirmation on screen.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Betere alternatieven en sneller opnieuw plannen",
+                    detailNl = "De planner vindt snellere en betrouwbaardere bus- en tramoverstappen met realistische overstaptijden en ritprijzen, plus een knop 'Opnieuw plannen vanaf hier' als je een rit mist.",
+                    titleEn = "Better alternatives & quick replanning",
+                    detailEn = "Route planning finds faster, more reliable bus and tram transfers with realistic transfer times and fare estimates, plus a 'Replan from here' button if you miss a ride.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Actuelere huidige locatie, widgets & meldingen",
+                    detailNl = "Je huidige locatie blijft beter bijgewerkt terwijl je loopt, en widgets en meldingen volgen vroege of vertraagde ritten nauwkeurig.",
+                    titleEn = "Fresher current location, widgets & alerts",
+                    detailEn = "Your current location stays up to date as you walk, and widgets and alerts accurately follow early or delayed departures.",
+                ),
+            ),
+        ),
+        AppUpdateEntry(
             versionCode = 54,
             versionName = "1.0.0-alpha37",
             headlineNl = "Overzichtelijkere vastgezette routes op het startscherm",

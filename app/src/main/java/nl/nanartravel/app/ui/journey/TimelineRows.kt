@@ -89,7 +89,7 @@ internal fun StopRowView(
     val rowDesc = ls.stopRowDesc(
         row.station.name,
         row.actualTime.hhmm(),
-        row.plannedTime.hhmm().takeIf { row.delayMin > 0 },
+        row.plannedTime.hhmm().takeIf { row.delayMin != 0 },
         row.delayMin,
         platformDesc,
     )
@@ -97,7 +97,7 @@ internal fun StopRowView(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = if (row.delayMin > 0) 52.dp else 40.dp)
+            .defaultMinSize(minHeight = if (row.delayMin != 0) 52.dp else 40.dp)
             .timelineRail(
                 railAbove = row.railAbove,
                 railBelow = row.railBelow,
@@ -390,7 +390,7 @@ private fun StackedTimeCell(
         modifier = Modifier.width(TimelineTimeWidth),
         horizontalAlignment = Alignment.End,
     ) {
-        if (delayMin > 0) {
+        if (delayMin != 0) {
             Text(
                 text = planned.hhmm(),
                 style = MaterialTheme.typography.labelSmall.tabular(),

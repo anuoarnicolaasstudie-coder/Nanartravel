@@ -5,8 +5,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import nl.nanartravel.app.AppContainer
 import nl.nanartravel.app.data.model.GeoPoint
 import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TimeMode
+import nl.nanartravel.app.data.planning.isSameRideAs
 import nl.nanartravel.app.ui.i18n.stringsFor
 
 /**
@@ -25,8 +27,9 @@ internal object TripReplanner {
         container: AppContainer,
     ): Journey? = withTimeoutOrNull(TIMEOUT_MS) {
         val transit = container.transit
-        // By id: after a refresh the journey holds a newer copy of the same ride.
-        val previous = journey.transitLegs.getOrNull(journey.transitLegs.indexOfFirst { it.tripId == miss.leg.tripId } - 1)
+        // By ride match (or tripId): after a refresh the journey holds a newer copy of the same ride.
+        val missIndex = journey.transitLegs.indexOfFirst { it.isSameRideAs(miss.leg) || it.tripId == miss.leg.tripId }
+        val previous = journey.transitLegs.getOrNull(missIndex - 1)
         val (origin, at) = if (miss.kind == MissKind.ON_PREVIOUS_RIDE && previous != null) {
             previous.to to maxOf(now, previous.actualArrival)
         } else {
@@ -34,10 +37,14 @@ internal object TripReplanner {
         }
         listOf(origin, journey.to).filter { transit.station(it.id) == null || it.isCurrentLocation }
             .forEach(transit::registerDynamicStation)
-        val candidates = container.planner.fetch(origin.id, journey.to.id, at, TimeMode.DEPART)
+        transit.expireJourneys()
+        val options = JourneyOptions(walkingSpeed = container.settings.defaultWalkingSpeed.value)
+        val candidates = container.planner.fetch(origin.id, journey.to.id, at, TimeMode.DEPART, options, now = now)
             .filter { candidate ->
                 // Not the ride that was just missed, and nothing that has left already.
-                candidate.transitLegs.none { it.tripId == miss.leg.tripId } && !candidate.departure.isBefore(now)
+                candidate.transitLegs.none { it.isSameRideAs(miss.leg) || it.tripId == miss.leg.tripId } &&
+                    !candidate.isDeparted(now) &&
+                    !candidate.departure.isBefore(now)
             }
         candidates.firstOrNull { !it.isCancelled && !it.hasMissedConnection } ?: candidates.firstOrNull()
     }

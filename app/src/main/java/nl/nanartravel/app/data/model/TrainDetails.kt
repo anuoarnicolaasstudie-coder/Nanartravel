@@ -4,6 +4,7 @@ import java.time.LocalDateTime
 import nl.nanartravel.app.data.remote.NsApiMappers
 import nl.nanartravel.app.data.remote.NsCompositionDto
 import nl.nanartravel.app.data.remote.NsJourneyResponse
+import nl.nanartravel.app.util.delayMinutesBetween
 
 /** A stop still to come on a train's run. */
 data class UpcomingStop(
@@ -49,7 +50,7 @@ data class TrainDetails(
                     UpcomingStop(
                         name = stop.stop?.name ?: return@mapNotNull null,
                         plannedTime = planned,
-                        delayMin = java.time.Duration.between(planned, actual).toMinutes().toInt().coerceAtLeast(0),
+                        delayMin = delayMinutesBetween(planned, actual),
                         platform = event.actualTrack ?: event.plannedTrack,
                         cancelled = event.cancelled == true,
                     )

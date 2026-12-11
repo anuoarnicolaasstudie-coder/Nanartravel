@@ -57,6 +57,7 @@ import nl.nanartravel.app.data.model.TrainDetails
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
+import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.QuantizedBlurMath
 import nl.nanartravel.app.ui.motion.rememberQuantizedBlurPool
@@ -176,12 +177,39 @@ private fun DepartureExpandedDetailsContent(
                 modifier = Modifier.padding(top = 2.dp),
             )
             details.stops.forEach { stop ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val shifted = stop.delayMin != 0
+                val stopTimeColor = when {
+                    stop.cancelled -> c.textTertiary
+                    stop.delayMin < 0 || stop.delayMin > MINOR_DELAY_MINUTES -> c.delayRed
+                    stop.delayMin > 0 -> c.amber
+                    else -> c.textSecondary
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (shifted) {
+                        Text(
+                            text = stop.plannedTime.hhmm(),
+                            style = stopTimeStyle,
+                            color = c.textTertiary,
+                            textDecoration = TextDecoration.LineThrough,
+                        )
+                    }
                     Text(
                         text = stop.plannedTime.plusMinutes(stop.delayMin.toLong()).hhmm(),
                         style = stopTimeStyle,
-                        color = if (stop.delayMin > 0) c.delayRed else c.textSecondary,
+                        fontWeight = if (shifted) FontWeight.Bold else FontWeight.Normal,
+                        color = stopTimeColor,
                     )
+                    if (shifted && !stop.cancelled) {
+                        Text(
+                            text = if (stop.delayMin < 0) s.earlyShort(stop.delayMin) else "+${stop.delayMin} min",
+                            style = stopTimeStyle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = stopTimeColor,
+                        )
+                    }
                     Text(
                         text = stop.name + (stop.platform?.let { " · $it" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,

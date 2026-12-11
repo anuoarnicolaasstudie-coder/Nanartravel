@@ -1,6 +1,7 @@
 package nl.nanartravel.app.ui.departures
 
 import android.Manifest
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -36,10 +38,13 @@ import nl.nanartravel.app.ui.kit.LiquidSegmented
 import nl.nanartravel.app.ui.kit.LiquidSheetHost
 import nl.nanartravel.app.ui.kit.LiquidViewingLayout
 import nl.nanartravel.app.ui.kit.LocalLiquidSheetHost
+import nl.nanartravel.app.ui.kit.LocalLiquidSnackbar
 import nl.nanartravel.app.ui.kit.LocalTabLiquid
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.pourIn
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
+import nl.nanartravel.app.util.locationRefusedForGood
+import nl.nanartravel.app.util.openAppSettings
 
 @Stable
 private class DeparturesSheetState(showStationSearch: Boolean = false) {
@@ -77,6 +82,8 @@ fun DeparturesScreen(
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val context = LocalContext.current
+    val snackbar = LocalLiquidSnackbar.current
     val tabLiquid = LocalTabLiquid.current
     val sheetHost = LocalLiquidSheetHost.current
     val stationFacilities by produceState<StationFacilities?>(
@@ -88,6 +95,10 @@ fun DeparturesScreen(
     }
     val sheets = rememberSaveable(saver = DeparturesSheetState.Saver) { DeparturesSheetState() }
     val currentOnNearMe by rememberUpdatedState(onNearMe)
+    val currentStringsState by rememberUpdatedState(s)
+    val notifyMsg: (String) -> Unit = remember(snackbar, context) {
+        { msg -> snackbar?.show(msg, isError = true) ?: Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+    }
 
     val inPreview = LocalInspectionMode.current
     val requestNearMe: () -> Unit = if (inPreview) {
@@ -95,7 +106,16 @@ fun DeparturesScreen(
     } else {
         val launcher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions(),
-        ) { currentOnNearMe() }
+        ) { granted ->
+            if (granted.values.any { it }) {
+                currentOnNearMe()
+            } else if (context.locationRefusedForGood()) {
+                notifyMsg(currentStringsState.allowLocationInSettings)
+                context.openAppSettings()
+            } else {
+                notifyMsg(currentStringsState.locationUnavailable)
+            }
+        }
         remember(launcher) {
             {
                 launcher.launch(
@@ -108,6 +128,7 @@ fun DeparturesScreen(
     val mood = when {
         state.cancelledCount > 0 -> LivingCanvasMood.SEVERE
         state.dataSource == DataSourceStatus.OFFLINE ||
+            state.earlyCount > 0 ||
             state.platformChangeCount > 0 ||
             state.delayedCount > 0 ||
             state.activeDisruptions.isNotEmpty() -> LivingCanvasMood.WARNING

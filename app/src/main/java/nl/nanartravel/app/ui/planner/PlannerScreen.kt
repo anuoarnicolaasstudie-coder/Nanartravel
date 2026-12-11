@@ -160,6 +160,7 @@ fun PlannerScreen(
     tripControls: JourneyTripControls = JourneyTripControls(),
     onRefresh: (() -> Unit)? = null,
     onUseCurrentLocation: (Boolean) -> Unit = {},
+    onReplanFromCurrentLocation: (Station) -> Unit = {},
     onSearchStations: (String) -> Unit = {},
     onSetPlace: (PlaceSlot, Station, String?) -> Unit = { _, _, _ -> },
     onAddExtraPlace: (Station, String?) -> Unit = { _, _ -> },
@@ -176,6 +177,7 @@ fun PlannerScreen(
     val listState = rememberLazyListState()
     val sheets = rememberSaveable(saver = PlannerSheetState.Saver) { PlannerSheetState() }
     var pendingGpsAsOrigin by remember { mutableStateOf(true) }
+    var pendingReplanDest by remember { mutableStateOf<Station?>(null) }
 
     val notifyMsg: (String) -> Unit = remember(snackbar, context) {
         { msg -> snackbar?.show(msg, isError = true) ?: Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
@@ -183,17 +185,24 @@ fun PlannerScreen(
     val currentState by rememberUpdatedState(state)
     val currentStringsState by rememberUpdatedState(s)
     val currentOnUseCurrentLocation by rememberUpdatedState(onUseCurrentLocation)
+    val currentOnReplanFromCurrentLocation by rememberUpdatedState(onReplanFromCurrentLocation)
     val currentOnSelectJourney by rememberUpdatedState(onSelectJourney)
     val currentOnSelectFrom by rememberUpdatedState(onSelectFrom)
     val currentOnSelectTo by rememberUpdatedState(onSelectTo)
-    val requestCurrentLocation: (Boolean) -> Unit = if (LocalInspectionMode.current) {
-        remember { { _ -> } }
+    val (requestCurrentLocation, requestReplanFromHere) = if (LocalInspectionMode.current) {
+        remember { Pair({ _: Boolean -> }, { _: Station -> }) }
     } else {
         val launcher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestMultiplePermissions(),
         ) { granted ->
+            val replanDest = pendingReplanDest
+            pendingReplanDest = null
             if (granted.values.any { it }) {
-                currentOnUseCurrentLocation(pendingGpsAsOrigin)
+                if (replanDest != null) {
+                    currentOnReplanFromCurrentLocation(replanDest)
+                } else {
+                    currentOnUseCurrentLocation(pendingGpsAsOrigin)
+                }
             } else if (context.locationRefusedForGood()) {
                 notifyMsg(currentStringsState.allowLocationInSettings)
                 context.openAppSettings()
@@ -202,12 +211,21 @@ fun PlannerScreen(
             }
         }
         remember(launcher) {
-            { asOrigin: Boolean ->
-                pendingGpsAsOrigin = asOrigin
-                launcher.launch(
-                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                )
-            }
+            Pair(
+                { asOrigin: Boolean ->
+                    pendingReplanDest = null
+                    pendingGpsAsOrigin = asOrigin
+                    launcher.launch(
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    )
+                },
+                { destination: Station ->
+                    pendingReplanDest = destination
+                    launcher.launch(
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    )
+                },
+            )
         }
     }
 
@@ -523,6 +541,7 @@ fun PlannerScreen(
                 JourneyOptionCard(
                     journey = journey,
                     onClick = onCardClick,
+                    isDeparted = state.customDateTime == null && journey.isDeparted(state.queryDateTime),
                     modifier = Modifier
                         .captureBounds(bounds)
                         .morphSource(originKey)
@@ -555,6 +574,8 @@ fun PlannerScreen(
         onSetPlace = onSetPlace,
         onAddExtraPlace = onAddExtraPlace,
         requestCurrentLocation = requestCurrentLocation,
+        onRefreshList = onRefresh,
+        onReplanFromCurrentLocation = requestReplanFromHere,
     )
 }
 
@@ -574,6 +595,8 @@ private fun PlannerSheetsHost(
     onSetPlace: (PlaceSlot, Station, String?) -> Unit,
     onAddExtraPlace: (Station, String?) -> Unit,
     requestCurrentLocation: (Boolean) -> Unit,
+    onRefreshList: (() -> Unit)?,
+    onReplanFromCurrentLocation: (Station) -> Unit,
 ) {
     val c = NanarDesign.colors
     val s = currentStrings
@@ -603,6 +626,9 @@ private fun PlannerSheetsHost(
                 onResetTimeNow(TimeMode.DEPART)
                 onDismissJourney()
             },
+            journeyOptions = state.options,
+            onRefreshList = onRefreshList,
+            onReplanFromCurrentLocation = onReplanFromCurrentLocation,
         )
     }
     if (sheets.showTimeSheet) {

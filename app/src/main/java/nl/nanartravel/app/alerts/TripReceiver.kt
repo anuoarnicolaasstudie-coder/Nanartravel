@@ -3,9 +3,9 @@ package nl.nanartravel.app.alerts
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.NanartravelApplication
+import nl.nanartravel.app.util.nlNow
 
 /** Updates a started trip at each step change (with live times when they come in quickly), stops it, or switches it. */
 class TripReceiver : BroadcastReceiver() {
@@ -23,8 +23,8 @@ class TripReceiver : BroadcastReceiver() {
                     try {
                         // Asked for by hand: the source is asked again, whatever the cache holds.
                         container.transit.expireJourneys()
-                        val live = liveVersionOf(journey, container)
-                        if (live != null) trips.showLive(live, LocalDateTime.now()) else trips.refresh()
+                        val live = liveVersionOf(journey, container, timeoutMs = INTERACTIVE_LIVE_CHECK_TIMEOUT_MS)
+                        if (live != null) trips.showLive(live, nlNow()) else trips.refresh(nlNow())
                     } finally {
                         pending.finish()
                     }
@@ -35,8 +35,9 @@ class TripReceiver : BroadcastReceiver() {
                 val pending = goAsync()
                 container.appScope.launch {
                     try {
+                        container.transit.expireJourneys()
                         val live = liveVersionOf(journey, container)
-                        val now = LocalDateTime.now()
+                        val now = nlNow()
                         if (live != null) trips.showLive(live, now) else trips.show(journey, now)
                     } finally {
                         pending.finish()

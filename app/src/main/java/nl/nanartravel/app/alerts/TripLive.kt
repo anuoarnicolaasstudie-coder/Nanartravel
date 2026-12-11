@@ -10,6 +10,7 @@ import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.TransitMode
 import nl.nanartravel.app.ui.kit.MINOR_DELAY_MINUTES
 import nl.nanartravel.app.ui.i18n.AppStrings
+import nl.nanartravel.app.ui.i18n.liquid
 import nl.nanartravel.app.ui.i18n.tripLive
 import nl.nanartravel.app.util.hhmm
 
@@ -44,6 +45,8 @@ class TripActions(
 
 class TripLiveContent(val title: CharSequence, val text: CharSequence, val status: CharSequence)
 
+internal data class TripLiveStatus(val label: String, val style: Int)
+
 internal object TripLiveTexts {
     fun of(live: TripLive, s: AppStrings): TripLiveContent {
         val base = TripNotificationTexts.of(live.journey, live.step, s)
@@ -53,17 +56,26 @@ internal object TripLiveTexts {
         return TripLiveContent(base.title, text, status(live.journey, s, live.checkedAt))
     }
 
+    /** Pure status label + Android semantic style so JVM tests can verify early, delayed, cancelled, missed, and scheduled states. */
+    fun statusDescriptor(journey: Journey, s: AppStrings): TripLiveStatus {
+        val delay = journey.effectiveDelayMin
+        return when {
+            journey.isCancelled -> TripLiveStatus(s.cancelledLabel, NotificationCompat.SEMANTIC_STYLE_DANGER)
+            journey.hasMissedConnection -> TripLiveStatus(s.missedConnection, NotificationCompat.SEMANTIC_STYLE_DANGER)
+            delay < 0 -> TripLiveStatus(s.tripLive.delay(delay), NotificationCompat.SEMANTIC_STYLE_DANGER)
+            delay > MINOR_DELAY_MINUTES -> TripLiveStatus(s.tripLive.delay(delay), NotificationCompat.SEMANTIC_STYLE_DANGER)
+            delay > 0 -> TripLiveStatus(s.tripLive.delay(delay), NotificationCompat.SEMANTIC_STYLE_CAUTION)
+            !journey.hasRealTime -> TripLiveStatus(s.liquid.scheduledOnlyLabel, NotificationCompat.SEMANTIC_STYLE_CAUTION)
+            else -> TripLiveStatus(s.onTime, NotificationCompat.SEMANTIC_STYLE_SAFE)
+        }
+    }
+
     /**
      * "Arrive 17:05 · On time · ↻ 16:41": the state in the Android 17 semantic colours (safe, caution or danger), and
      * when the times were last checked, so the traveller can tell fresh times from old ones.
      */
     fun status(journey: Journey, s: AppStrings, checkedAt: LocalDateTime?): CharSequence {
-        val delay = journey.maxDelayMin
-        val (label, style) = when {
-            delay <= 0 -> s.onTime to NotificationCompat.SEMANTIC_STYLE_SAFE
-            delay <= MINOR_DELAY_MINUTES -> s.tripLive.delay(delay) to NotificationCompat.SEMANTIC_STYLE_CAUTION
-            else -> s.tripLive.delay(delay) to NotificationCompat.SEMANTIC_STYLE_DANGER
-        }
+        val (label, style) = statusDescriptor(journey, s)
         return SpannableStringBuilder()
             .append(s.tripLive.arriveAt(journey.arrival.hhmm()))
             .append(" · ")

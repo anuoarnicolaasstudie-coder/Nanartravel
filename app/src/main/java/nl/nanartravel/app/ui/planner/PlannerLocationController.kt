@@ -91,10 +91,18 @@ internal class PlannerLocationController(
     /** For a start that already says where to go: a reminder or a shortcut. The search is then left alone. */
     fun skipStartAtCurrentLocation() {
         startedAtLocation = true
+        cancelLocating()
+    }
+
+    fun cancelLocating() {
+        locatingJob?.cancel()
+        locatingJob = null
     }
 
     fun refreshIfActive() {
         val tracker = locationTracker ?: return
+        val (from, to) = currentEnds()
+        if (!from.isCurrentLocation && !to.isCurrentLocation) return
         if (isLocating) return
         val label = locationLabel()
         locatingJob = scope.launch { tracker.refreshLocation(label)?.let(onApplyPosition) }
@@ -124,7 +132,14 @@ internal class PlannerLocationController(
             if (quick != null) onApplyPosition(quick)
             val fresh = tracker.freshLocation(label)
             when {
-                fresh != null -> onApplyPosition(if (fresh.isNear(quick)) fresh.copy(location = quick?.location) else fresh)
+                fresh != null -> {
+                    val merged = if (quick != null && fresh.isNear(quick) && !fresh.name.contains(" • ") && quick.name.contains(" • ")) {
+                        fresh.copy(name = quick.name, shortName = quick.shortName)
+                    } else {
+                        fresh
+                    }
+                    onApplyPosition(merged)
+                }
                 quick == null -> {
                     onRestoreFallback(beforeFrom, beforeTo, clearDestination)
                     onUnavailable()
@@ -140,6 +155,6 @@ internal class PlannerLocationController(
     }
 
     private companion object {
-        const val SAME_PLACE_METERS = 100.0
+        const val SAME_PLACE_METERS = 45.0
     }
 }

@@ -1,22 +1,26 @@
 package nl.nanartravel.app.data.planning
 
+import java.time.Duration
 import kotlin.math.min
 import kotlin.math.roundToInt
 import nl.nanartravel.app.data.model.AccessMode
 import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.model.JourneyLeg
-import nl.nanartravel.app.data.model.TransitMode
 
 /**
  * Estimates a single second-class fare without discount. The figures follow the shape of the Dutch
- * tariffs (one rail ticket per journey with a degressive price per kilometre, buses a boarding fee plus a
- * rate per kilometre), but they are not an official price list.
+ * tariffs (one rail ticket per journey with a degressive price per kilometre, buses/trams/metros a
+ * boarding fee once per continuous transfer chain within 35 min plus a rate per kilometre), but
+ * they are not an official price list.
  */
 object FareEstimator {
     private const val RAIL_BASE_CENTS = 150
     private const val BUS_BASE_CENTS = 108
     private const val BUS_CENTS_PER_KM = 20.0
     private const val OV_FIETS_RENTAL_CENTS = 485
+
+    /** Dutch OVpay / OV-chipkaart transfer window where BTM basistarief is not charged again. */
+    private const val BTM_TRANSFER_WINDOW_MINUTES = 35L
 
     /** Tracks and roads are longer than the straight line between two stations. */
     private const val ROUTE_FACTOR = 1.15
@@ -43,7 +47,7 @@ object FareEstimator {
         val points = listOfNotNull(leg.from.location) + leg.path + listOfNotNull(leg.to.location)
         if (leg.from.location == null || leg.to.location == null) {
             val speed = if (leg.mode.isTrain) RAIL_KM_PER_MINUTE else BUS_KM_PER_MINUTE
-            return leg.durationMin * speed
+            return leg.durationMin.coerceAtLeast(1L) * speed
         }
         val meters = points.zipWithNext { a, b -> a.distanceMetersTo(b) }.sum()
         return meters / 1000 * ROUTE_FACTOR
@@ -55,11 +59,24 @@ object FareEstimator {
 
     fun transitFareCents(journey: Journey, options: nl.nanartravel.app.data.model.JourneyOptions = nl.nanartravel.app.data.model.JourneyOptions.Default): Int {
         val liveTrains = journey.liveTrainFareCents
-        val estimated = journey.transitLegs.filterNot { liveTrains != null && it.mode.isTrain }
-        val (local, rail) = estimated.partition { !it.mode.isTrain }
-        val rawRailCents = if (rail.isEmpty()) 0 else railFareCents(rail.sumOf(::legKilometers))
+        val transit = journey.transitLegs
+        val estimatedRail = transit.filter { it.mode.isTrain && liveTrains == null }
+        val rawRailCents = if (estimatedRail.isEmpty()) 0 else railFareCents(estimatedRail.sumOf(::legKilometers))
         val railCents = (rawRailCents * options.travelClass.multiplier * options.discount.multiplier).roundToInt()
-        val localCents = local.sumOf { BUS_BASE_CENTS + (legKilometers(it) * BUS_CENTS_PER_KM).roundToInt() }
+        var localCents = 0
+        var prevLocal: JourneyLeg? = null
+        for (leg in transit) {
+            if (leg.mode.isTrain) {
+                // Checking into rail breaks the continuous BTM transfer chain.
+                prevLocal = null
+                continue
+            }
+            val continuousTransfer = prevLocal != null &&
+                Duration.between(prevLocal.plannedArrival, leg.plannedDeparture).toMinutes() in 0..BTM_TRANSFER_WINDOW_MINUTES
+            val baseFee = if (continuousTransfer) 0 else BUS_BASE_CENTS
+            localCents += baseFee + (legKilometers(leg) * BUS_CENTS_PER_KM).roundToInt()
+            prevLocal = leg
+        }
         return railCents + localCents + (liveTrains ?: 0)
     }
 

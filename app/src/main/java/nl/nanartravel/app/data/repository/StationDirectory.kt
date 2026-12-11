@@ -125,13 +125,15 @@ internal class StationDirectory(
             language = "nl",
             place = "${position.lat},${position.lng}",
             placeBias = SEARCH_BIAS,
-        ).firstOrNull { result ->
+        ).filter { result ->
             val modes = result.modes.orEmpty().map { it.uppercase() }
             val lat = result.lat
             val lon = result.lon
             result.type.equals("STOP", ignoreCase = true) && !result.id.isNullOrBlank() &&
-                modes.any { it == "BUS" || it == "TRAM" || it == "COACH" } &&
+                modes.any { it == "BUS" || it == "TRAM" || it == "COACH" || it == "SUBWAY" || it == "METRO" } &&
                 lat != null && lon != null && position.distanceMetersTo(GeoPoint(lat, lon)) <= SAME_STOP_METERS
+        }.minByOrNull { result ->
+            position.distanceMetersTo(GeoPoint(result.lat!!, result.lon!!))
         }
         return match?.id?.also { resolvedStopCodes[station.id] = it }
     }

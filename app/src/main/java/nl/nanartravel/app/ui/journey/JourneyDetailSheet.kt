@@ -1,5 +1,7 @@
 package nl.nanartravel.app.ui.journey
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,13 +15,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -31,23 +39,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.Duration
 import java.time.LocalDateTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.data.model.Journey
+import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
+import nl.nanartravel.app.ui.design.CardShape
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.nanarScreenCanvas
@@ -60,9 +74,11 @@ import nl.nanartravel.app.ui.kit.LiquidEdgeBlur
 import nl.nanartravel.app.ui.kit.LiquidPage
 import nl.nanartravel.app.ui.kit.LiquidPopover
 import nl.nanartravel.app.ui.kit.LiquidPopoverPlacement
+import nl.nanartravel.app.ui.kit.LiquidSnackbar
 import nl.nanartravel.app.ui.kit.LocalLiquidSheetDismiss
 import nl.nanartravel.app.ui.kit.LocalSheetLiquid
 import nl.nanartravel.app.ui.kit.rememberLiquidPopoverHostState
+import nl.nanartravel.app.ui.kit.rememberLiquidSnackbarState
 import nl.nanartravel.app.ui.liquid.LocalLiquidLight
 import nl.nanartravel.app.ui.liquid.liquefiable
 import nl.nanartravel.app.ui.liquid.rememberLiquidState
@@ -74,10 +90,29 @@ import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.perform
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.trips.JourneyTripControls
+import nl.nanartravel.app.util.nlNow
+import nl.nanartravel.app.util.pokeClockRefresh
 
 private const val LIVE_VEHICLE_REFRESH_MS = 15_000L
+private const val AUTO_REFRESH_MS = 45_000L
+private const val AUTO_REFRESH_LOW_POWER_MS = 90_000L
 
 private data class JourneyMapRequest(val legIndex: Int?, val origin: Rect? = null)
+
+internal data class RefreshedJourneyEntry(
+    val refreshed: Journey,
+    val baseAtRefresh: Journey,
+)
+
+internal fun resolveDisplayedJourney(
+    base: Journey,
+    running: Journey?,
+    refreshedEntry: RefreshedJourneyEntry?,
+): Journey = when {
+    running != null && running.id == base.id -> running
+    refreshedEntry != null && refreshedEntry.baseAtRefresh == base -> refreshedEntry.refreshed
+    else -> base
+}
 
 @Composable
 fun JourneyDetailSheet(
@@ -91,30 +126,53 @@ fun JourneyDetailSheet(
     initialExpandedLegIndex: Int? = null,
     journeys: List<Journey> = listOf(journey),
     onSelectJourney: ((Journey) -> Unit)? = null,
+    journeyOptions: JourneyOptions = JourneyOptions.Default,
+    onRefreshList: (() -> Unit)? = null,
+    onReplanFromCurrentLocation: ((Station) -> Unit)? = null,
 ) {
     val s = currentStrings
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val envelope = LocalEnvelopeHaptics.current
     val pageJourneys = remember(journeys, journey) {
-        if (journeys.any { it.id == journey.id }) journeys else listOf(journey)
+        val distinct = journeys.distinctBy { it.id }
+        if (distinct.any { it.id == journey.id }) distinct else listOf(journey)
     }
-    val initialIndex = remember(pageJourneys) {
+    val pageIds = remember(pageJourneys) { pageJourneys.map { it.id } }
+    val initialIndex = remember {
         pageJourneys.indexOfFirst { it.id == journey.id }.coerceAtLeast(0)
     }
     val pagerState = rememberPagerState(initialPage = initialIndex) { pageJourneys.size }
-    var previousSettled by remember(pageJourneys) { mutableIntStateOf(initialIndex) }
-    var previousReported by remember(pageJourneys) { mutableIntStateOf(initialIndex) }
-    LaunchedEffect(journey.id, pageJourneys) {
-        val target = pageJourneys.indexOfFirst { it.id == journey.id }
-        if (target >= 0 && target != pagerState.currentPage && target != pagerState.targetPage) {
-            previousSettled = target
-            previousReported = target
-            pagerState.scrollToPage(target)
+    var previousSettled by remember { mutableIntStateOf(initialIndex) }
+    var previousReported by remember { mutableIntStateOf(initialIndex) }
+    var syncedPageIds by remember { mutableStateOf(pageIds) }
+    var syncingPage by remember { mutableStateOf(false) }
+
+    LaunchedEffect(journey.id, pageIds) {
+        val target = pageIds.indexOf(journey.id)
+        val listChanged = syncedPageIds != pageIds
+        if (target >= 0) {
+            syncingPage = true
+            try {
+                previousSettled = target
+                previousReported = target
+                val needsScroll = if (listChanged) {
+                    target != pagerState.currentPage
+                } else {
+                    target != pagerState.currentPage && target != pagerState.targetPage
+                }
+                if (needsScroll) pagerState.scrollToPage(target)
+            } finally {
+                syncedPageIds = pageIds
+                syncingPage = false
+            }
+        } else {
+            syncedPageIds = pageIds
         }
     }
     LaunchedEffect(pagerState, pageJourneys) {
         snapshotFlow { pagerState.targetPage }.collect { page ->
+            if (syncingPage || syncedPageIds != pageIds) return@collect
             if (page != previousReported && page in pageJourneys.indices) {
                 previousReported = page
                 onSelectJourney?.invoke(pageJourneys[page])
@@ -123,6 +181,7 @@ fun JourneyDetailSheet(
     }
     LaunchedEffect(pagerState, pageJourneys) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
+            if (syncingPage || syncedPageIds != pageIds) return@collect
             if (page != previousSettled && page in pageJourneys.indices) {
                 previousSettled = page
                 envelope?.perform(NanarHaptic.Step) ?: haptics.perform(NanarHaptic.Step)
@@ -131,18 +190,50 @@ fun JourneyDetailSheet(
     }
     val activeBase = pageJourneys.getOrElse(pagerState.currentPage) { journey }
     val running = tripControls.activeJourney
-    val refreshedById = remember { mutableStateMapOf<String, Journey>() }
-    val shown = running?.takeIf { it.id == activeBase.id } ?: refreshedById[activeBase.id] ?: activeBase
+    val refreshedById = remember { mutableStateMapOf<String, RefreshedJourneyEntry>() }
+    val effectivePageJourneys = pageJourneys.map { base ->
+        resolveDisplayedJourney(base, running, refreshedById[base.id])
+    }
+    val shown = resolveDisplayedJourney(activeBase, running, refreshedById[activeBase.id])
+    val currentShown by rememberUpdatedState(shown)
+    val currentActiveBase by rememberUpdatedState(activeBase)
+    val pageSnackbar = rememberLiquidSnackbarState()
     var refreshing by remember { mutableStateOf(false) }
-    val onRefresh: (() -> Unit)? = remember(tripControls.refreshJourney, shown, scope) {
+    var liveNow by remember { mutableStateOf(nlNow()) }
+    val onRefresh: (() -> Unit)? = remember(tripControls.refreshJourney, shown, activeBase, journeyOptions, onRefreshList, scope, s) {
         tripControls.refreshJourney?.let { fetch ->
             {
                 if (!refreshing) {
                     val target = shown
+                    val baseSnapshot = activeBase
                     scope.launch {
                         refreshing = true
+                        pokeClockRefresh()
+                        liveNow = nlNow()
                         try {
-                            fetch(target)?.let { refreshedById[target.id] = it }
+                            val updated = fetch(target, journeyOptions)
+                            onRefreshList?.invoke()
+                            val finishedNow = nlNow()
+                            liveNow = finishedNow
+                            if (updated != null) {
+                                refreshedById[target.id] = RefreshedJourneyEntry(updated, baseSnapshot)
+                                val departed = updated.isDeparted(finishedNow)
+                                pageSnackbar.show(
+                                    message = if (departed) s.alreadyDepartedLabel else s.liveTimesUpdated,
+                                    isError = departed,
+                                )
+                            } else {
+                                val departed = target.isDeparted(finishedNow)
+                                pageSnackbar.show(
+                                    message = if (departed) s.alreadyDepartedLabel else s.refreshFailedShort,
+                                    isError = true,
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            onRefreshList?.invoke()
+                            pageSnackbar.show(s.refreshFailedShort, isError = true)
                         } finally {
                             refreshing = false
                         }
@@ -155,7 +246,6 @@ fun JourneyDetailSheet(
     var reminderPanelOpen by remember { mutableStateOf(false) }
     var reminderAnchor by remember { mutableStateOf<Rect?>(null) }
     var mapRequest by remember { mutableStateOf<JourneyMapRequest?>(null) }
-    var liveNow by remember { mutableStateOf(LocalDateTime.now()) }
 
     val mapJourney by produceState(
         initialValue = shown,
@@ -187,6 +277,28 @@ fun JourneyDetailSheet(
         )
     }
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
+    LaunchedEffect(shown.id, tripControls.refreshJourney, journeyOptions, lowPower) {
+        val fetch = tripControls.refreshJourney ?: return@LaunchedEffect
+        val intervalMs = if (lowPower) AUTO_REFRESH_LOW_POWER_MS else AUTO_REFRESH_MS
+        while (true) {
+            delay(intervalMs)
+            val now = nlNow()
+            liveNow = now
+            val target = currentShown
+            val baseSnapshot = currentActiveBase
+            if (now.isAfter(target.arrival)) break
+            if (refreshing) continue
+            try {
+                fetch(target, journeyOptions)?.let { updated ->
+                    refreshedById[target.id] = RefreshedJourneyEntry(updated, baseSnapshot)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Silent background refresh; manual refresh surfaces errors.
+            }
+        }
+    }
     val liveVehicles by produceState(
         initialValue = emptyList<LiveVehicleMarker>(),
         key1 = mapJourney,
@@ -195,7 +307,7 @@ fun JourneyDetailSheet(
     ) {
         val intervalMs = if (lowPower) LIVE_VEHICLE_REFRESH_MS * 2 else LIVE_VEHICLE_REFRESH_MS
         while (true) {
-            val now = LocalDateTime.now()
+            val now = nlNow()
             if (Duration.between(liveNow, now).abs().seconds >= 5L) liveNow = now
             val fixes = tripControls.loadVehicles
                 ?.takeIf { tracksLiveTrains(shown, now) }
@@ -291,7 +403,7 @@ fun JourneyDetailSheet(
                     modifier = Modifier.fillMaxSize(),
                 ) { pageIndex ->
                     val base = pageJourneys[pageIndex]
-                    val pageShown = running?.takeIf { it.id == base.id } ?: refreshedById[base.id] ?: base
+                    val pageShown = effectivePageJourneys.getOrElse(pageIndex) { base }
                     val activeMap = if (base.id == shown.id) mapJourney else pageShown
                     JourneyPlanContent(
                         shown = pageShown,
@@ -308,6 +420,7 @@ fun JourneyDetailSheet(
                         onClose = dismissPage,
                         onOpenMap = onOpenMap,
                         onReplanFrom = onReplanFrom,
+                        onReplanFromCurrentLocation = onReplanFromCurrentLocation,
                     )
                 }
             }
@@ -324,11 +437,12 @@ fun JourneyDetailSheet(
             )
             JourneyPageTopBar(
                 journey = shown,
-                journeys = pageJourneys,
+                journeys = effectivePageJourneys,
                 currentPage = pagerState.currentPage,
                 onSelectPage = onSelectPage,
                 onClose = dismissPage,
                 pageOffsetFraction = pageOffsetFraction,
+                now = liveNow,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .onSizeChanged { if (topBarPx != it.height) topBarPx = it.height },
@@ -361,6 +475,14 @@ fun JourneyDetailSheet(
                         .navigationBarsPadding(),
                 )
             }
+            LiquidSnackbar(
+                state = pageSnackbar,
+                liquidState = if (reminderPanelOpen) null else pageLiquid,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = footerClearanceDp),
+            )
             val c = NanarDesign.colors
             val isUpcoming = remember(mapJourney.id, mapJourney.arrival, liveNow) { mapJourney.arrival.isAfter(liveNow) }
             LiquidPopover(
@@ -423,10 +545,12 @@ private fun JourneyPlanContent(
     onClose: () -> Unit,
     onOpenMap: (Int?, Rect?) -> Unit,
     onReplanFrom: ((Station) -> Unit)?,
+    onReplanFromCurrentLocation: ((Station) -> Unit)?,
 ) {
     val s = currentStrings
     val rows = remember(shown) { timelineRowsOf(shown) }
     val scrollState = rememberScrollState()
+    val isDeparted = remember(shown, liveNow) { shown.isDeparted(liveNow) }
     LaunchedEffect(scrollState, isCurrentPage) {
         if (isCurrentPage) snapshotFlow { scrollState.value }.collect(onScrollOffset)
     }
@@ -437,7 +561,17 @@ private fun JourneyPlanContent(
             .padding(start = 12.dp, end = 12.dp, top = topContentPadding, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        JourneySheetHeader(journey = shown, onClose = onClose, showRouteBar = false)
+        JourneySheetHeader(journey = shown, onClose = onClose, showRouteBar = false, now = liveNow)
+        if (isDeparted) {
+            DepartedJourneyNoticeCard(
+                onReplanFromHere = onReplanFromCurrentLocation?.let { replan ->
+                    {
+                        onClose()
+                        replan(shown.to)
+                    }
+                },
+            )
+        }
         shown.disruptions.forEach { disruption ->
             InlineJourneyDisruptionCard(disruption = disruption)
         }
@@ -473,6 +607,19 @@ private fun JourneyPlanContent(
                 }
             }
         }
+        if (!isDeparted && onReplanFromCurrentLocation != null) {
+            LiquidButton(
+                text = s.replanFromHere,
+                onClick = {
+                    onClose()
+                    onReplanFromCurrentLocation(shown.to)
+                },
+                style = LiquidButtonStyle.Glass,
+                size = LiquidButtonSize.S,
+                icon = Icons.Rounded.MyLocation,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         val context = LocalContext.current
         val onShare = remember(context, shown, s) { { shareJourney(context, shown, s) } }
         val onAddCalendar = remember(context, shown, s) { { addJourneyToCalendar(context, shown, s) } }
@@ -500,5 +647,51 @@ private fun JourneyPlanContent(
             onExpand = onExpandMap,
             livePositions = livePositions,
         )
+    }
+}
+
+@Composable
+private fun DepartedJourneyNoticeCard(
+    onReplanFromHere: (() -> Unit)?,
+) {
+    val c = NanarDesign.colors
+    val s = currentStrings
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(c.delayRedContainer)
+            .border(1.dp, c.delayRed.copy(alpha = 0.35f), CardShape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = c.delayRed,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = s.departedDetailNotice,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = c.onDelayRedContainer,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (onReplanFromHere != null) {
+            LiquidButton(
+                text = s.replanFromHere,
+                onClick = onReplanFromHere,
+                style = LiquidButtonStyle.Ink,
+                size = LiquidButtonSize.S,
+                icon = Icons.Rounded.MyLocation,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }

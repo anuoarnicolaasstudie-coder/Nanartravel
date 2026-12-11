@@ -8,13 +8,13 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import nl.nanartravel.app.NanartravelApplication
+import nl.nanartravel.app.util.nlNow
 import nl.nanartravel.app.widget.Widgets
 
 /**
@@ -24,7 +24,7 @@ import nl.nanartravel.app.widget.Widgets
 class TripCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as NanartravelApplication).container
-        val now = LocalDateTime.now()
+        val now = nlNow()
         val routes = container.savedRoutes.routes.first().filter { it.platformAlerts }
         val soon = container.scheduledTrips.trips.first().filter { trip ->
             trip.journey.departure.isAfter(now) && trip.journey.departure.isBefore(now.plusHours(WATCH_HOURS))

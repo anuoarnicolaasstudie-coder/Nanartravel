@@ -30,6 +30,8 @@ import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.stringsFor
 import nl.nanartravel.app.util.HhMm
 import nl.nanartravel.app.util.minuteTickerFlow
+import nl.nanartravel.app.util.nlNow
+import nl.nanartravel.app.util.pokeClockRefresh
 
 enum class BoardMode { DEPARTURES, ARRIVALS }
 
@@ -47,6 +49,7 @@ data class DeparturesUiState(
     val liveClockText: String = "",
     val departures: List<Departure> = emptyList(),
     val platformChangeCount: Int = 0,
+    val earlyCount: Int = 0,
     val delayedCount: Int = 0,
     val cancelledCount: Int = 0,
     val dataSource: nl.nanartravel.app.data.repository.DataSourceStatus =
@@ -70,7 +73,7 @@ private fun Station.withNearMeLabel(label: String): Station {
 
 class DeparturesViewModel(
     private val transit: TransitRepository,
-    private val nowProvider: () -> LocalDateTime = LocalDateTime::now,
+    private val nowProvider: () -> LocalDateTime = ::nlNow,
     private val settings: SettingsRepository? = null,
     private val locationTracker: LocationTracker? = null,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -103,6 +106,8 @@ class DeparturesViewModel(
     private val searchResults = MutableStateFlow<List<Station>>(emptyList())
     private val isSearching = MutableStateFlow(false)
     private var locatingJob: Job? = null
+    private var refreshJob: Job? = null
+    private var refreshToken: Long = 0L
     private var userSelectedStation: Boolean = false
     private val showDisruptionsFlow = settings?.disruptionWarningsEnabled ?: flowOf(true)
     // An address has no departures of its own.
@@ -126,8 +131,8 @@ class DeparturesViewModel(
                 tracker.currentStation.collect { live ->
                     if (live == null || live.location == null || userSelectedStation) return@collect
                     val current = selectedStation.value
-                    if (!current.isCurrentLocation || current.awaitsPosition || !live.isNear(current)) {
-                        val near = live.withNearMeLabel(nearMeLabel)
+                    val near = live.withNearMeLabel(nearMeLabel)
+                    if (!current.isCurrentLocation || current.awaitsPosition || !live.isNear(current) || near.name != current.name) {
                         transit.registerDynamicStation(near)
                         selectedStation.value = near
                     }
@@ -200,6 +205,7 @@ class DeparturesViewModel(
             liveClockText = now.format(HhMm),
             departures = filtered,
             platformChangeCount = all.count { it.platformChanged },
+            earlyCount = all.count { it.delayMin < 0 && !it.cancelled },
             delayedCount = all.count { it.delayMin > 0 && !it.cancelled },
             cancelledCount = all.count { it.cancelled },
             dataSource = if (awaitsPosition) {
@@ -226,6 +232,7 @@ class DeparturesViewModel(
                 liveClockText = now.format(HhMm),
                 departures = all,
                 platformChangeCount = all.count { it.platformChanged },
+                earlyCount = all.count { it.delayMin < 0 && !it.cancelled },
                 delayedCount = all.count { it.delayMin > 0 && !it.cancelled },
                 cancelledCount = all.count { it.cancelled },
                 dataSource = if (awaits) {
@@ -282,7 +289,11 @@ class DeparturesViewModel(
             val fresh = tracker.freshLocation(label)?.withNearMeLabel(label)
             when {
                 fresh != null && !userSelectedStation && selectedStation.value.isCurrentLocation -> {
-                    val merged = if (fresh.isNear(quick)) fresh.copy(location = quick?.location) else fresh
+                    val merged = if (quick != null && fresh.isNear(quick) && !fresh.name.contains(" • ") && quick.name.contains(" • ")) {
+                        fresh.copy(name = quick.name, shortName = quick.shortName)
+                    } else {
+                        fresh
+                    }
                     transit.registerDynamicStation(merged)
                     selectedStation.value = merged
                 }
@@ -311,7 +322,11 @@ class DeparturesViewModel(
     }
 
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        locatingJob?.cancel()
+        val token = ++refreshToken
+        pokeClockRefresh()
+        refreshJob = viewModelScope.launch {
             isRefreshing.value = true
             try {
                 if (selectedStation.value.isCurrentLocation) {
@@ -333,7 +348,34 @@ class DeparturesViewModel(
                     }
                 }
             } finally {
-                isRefreshing.value = false
+                if (refreshToken == token) {
+                    isRefreshing.value = false
+                }
+            }
+        }
+    }
+
+    /** Back on screen after [awayMs]: refreshes Near Me GPS after 30 s and triggers a live board check after 45 s. */
+    fun onAppResumed(awayMs: Long) {
+        pokeClockRefresh()
+        val current = selectedStation.value
+        val tracker = locationTracker?.takeIf { it.hasPermission() }
+        if (tracker != null && awayMs >= STALE_POSITION_AFTER_MS && current.isCurrentLocation && locatingJob?.isActive != true) {
+            locatingJob = viewModelScope.launch {
+                tracker.refreshLocation(nearMeLabel)?.withNearMeLabel(nearMeLabel)?.let { fresh ->
+                    if (!userSelectedStation && selectedStation.value.isCurrentLocation) {
+                        transit.registerDynamicStation(fresh)
+                        selectedStation.value = fresh
+                    }
+                }
+            }
+        }
+        if (awayMs >= STALE_BOARD_AFTER_MS && !current.awaitsPosition) {
+            val now = nowProvider()
+            if (boardMode.value == BoardMode.ARRIVALS) {
+                transit.arrivals(current.id, now, limit = 28)
+            } else {
+                transit.departures(current.id, now, limit = 28)
             }
         }
     }
@@ -342,7 +384,9 @@ class DeparturesViewModel(
     fun searchStations(query: String) = searchController.search(query)
 
     private companion object {
-        const val SAME_PLACE_METERS = 100.0
+        const val SAME_PLACE_METERS = 45.0
+        const val STALE_POSITION_AFTER_MS = 30_000L
+        const val STALE_BOARD_AFTER_MS = 45_000L
     }
 
     class Factory(

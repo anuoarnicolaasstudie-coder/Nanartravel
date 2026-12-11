@@ -9,6 +9,7 @@ import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.data.model.Operator
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.model.TransitMode
+import nl.nanartravel.app.ui.i18n.EnglishStrings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -247,5 +248,101 @@ class JourneyTimelineTest {
         assertNotNull(walkRow.transfer)
         assertTrue(walkRow.transfer!!.isMissed)
         assertEquals(rmBus, walkRow.replanStation)
+    }
+
+    @Test
+    fun earlyDepartureStopPreservesNegativeDelayAndActualTime() {
+        val earlyBus = ride("b1", utrecht, eindhoven, depMin = 10, arrMin = 40, mode = TransitMode.BUS, operator = Operator.UOV, depDelay = -2, arrDelay = -2)
+        val rows = timelineRowsOf(Journey("j-early", utrecht, eindhoven, listOf(earlyBus)))
+        val start = rows.first() as TimelineRow.Stop
+        val end = rows.last() as TimelineRow.Stop
+        assertEquals(-2, start.delayMin)
+        assertEquals(t0.plusMinutes(10), start.plannedTime)
+        assertEquals(t0.plusMinutes(8), start.actualTime)
+        assertEquals(-2, end.delayMin)
+        assertEquals(t0.plusMinutes(38), end.actualTime)
+    }
+
+    @Test
+    fun sameHubPlatformTransferMergesIntoStationTransfer() {
+        val csC6 = Station("ov-c6", "Utrecht, CS Jaarbeurszijde", "CS Jaarbeurszijde", isBusStop = true, location = GeoPoint(52.0890, 5.1095))
+        val csC3 = Station("ov-c3", "Utrecht, CS Jaarbeurszijde", "CS Jaarbeurszijde", isBusStop = true, location = GeoPoint(52.0892, 5.1098))
+        val bus1 = ride("b1", sittard, csC6, depMin = 0, arrMin = 20, mode = TransitMode.BUS, operator = Operator.UOV, arrPlatform = "C6")
+        val shortWalk = walk("w-hub", csC6, csC3, depMin = 20, arrMin = 21, meters = 32)
+        val bus2 = ride("b2", csC3, work, depMin = 23, arrMin = 35, mode = TransitMode.BUS, operator = Operator.UOV, depPlatform = "C3")
+
+        val rows = timelineRowsOf(Journey("j-hub", sittard, work, listOf(bus1, shortWalk, bus2)))
+        assertRailsContinuous(rows)
+        assertEquals(5, rows.size)
+        val transfer = rows[2] as TimelineRow.StationTransfer
+        assertEquals("C6", transfer.fromPlatform)
+        assertEquals("C3", transfer.toPlatform)
+        assertFalse(transfer.transfer.requiresInterStopWalk)
+    }
+
+    @Test
+    fun journeyHeaderStatusKindRespectsUrgencyPriority() {
+        val now = t0.minusMinutes(5)
+        val onTime = Journey("on-time", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49)))
+        assertEquals(JourneyHeaderStatusKind.ON_TIME, journeyHeaderStatusKind(onTime, now))
+
+        val scheduled = Journey("sched", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49).copy(isRealTime = false)))
+        assertEquals(JourneyHeaderStatusKind.SCHEDULED, journeyHeaderStatusKind(scheduled, now))
+
+        val partial = Journey(
+            "partial",
+            sittard,
+            eindhoven,
+            listOf(
+                ride("r1", sittard, utrecht, 0, 30).copy(isRealTime = true),
+                ride("r2", utrecht, eindhoven, 35, 70).copy(isRealTime = false),
+            ),
+        )
+        assertEquals(JourneyHeaderStatusKind.PARTIAL_REAL_TIME, journeyHeaderStatusKind(partial, now))
+
+        val delayed = Journey("late", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, depDelay = 4, arrDelay = 4)))
+        assertEquals(JourneyHeaderStatusKind.DELAYED, journeyHeaderStatusKind(delayed, now))
+
+        val early = Journey("early", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, depDelay = -2, arrDelay = -2)))
+        assertEquals(JourneyHeaderStatusKind.EARLY, journeyHeaderStatusKind(early, now))
+
+        assertEquals(JourneyHeaderStatusKind.DEPARTED, journeyHeaderStatusKind(early, t0.plusMinutes(5)))
+
+        val missed = Journey("missed", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, missed = true)))
+        assertEquals(JourneyHeaderStatusKind.MISSED_CONNECTION, journeyHeaderStatusKind(missed, t0.plusMinutes(5)))
+
+        val cancelled = Journey("cancel", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, missed = true).copy(cancelled = true)))
+        assertEquals(JourneyHeaderStatusKind.CANCELLED, journeyHeaderStatusKind(cancelled, t0.plusMinutes(5)))
+    }
+
+    @Test
+    fun planStripChipTextFormatsEarlyLateCancelledAndDeparted() {
+        val now = t0.minusMinutes(5)
+        val onTime = Journey("j1", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49)))
+        assertEquals("06:20 → 07:09", planStripChipText(onTime, now, EnglishStrings))
+
+        val early = Journey("j2", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, depDelay = -2, arrDelay = -2)))
+        assertEquals("06:18 → 07:07 -2'", planStripChipText(early, now, EnglishStrings))
+
+        val late = Journey("j3", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, depDelay = 4, arrDelay = 4)))
+        assertEquals("06:24 → 07:13 +4'", planStripChipText(late, now, EnglishStrings))
+
+        assertEquals("06:20 → 07:09 · ${EnglishStrings.departedLabel}", planStripChipText(onTime, t0.plusMinutes(5), EnglishStrings))
+
+        val cancelled = Journey("j4", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49).copy(cancelled = true)))
+        assertEquals("06:20 → 07:09 · ${EnglishStrings.cancelledLabel}", planStripChipText(cancelled, now, EnglishStrings))
+    }
+
+    @Test
+    fun resolveDisplayedJourneyPrefersNewerBaseOverStaleRefreshedEntry() {
+        val base1 = Journey("j1", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, depDelay = 0)))
+        val refreshed1 = Journey("j1", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, depDelay = -2)))
+        val base2 = Journey("j1", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, depDelay = 5)))
+        val running = Journey("j1", utrecht, eindhoven, listOf(ride("r1", utrecht, eindhoven, 0, 49, depDelay = 7)))
+
+        val entry = RefreshedJourneyEntry(refreshed = refreshed1, baseAtRefresh = base1)
+        assertEquals(refreshed1, resolveDisplayedJourney(base1, running = null, refreshedEntry = entry))
+        assertEquals(base2, resolveDisplayedJourney(base2, running = null, refreshedEntry = entry))
+        assertEquals(running, resolveDisplayedJourney(base2, running = running, refreshedEntry = entry))
     }
 }

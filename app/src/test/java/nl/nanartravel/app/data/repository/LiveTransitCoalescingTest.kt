@@ -133,6 +133,8 @@ class LiveTransitCoalescingTest {
                 fromPlace: String, toPlace: String, time: String?, arriveBy: Boolean?,
                 minTransferTime: Int?, additionalTransferTime: Int?, pedestrianProfile: String?,
                 maxPreTransitTime: Int?, maxPostTransitTime: Int?, numItineraries: Int?,
+                useRoutedTransfers: Boolean?, preTransitModes: String?, postTransitModes: String?,
+                pedestrianSpeed: Double?, via: List<String>?,
             ) = TransitousPlanResponse()
             override suspend fun geocode(text: String, language: String, place: String?, placeBias: Double?) =
                 emptyList<TransitousGeocodeMatchDto>()
