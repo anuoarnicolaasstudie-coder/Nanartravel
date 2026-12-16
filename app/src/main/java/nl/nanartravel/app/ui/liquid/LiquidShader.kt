@@ -72,6 +72,19 @@ internal object LiquidShader {
             float d = sdRoundedBox(rel, b, radii);
             if (d > 0.0) return content.eval(p);
 
+            if (refraction <= 0.0001 && curve <= 0.0001 && edge <= 0.0001 &&
+                dispersion <= 0.0001 && pressAmt <= 0.001 && lensSpec.x <= 0.001 && debugRim <= 0.5) {
+                half4 base = content.eval(p);
+                half3 col = gradeBackdrop(base.rgb, float(base.a));
+                half outA = base.a;
+                if (barTint.a > 0.001) {
+                    half tintA = half(barTint.a);
+                    col = mix(col, half3(barTint.rgb), tintA);
+                    outA = mix(outA, half(1.0), tintA);
+                }
+                return half4(col, outA);
+            }
+
             float minHalf = min(b.x, b.y);
             float rimPx = max(curve * minHalf, 1.0);
             float t = clamp(1.0 + d / rimPx, 0.0, 1.0);

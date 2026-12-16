@@ -77,9 +77,12 @@ import nl.nanartravel.app.data.repository.RouteHistoryRepository
 import nl.nanartravel.app.data.repository.RouteHistoryRetention
 import nl.nanartravel.app.data.repository.displayName
 import nl.nanartravel.app.ui.design.Capsule
-import nl.nanartravel.app.ui.design.InnerCardShape
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.blurredCardBorder
+import nl.nanartravel.app.ui.design.isBlurredGlass
+import nl.nanartravel.app.ui.design.nanarInnerCardShape
 import nl.nanartravel.app.ui.liquid.GlassIntensity
+import nl.nanartravel.app.ui.liquid.blurredGlassBorderBrush
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.history
@@ -102,6 +105,7 @@ import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.kit.sheetInsets
 import nl.nanartravel.app.ui.liquid.scaleFrost
 import nl.nanartravel.app.ui.liquid.scaleTint
+import nl.nanartravel.app.ui.motion.NanarMotion
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
 import nl.nanartravel.app.ui.planner.PlaceNameField
@@ -153,20 +157,21 @@ internal fun SettingsToggleRow(
     icon: ImageVector = Icons.Rounded.NotificationsActive,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val still = shouldSnapMotion()
     val iconTint by animateColorAsState(
         targetValue = if (checked) c.amber else c.textSecondary,
-        animationSpec = NanarSprings.calm(still),
+        animationSpec = NanarMotion.calm(),
         label = "settingsToggleTint",
     )
     val iconBg by animateColorAsState(
         targetValue = if (checked) c.amberContainer else c.cardElevated,
-        animationSpec = NanarSprings.calm(still),
+        animationSpec = NanarMotion.calm(),
         label = "settingsToggleBg",
     )
     val iconPop = remember { Animatable(1f) }
     var initialized by remember { mutableStateOf(false) }
-    LaunchedEffect(checked) {
+    LaunchedEffect(checked, designStyle) {
         if (!initialized) {
             initialized = true
             return@LaunchedEffect
@@ -175,7 +180,7 @@ internal fun SettingsToggleRow(
             iconPop.snapTo(1f)
         } else {
             iconPop.snapTo(if (checked) 1.18f else 0.9f)
-            iconPop.animateTo(1f, NanarSprings.iconPop())
+            iconPop.animateTo(1f, NanarSprings.iconPop(designStyle))
         }
     }
     ListRow(
@@ -475,16 +480,27 @@ internal fun GlassIntensityPreviewTile(
     modifier: Modifier = Modifier,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val s = currentStrings
     val still = shouldSnapMotion()
     val frostDp by animateDpAsState(
-        targetValue = if (lowPower) 0.dp else scaleFrost(10.dp, intensity),
-        animationSpec = NanarSprings.fluidMorph(still),
+        targetValue = when {
+            lowPower -> 0.dp
+            isBlurred -> scaleFrost(24.dp, intensity)
+            else -> scaleFrost(10.dp, intensity)
+        },
+        animationSpec = NanarSprings.fluidMorph(designStyle, still),
         label = "glassPreviewFrost",
     )
     val glassFill by animateColorAsState(
-        targetValue = if (lowPower) c.panelFallback else scaleTint(c.panelTint, intensity),
-        animationSpec = NanarSprings.calm(still),
+        targetValue = when {
+            lowPower && isBlurred -> c.chromeFallback
+            lowPower -> c.panelFallback
+            isBlurred -> scaleTint(c.chromeTint, intensity)
+            else -> scaleTint(c.panelTint, intensity)
+        },
+        animationSpec = NanarSprings.calm(designStyle, still),
         label = "glassPreviewFill",
     )
     val label = when (intensity) {
@@ -492,17 +508,22 @@ internal fun GlassIntensityPreviewTile(
         GlassIntensity.BALANCED -> s.effects.glassBalanced
         GlassIntensity.FROSTED -> s.effects.glassFrosted
     }
-    val rim = remember(c.rimLight, c.hairline) {
-        Brush.verticalGradient(listOf(c.rimLight.copy(alpha = c.rimLight.alpha * 0.55f), c.hairline))
+    val rim = remember(isBlurred, c.isDark, c.rimLight, c.hairline) {
+        if (isBlurred) {
+            blurredGlassBorderBrush(c.isDark)
+        } else {
+            Brush.verticalGradient(listOf(c.rimLight.copy(alpha = c.rimLight.alpha * 0.55f), c.hairline))
+        }
     }
+    val previewShape = nanarInnerCardShape()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(66.dp)
-            .clip(InnerCardShape)
+            .clip(previewShape)
             .background(c.canvas)
-            .border(0.75.dp, c.hairline, InnerCardShape),
+            .border(0.75.dp, if (isBlurred) c.blurredCardBorder else c.hairline, previewShape),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -521,7 +542,7 @@ internal fun GlassIntensityPreviewTile(
             modifier = Modifier
                 .clip(Capsule)
                 .background(glassFill, Capsule)
-                .border(0.75.dp, rim, Capsule)
+                .border(if (isBlurred) 1.dp else 0.75.dp, rim, Capsule)
                 .padding(horizontal = 16.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -533,8 +554,10 @@ internal fun GlassIntensityPreviewTile(
                     if (still) {
                         fadeIn(NanarSprings.calm(true)) togetherWith fadeOut(NanarSprings.calm(true))
                     } else {
-                        (slideInVertically(NanarSprings.fluidMorph()) { it / 2 } + fadeIn(NanarSprings.calm())) togetherWith
-                            (slideOutVertically(NanarSprings.fluidMorph()) { -it / 2 } + fadeOut(NanarSprings.calm()))
+                        (slideInVertically(NanarSprings.fluidMorph(designStyle)) { it / 2 } +
+                            fadeIn(NanarSprings.calm(designStyle))) togetherWith
+                            (slideOutVertically(NanarSprings.fluidMorph(designStyle)) { -it / 2 } +
+                                fadeOut(NanarSprings.calm(designStyle)))
                     }
                 },
                 label = "glassPreviewLabel",

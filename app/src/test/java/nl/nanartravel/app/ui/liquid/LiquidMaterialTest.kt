@@ -2,6 +2,7 @@ package nl.nanartravel.app.ui.liquid
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.ui.design.UiDesignStyle
 import nl.nanartravel.app.ui.motion.AmbientClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -144,5 +145,30 @@ class LiquidMaterialTest {
         scope.reset()
         scope.tint = Color.Transparent
         assertEquals(Color.Transparent, resolveFallbackTint(scope))
+    }
+
+    @Test
+    fun blurredGlassOpticalParamsDisableRefractionAndUseHeavyBlur() {
+        LiquidMaterial.entries.forEach { m ->
+            val liquid = resolveOpticalParams(m, UiDesignStyle.LIQUID_GLASS)
+            assertEquals(m.frost, liquid.frost)
+            assertEquals(m.refraction, liquid.refraction, 0.0001f)
+            assertEquals(m.curve, liquid.curve, 0.0001f)
+            assertEquals(m.edge, liquid.edge, 0.0001f)
+            assertEquals(m.saturation, liquid.saturation, 0.0001f)
+            assertEquals(m.dispersion, liquid.dispersion, 0.0001f)
+
+            val blurred = resolveOpticalParams(m, UiDesignStyle.BLURRED_GLASS)
+            assertEquals("${m.name} refraction must be 0", 0f, blurred.refraction, 0.0001f)
+            assertEquals("${m.name} curve must be 0", 0f, blurred.curve, 0.0001f)
+            assertEquals("${m.name} edge must be 0", 0f, blurred.edge, 0.0001f)
+            assertEquals("${m.name} dispersion must be 0", 0f, blurred.dispersion, 0.0001f)
+            if (m != LiquidMaterial.Lens) {
+                assertTrue("${m.name} frost should be >= 18.dp", blurred.frost >= 18.dp)
+                assertEquals(0.25f, downsampleForFrost(blurred.frost), 0.0001f)
+            } else {
+                assertEquals(0.dp, blurred.frost)
+            }
+        }
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -51,6 +52,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.blurredCardBorder
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
 import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.liquid.liquid
@@ -75,6 +78,8 @@ fun LiquidSwitch(
     enabled: Boolean = true,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val snap = shouldSnapMotion()
     val haptics = LocalHapticFeedback.current
     val envelopeHaptics = LocalEnvelopeHaptics.current
@@ -82,34 +87,52 @@ fun LiquidSwitch(
     val pressed by interactionSource.collectIsPressedAsState()
 
     val progress = remember { Animatable(if (checked) 1f else 0f) }
-    LaunchedEffect(checked, snap) {
+    LaunchedEffect(checked, snap, designStyle) {
         val target = if (checked) 1f else 0f
-        if (snap) progress.snapTo(target) else progress.animateTo(target, NanarSprings.liquidBubble())
+        if (snap) {
+            progress.snapTo(target)
+        } else if (isBlurred) {
+            progress.animateTo(target, NanarSprings.snappyMicro(designStyle))
+        } else {
+            progress.animateTo(target, NanarSprings.liquidBubble())
+        }
     }
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && !snap) 1.15f else 1f,
-        animationSpec = if (pressed) NanarSprings.snappyMicro(snap) else NanarSprings.bouncy(snap),
+        targetValue = when {
+            !pressed || snap -> 1f
+            isBlurred -> 1.09f
+            else -> 1.15f
+        },
+        animationSpec = if (pressed) NanarSprings.snappyMicro(designStyle, snap) else NanarSprings.bouncy(designStyle, snap),
         label = "switchThumbPress",
     )
     val trackStretch by animateFloatAsState(
-        targetValue = if (pressed && !snap) 1f else 0f,
-        animationSpec = if (pressed) NanarSprings.snappyMicro(snap) else NanarSprings.bouncy(snap),
+        targetValue = if (pressed && !snap && !isBlurred) 1f else 0f,
+        animationSpec = if (pressed) NanarSprings.snappyMicro(designStyle, snap) else NanarSprings.bouncy(designStyle, snap),
         label = "switchTrackSquish",
     )
-    val trackOff = if (c.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f)
+    val trackOff = when {
+        isBlurred && c.isDark -> c.cardElevated.compositeOver(c.canvas)
+        isBlurred -> c.cardElevated
+        c.isDark -> Color.White.copy(alpha = 0.16f)
+        else -> Color.Black.copy(alpha = 0.12f)
+    }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val interactive = LocalLiquidInteractive.current
+    val trackWidth = if (isBlurred) 50.dp else 48.dp
+    val travel = if (isBlurred) 22.dp else 20.dp
+    val thumbSize = 22.dp
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.42f)
             .minimumInteractiveComponentSize()
             .springFrameRate(!snap && (progress.isRunning || pressed))
             .graphicsLayer {
-                val squish = if (!snap && trackStretch > 0.001f) trackStretch else 0f
+                val squish = if (!snap && !isBlurred && trackStretch > 0.001f) trackStretch else 0f
                 scaleX = 1f + 0.03f * squish
                 scaleY = 1f - 0.03f * squish
             }
-            .size(width = 48.dp, height = 28.dp)
+            .size(width = trackWidth, height = 28.dp)
             .clip(Capsule)
             .then(
                 if (interactive) {
@@ -135,11 +158,10 @@ fun LiquidSwitch(
                     cornerRadius = CornerRadius(size.height / 2f),
                 )
             }
+            .then(if (isBlurred && !checked) Modifier.border(1.dp, c.hairline, Capsule) else Modifier)
             .padding(3.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        val travel = 20.dp
-        val thumbSize = 22.dp
         Box(
             modifier = Modifier
                 .offset {
@@ -150,18 +172,29 @@ fun LiquidSwitch(
                 }
                 .graphicsLayer {
                     val p = progress.value.coerceIn(0f, 1f)
-                    val mid = if (snap) 0f else 1f - abs(p * 2f - 1f)
-                    scaleX = pressScale * (1f + 0.24f * mid)
-                    scaleY = pressScale * (1f - 0.06f * mid)
+                    if (isBlurred) {
+                        scaleX = pressScale
+                        scaleY = 1f
+                    } else {
+                        val mid = if (snap) 0f else 1f - abs(p * 2f - 1f)
+                        scaleX = pressScale * (1f + 0.24f * mid)
+                        scaleY = pressScale * (1f - 0.06f * mid)
+                    }
                 }
                 .size(thumbSize)
-                .liquid(null) {
-                    material(LiquidMaterial.Lens)
-                    shape = Capsule
-                    tint = Color.White.copy(alpha = 0.92f)
-                    fallbackTint = Color.White
-                    innerShadow = false
-                },
+                .then(
+                    if (isBlurred) {
+                        Modifier.background(Color.White, Capsule)
+                    } else {
+                        Modifier.liquid(null) {
+                            material(LiquidMaterial.Lens)
+                            shape = Capsule
+                            tint = Color.White.copy(alpha = 0.92f)
+                            fallbackTint = Color.White
+                            innerShadow = false
+                        }
+                    },
+                ),
         )
     }
 }
@@ -182,6 +215,8 @@ fun <T> LiquidSegmented(
 ) {
     if (options.isEmpty()) return
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val snap = shouldSnapMotion()
     val haptics = LocalHapticFeedback.current
     val envelopeHaptics = LocalEnvelopeHaptics.current
@@ -189,30 +224,54 @@ fun <T> LiquidSegmented(
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
 
     val thumbPos = remember { Animatable(selectedIndex.toFloat()) }
-    LaunchedEffect(selectedIndex, snap) {
+    LaunchedEffect(selectedIndex, snap, designStyle) {
         val target = selectedIndex.toFloat()
-        if (snap) thumbPos.snapTo(target) else thumbPos.animateTo(target, NanarSprings.liquidBubble())
+        if (snap) {
+            thumbPos.snapTo(target)
+        } else if (isBlurred) {
+            thumbPos.animateTo(target, NanarSprings.glide(designStyle))
+        } else {
+            thumbPos.animateTo(target, NanarSprings.liquidBubble())
+        }
     }
     val pressedFlags = remember(options.size) { mutableStateListOf(*Array(options.size) { false }) }
     val anyPressed = pressedFlags.any { it }
     val thumbScale by animateFloatAsState(
-        targetValue = if (anyPressed && !snap) 1.04f else 1f,
-        animationSpec = if (anyPressed) NanarSprings.snappyMicro(snap) else NanarSprings.bouncy(snap),
+        targetValue = if (anyPressed && !snap && !isBlurred) 1.04f else 1f,
+        animationSpec = if (anyPressed) NanarSprings.snappyMicro(designStyle, snap) else NanarSprings.bouncy(designStyle, snap),
         label = "segmentLensScale",
     )
+    val trackBg = if (isBlurred && c.isDark) c.cardElevated.compositeOver(c.canvas).copy(alpha = 0.75f) else c.cardElevated
+    val trackBorder = if (isBlurred) c.blurredCardBorder else c.hairline
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
             .springFrameRate(!snap && (thumbPos.isRunning || anyPressed))
             .clip(Capsule)
-            .background(c.cardElevated, Capsule)
-            .border(0.75.dp, c.hairline, Capsule)
+            .background(trackBg, Capsule)
+            .border(0.75.dp, trackBorder, Capsule)
             .padding(3.dp),
     ) {
         val segmentWidth = maxWidth / options.size
         val thumbTint = if (c.isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.88f)
         val thumbFallback = if (c.isDark) c.lensFallback else Color.White
+        val thumbMod = if (isBlurred) {
+            val fill = if (c.isDark) Color.White.copy(alpha = 0.14f) else Color.White
+            val border = if (c.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+            Modifier
+                .clip(Capsule)
+                .background(fill, Capsule)
+                .border(0.75.dp, border, Capsule)
+        } else {
+            Modifier.liquid(liquidState) {
+                material(LiquidMaterial.Lens)
+                shape = Capsule
+                tint = thumbTint
+                fallbackTint = thumbFallback
+                innerShadow = liquidState != null
+            }
+        }
         Box(
             modifier = Modifier
                 .width(segmentWidth)
@@ -222,17 +281,11 @@ fun <T> LiquidSegmented(
                     IntOffset((segmentWidth.toPx() * pos).roundToInt(), 0)
                 }
                 .graphicsLayer {
-                    val travel = if (snap) 0f else abs(selectedIndex - thumbPos.value).coerceIn(0f, 1f)
+                    val travel = if (snap || isBlurred) 0f else abs(selectedIndex - thumbPos.value).coerceIn(0f, 1f)
                     scaleX = thumbScale * (1f + 0.16f * travel)
                     scaleY = thumbScale * (1f - 0.06f * travel)
                 }
-                .liquid(liquidState) {
-                    material(LiquidMaterial.Lens)
-                    shape = Capsule
-                    tint = thumbTint
-                    fallbackTint = thumbFallback
-                    innerShadow = liquidState != null
-                },
+                .then(thumbMod),
         )
         Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
             val interactive = LocalLiquidInteractive.current
@@ -242,7 +295,7 @@ fun <T> LiquidSegmented(
                 val isSegmentPressed by segmentSource.collectIsPressedAsState()
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) c.textPrimary else c.textSecondary,
-                    animationSpec = NanarSprings.calm(snap),
+                    animationSpec = NanarSprings.calm(designStyle, snap),
                     label = "segmentTextColor",
                 )
                 LaunchedEffect(isSegmentPressed) { pressedFlags[index] = isSegmentPressed }

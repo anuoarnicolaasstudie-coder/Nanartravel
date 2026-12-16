@@ -4,6 +4,28 @@ package nl.nanartravel.app.ui.updates
 object AppUpdateHistory {
     val entries: List<AppUpdateEntry> = listOf(
         AppUpdateEntry(
+            versionCode = 57,
+            versionName = "1.0.0-alpha40",
+            headlineNl = "Nieuwe Blurred Glass-stijl voor een strakke, moderne look",
+            headlineEn = "New Blurred Glass design style",
+            items = listOf(
+                UpdateItem(
+                    kind = UpdateKind.NEW,
+                    titleNl = "Kies tussen Liquid Glass en Blurred Glass",
+                    detailNl = "In Instellingen kies je nu direct jouw favoriete stijl: gelaagd 3D-glas of het nieuwe donkere matglas met zachte vervaging en dunne glasranden.",
+                    titleEn = "Choose between Liquid Glass and Blurred Glass",
+                    detailEn = "In Settings you can now switch live between layered 3D glass and the new smoked blurred glass with soft backdrop blur and crisp glass edges.",
+                ),
+                UpdateItem(
+                    kind = UpdateKind.IMPROVED,
+                    titleNl = "Directere bewegingen en scherpere zwevende balken",
+                    detailNl = "Tabbladen, zoekbalken en menu's in Blurred Glass voelen strakker en reageren directer, terwijl de kleurenthema's en lichte modus gewoon blijven werken.",
+                    titleEn = "Snappier motion and sharper floating bars",
+                    detailEn = "Tabs, search bars, and menus in Blurred Glass move cleanly without bounce and work seamlessly across Light mode and all eleven color themes.",
+                ),
+            ),
+        ),
+        AppUpdateEntry(
             versionCode = 56,
             versionName = "1.0.0-alpha39",
             headlineNl = "Vernieuwde glazen widgets voor je startscherm",

@@ -20,9 +20,13 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.LocalReducedMotion
+import nl.nanartravel.app.ui.design.LocalUiDesignStyle
+import nl.nanartravel.app.ui.design.isBlurredGlass
 
 private const val POUR_STEP_MS = 38L
 private const val POUR_ROWS = 7
+private const val BLURRED_POUR_STEP_MS = 22L
+private const val BLURRED_POUR_ROWS = 6
 
 /**
  * Scroll containers provide this so [pourIn] only runs when items enter at the top of a fresh list,
@@ -38,27 +42,36 @@ val LocalAllowPourIn = staticCompositionLocalOf<() -> Boolean> { { true } }
 @Composable
 fun Modifier.pourIn(index: Int): Modifier {
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
-    if (LocalInspectionMode.current || LocalReducedMotion.current || lowPower || index >= POUR_ROWS) return this
+    val isBlurred = LocalUiDesignStyle.current.isBlurredGlass
+    val maxRows = if (isBlurred) BLURRED_POUR_ROWS else POUR_ROWS
+    if (LocalInspectionMode.current || LocalReducedMotion.current || lowPower || index >= maxRows) return this
     val allowPour = LocalAllowPourIn.current
     val settled = remember { booleanArrayOf(!Snapshot.withoutReadObservation { allowPour() }) }
     if (settled[0]) return this
     val progress = remember { Animatable(0f) }
+    val stepMs = if (isBlurred) BLURRED_POUR_STEP_MS else POUR_STEP_MS
     LaunchedEffect(Unit) {
         if (!allowPour()) {
             settled[0] = true
             progress.snapTo(1f)
             return@LaunchedEffect
         }
-        if (index > 0) delay(index * POUR_STEP_MS)
-        progress.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 360f))
+        if (index > 0) delay(index * stepMs)
+        val spec = if (isBlurred) {
+            spring<Float>(dampingRatio = 0.96f, stiffness = 560f)
+        } else {
+            spring(dampingRatio = 0.74f, stiffness = 360f)
+        }
+        progress.animateTo(1f, spec)
         settled[0] = true
     }
     return graphicsLayer {
         val p = progress.value
         if (p < 0.999f) {
             alpha = p.coerceIn(0f, 1f)
-            translationY = (1f - p) * 28.dp.toPx()
-            val s = 0.97f + 0.03f * p
+            val riseDp = if (isBlurred) 12.dp else 28.dp
+            translationY = (1f - p) * riseDp.toPx()
+            val s = if (isBlurred) 1f else 0.97f + 0.03f * p
             scaleX = s
             scaleY = s
         }

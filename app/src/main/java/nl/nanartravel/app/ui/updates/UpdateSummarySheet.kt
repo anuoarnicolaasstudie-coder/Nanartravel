@@ -88,6 +88,7 @@ fun UpdateSummarySheet(
         else -> u.historySubtitle
     }
     val still = shouldSnapMotion()
+    val designStyle = NanarDesign.designStyle
     LiquidSheet(
         onDismissRequest = onDismiss,
         paneTitle = if (activeTab == UpdateSheetTab.LATEST) u.sheetTitle else u.historyTitle,
@@ -102,8 +103,8 @@ fun UpdateSummarySheet(
                     if (still) {
                         fadeIn(NanarSprings.calm(true)) togetherWith fadeOut(NanarSprings.calm(true))
                     } else {
-                        (fadeIn(NanarSprings.calm()) + scaleIn(NanarSprings.fluidMorph(), initialScale = 0.96f)) togetherWith
-                            (fadeOut(NanarSprings.calm()) + scaleOut(NanarSprings.fluidMorph(), targetScale = 0.96f))
+                        (fadeIn(NanarSprings.calm(designStyle)) + scaleIn(NanarSprings.fluidMorph(designStyle), initialScale = 0.96f)) togetherWith
+                            (fadeOut(NanarSprings.calm(designStyle)) + scaleOut(NanarSprings.fluidMorph(designStyle), targetScale = 0.96f))
                     }
                 },
                 label = "updateFooter",
@@ -154,7 +155,7 @@ fun UpdateSummarySheet(
                 }
                 AnimatedContent(
                     targetState = activeTab,
-                    transitionSpec = { fadeIn(NanarSprings.calm(still)) togetherWith fadeOut(NanarSprings.calm(still)) },
+                    transitionSpec = { fadeIn(NanarSprings.calm(designStyle, still)) togetherWith fadeOut(NanarSprings.calm(designStyle, still)) },
                     modifier = Modifier.weight(1f),
                     label = "updateHeader",
                 ) { tab ->
@@ -185,8 +186,8 @@ fun UpdateSummarySheet(
                         fadeIn(NanarSprings.calm(true)) togetherWith fadeOut(NanarSprings.calm(true))
                     } else {
                         val dir = if (targetState == UpdateSheetTab.HISTORY) 1 else -1
-                        (slideInHorizontally(NanarSprings.fluidMorph()) { it / 6 * dir } + fadeIn(NanarSprings.calm())) togetherWith
-                            (slideOutHorizontally(NanarSprings.fluidMorph()) { -it / 6 * dir } + fadeOut(NanarSprings.calm()))
+                        (slideInHorizontally(NanarSprings.fluidMorph(designStyle)) { it / 6 * dir } + fadeIn(NanarSprings.calm(designStyle))) togetherWith
+                            (slideOutHorizontally(NanarSprings.fluidMorph(designStyle)) { -it / 6 * dir } + fadeOut(NanarSprings.calm(designStyle)))
                     }
                 },
                 label = "updateEntries",

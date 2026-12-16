@@ -88,13 +88,17 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import nl.nanartravel.app.ui.design.BlurredSheetShape
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarRadii
 import nl.nanartravel.app.ui.design.SheetShape
+import nl.nanartravel.app.ui.design.isBlurredGlass
+import nl.nanartravel.app.ui.design.nanarSheetShape
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
+import nl.nanartravel.app.ui.liquid.blurredGlassBorderBrush
 import nl.nanartravel.app.ui.liquid.liquid
 import nl.nanartravel.app.ui.motion.ContainerMorphMath
 import nl.nanartravel.app.ui.motion.LocalEnvelopeHaptics
@@ -202,7 +206,7 @@ private fun PreviewSheetFallback(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        shape = SheetShape,
+        shape = nanarSheetShape(),
         containerColor = c.sheetFallback,
         contentColor = c.textPrimary,
         scrimColor = c.scrim,
@@ -218,6 +222,8 @@ private fun PreviewSheetFallback(
 @Composable
 internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: Boolean) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val haptics = LocalHapticFeedback.current
     val envelopeHaptics = LocalEnvelopeHaptics.current
     val inspection = LocalInspectionMode.current
@@ -225,12 +231,17 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
     val hasOrigin = entry.origin?.let { !it.isEmpty } == true
     val scope = rememberCoroutineScope()
     val motion = remember(entry) {
-        SheetMotion(scope, morphs = hasOrigin && !snapMotion, reducedMotion = snapMotion) {
+        SheetMotion(
+            scope = scope,
+            morphs = hasOrigin && !snapMotion,
+            reducedMotion = snapMotion,
+            designStyle = designStyle,
+        ) {
             envelopeHaptics?.perform(NanarHaptic.Threshold) ?: haptics.perform(NanarHaptic.Threshold)
         }
     }
     SideEffect {
-        motion.updateMotionMode(morphs = hasOrigin && !snapMotion, reducedMotion = snapMotion)
+        motion.updateMotionMode(morphs = hasOrigin && !snapMotion, reducedMotion = snapMotion, designStyle = designStyle)
     }
     val gone: () -> Unit = remember(entry) { { entry.onDismissRequest() } }
     val dismiss: () -> Unit = remember(motion, gone) { { motion.close(then = gone) } }
@@ -288,11 +299,12 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
     SheetBackHandler(motion, dismiss)
 
     Box(Modifier.fillMaxSize()) {
+        val scrimColor = if (isBlurred) Color.Black.copy(alpha = 0.56f) else c.scrim
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = if (inspection) 1f else motion.progress }
-                .background(c.scrim)
+                .background(scrimColor)
                 .then(
                     if (motion.closing) Modifier
                     else Modifier.pointerInput(dismiss) { detectTapGestures { dismiss() } },
@@ -319,9 +331,13 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
             Color.White.copy(alpha = if (c.isDark) 0.11f else 0.44f)
         }
         val restStroke = remember(density, c.isDark) { Stroke(with(density) { (if (c.isDark) 1.5.dp else 2.2.dp).toPx() }) }
+        val blurredMorphStroke = remember(density) { Stroke(with(density) { 1.dp.toPx() }) }
+        val blurredRimBrush = remember(c.isDark) { blurredGlassBorderBrush(c.isDark) }
         val lightCoolStroke = remember(density) { Stroke(with(density) { 1.25.dp.toPx() }) }
         val bloomStroke = remember(density) { Stroke(with(density) { 2.dp.toPx() }) }
-        val sheetRadiusPx = remember(density) { with(density) { NanarRadii.Sheet.toPx() } }
+        val sheetRadiusDp = if (isBlurred) 24.dp else NanarRadii.Sheet
+        val sheetShape = if (isBlurred) BlurredSheetShape else SheetShape
+        val sheetRadiusPx = remember(density, sheetRadiusDp) { with(density) { sheetRadiusDp.toPx() } }
         val sheetOutlineCache = remember { SheetOutlineCache() }
         val sourceHandoff = entry.originKey != null && entry.sourceHandoff
         val shadowsReady = remember(motion, hasOrigin, snapMotion) {
@@ -365,7 +381,7 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
                         1f
                     }
                     val settledWeight = if (ready) settleShadow.value * dragFade else 0f
-                    shape = if (ready) SheetShape else RectangleShape
+                    shape = if (ready) sheetShape else RectangleShape
                     val tall = if (host.sceneSize.height > 0f) (sheetHeightPx / host.sceneSize.height).coerceIn(0f, 1f) else 1f
                     val restTint = if (solid) c.sheetFallback else c.sheetTint(tall)
                     tint = if (!solid && hasOrigin && !snapMotion && entry.originTint != Color.Unspecified) {
@@ -384,7 +400,7 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
                 }
                 .graphicsLayer {
                     clip = shadowsReady.value
-                    shape = SheetShape
+                    shape = sheetShape
                 }
                 .sheetSemantics(entry.paneTitle, dismiss)
                 .draggable(
@@ -426,6 +442,19 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
                         .drawBehind {
                             val frame = currentFrame()
                             val morphing = !frame.isSettled || !shadowsReady.value
+                            if (isBlurred) {
+                                if (morphing && frame.surfaceAlpha > 0.01f) {
+                                    drawRoundRect(
+                                        brush = blurredRimBrush,
+                                        topLeft = frame.clipRect.topLeft,
+                                        size = frame.clipRect.size,
+                                        cornerRadius = CornerRadius(frame.cornerRadiusPx),
+                                        alpha = frame.surfaceAlpha,
+                                        style = blurredMorphStroke,
+                                    )
+                                }
+                                return@drawBehind
+                            }
                             val bloom = (frame.edgeBloom + dragBoost.value * 0.85f).coerceIn(0f, 1f)
                             val rimWeight = if (morphing) frame.surfaceAlpha else (1f - settleShadow.value)
                             if (rimWeight > 0.01f) {
@@ -465,7 +494,7 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
                                         )
                                     }
                                 } else {
-                                    val outline = sheetOutlineCache.forSize(size, layoutDirection, this)
+                                    val outline = sheetOutlineCache.forSize(size, sheetShape, layoutDirection, this)
                                     drawOutline(
                                         outline = outline,
                                         brush = bloomBrush,
@@ -493,7 +522,7 @@ internal fun LiquidSheetFrame(entry: SheetEntry, host: LiquidSheetHost, solid: B
                                         style = bloomStroke,
                                     )
                                 } else {
-                                    val outline = sheetOutlineCache.forSize(size, layoutDirection, this)
+                                    val outline = sheetOutlineCache.forSize(size, sheetShape, layoutDirection, this)
                                     drawOutline(
                                         outline = outline,
                                         brush = bloomBrush,
@@ -767,6 +796,7 @@ internal fun Modifier.sheetSemantics(title: String?, dismiss: () -> Unit): Modif
 internal fun SheetBackHandler(motion: SheetMotion, dismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snap = shouldSnapMotion()
+    val designStyle = NanarDesign.designStyle
     PredictiveBackHandler(enabled = !motion.closing) { events ->
         try {
             events.collect { motion.back = it.progress }
@@ -776,7 +806,7 @@ internal fun SheetBackHandler(motion: SheetMotion, dismiss: () -> Unit) {
                 if (snap) {
                     motion.back = 0f
                 } else {
-                    animate(motion.back, 0f, animationSpec = NanarSprings.fluidMorph()) { v, _ -> motion.back = v }
+                    animate(motion.back, 0f, animationSpec = NanarSprings.fluidMorph(designStyle)) { v, _ -> motion.back = v }
                 }
             }
             throw e
@@ -791,17 +821,26 @@ private class PlacedAt {
 
 private class SheetOutlineCache {
     private var cachedSize: Size = Size.Unspecified
+    private var cachedShape: androidx.compose.ui.graphics.Shape? = null
     private var cachedDir: LayoutDirection? = null
     private var cachedDensity: Float = Float.NaN
     private var cached: Outline? = null
 
-    fun forSize(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+    fun forSize(
+        size: Size,
+        shape: androidx.compose.ui.graphics.Shape,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
         val existing = cached
-        if (existing != null && cachedSize == size && cachedDir == layoutDirection && cachedDensity == density.density) {
+        if (existing != null && cachedSize == size && cachedShape == shape &&
+            cachedDir == layoutDirection && cachedDensity == density.density
+        ) {
             return existing
         }
-        return SheetShape.createOutline(size, layoutDirection, density).also {
+        return shape.createOutline(size, layoutDirection, density).also {
             cachedSize = size
+            cachedShape = shape
             cachedDir = layoutDirection
             cachedDensity = density.density
             cached = it

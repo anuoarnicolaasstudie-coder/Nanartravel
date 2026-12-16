@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -59,8 +60,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,6 +92,11 @@ import kotlinx.coroutines.launch
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.blurredBadgeBg
+import nl.nanartravel.app.ui.design.blurredBadgeFg
+import nl.nanartravel.app.ui.design.blurredPillActiveBorder
+import nl.nanartravel.app.ui.design.blurredPillActiveFill
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
@@ -219,6 +227,8 @@ fun LiquidNavBar(
     blend: Float = 1f,
 ) {
     val colors = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val reducedMotion = NanarDesign.reducedMotion
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
     val ls = currentLiquidStrings
@@ -237,7 +247,7 @@ fun LiquidNavBar(
     var lifted by remember { mutableStateOf(false) }
 
     val snapMotion = reducedMotion || lowPower
-    LaunchedEffect(currentTab, snapMotion) {
+    LaunchedEffect(currentTab, snapMotion, designStyle) {
         if (!scrubRef.scrubbing) {
             val v = scrubRef.releaseVelocity
             scrubRef.releaseVelocity = 0f
@@ -245,25 +255,30 @@ fun LiquidNavBar(
             if (snapMotion) {
                 if (abs(lensAnim.value - target) > 0.0001f) lensAnim.snapTo(target)
             } else if (abs(lensAnim.value - target) > 0.0001f || v != 0f) {
+                val glideSpec = NanarSprings.glide<Float>(designStyle)
                 if (v != 0f) {
-                    lensAnim.animateTo(target, NanarSprings.glide(), initialVelocity = v)
+                    lensAnim.animateTo(target, glideSpec, initialVelocity = v)
                 } else {
-                    lensAnim.animateTo(target, NanarSprings.glide())
+                    lensAnim.animateTo(target, glideSpec)
                 }
             }
         }
     }
     val addProgress by animateFloatAsState(
         targetValue = if (showAddRoute) 1f else 0f,
-        animationSpec = if (showAddRoute) NanarSprings.liquidBubble(snapMotion) else NanarSprings.liquidBubbleClose(snapMotion),
+        animationSpec = if (showAddRoute) {
+            NanarSprings.liquidBubble(designStyle, snapMotion)
+        } else {
+            NanarSprings.liquidBubbleClose(designStyle, snapMotion)
+        },
         label = "addRouteButton",
     )
     val composeAddButton by remember(showAddRoute) {
         derivedStateOf { showAddRoute || addProgress > 0.005f }
     }
     val liftScale by animateFloatAsState(
-        targetValue = if (lifted) 1.04f else 1f,
-        animationSpec = NanarSprings.bouncy(snapMotion),
+        targetValue = if (lifted && !isBlurred) 1.04f else 1f,
+        animationSpec = NanarSprings.bouncy(designStyle, snapMotion),
         label = "navLift",
     )
     val addInteraction = remember { MutableInteractionSource() }
@@ -320,10 +335,18 @@ fun LiquidNavBar(
                     .graphicsLayer {
                         val p = addProgress.coerceIn(0f, 1.08f)
                         val clamped = p.coerceIn(0f, 1f)
-                        val s = if (snapMotion) 1f else 0.42f + 0.58f * p
+                        val s = when {
+                            snapMotion -> 1f
+                            isBlurred -> 0.84f + 0.16f * clamped
+                            else -> 0.42f + 0.58f * p
+                        }
                         scaleX = s
                         scaleY = s
-                        translationY = if (snapMotion) 0f else (1f - clamped) * 18.dp.toPx()
+                        translationY = when {
+                            snapMotion -> 0f
+                            isBlurred -> (1f - clamped) * 10.dp.toPx()
+                            else -> (1f - clamped) * 18.dp.toPx()
+                        }
                     }
                     .tactile(addInteraction, TactileSize.Control, liquidPress = addPress)
                     .liquid(liquidState) {
@@ -376,7 +399,7 @@ fun LiquidNavBar(
                     scaleY = liftScale
                 }
                 .semantics { contentDescription = ls.navTabBarDesc }
-                .pointerInput(tabs, isRtl, navInsetPx, snapMotion) {
+                .pointerInput(tabs, isRtl, navInsetPx, snapMotion, designStyle) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val innerWidth = (size.width.toFloat() - 2f * navInsetPx).coerceAtLeast(1f)
@@ -385,12 +408,16 @@ fun LiquidNavBar(
                         var lastHapticTab = latestCurrentTab
                         var lastPos = lensAnim.value
                         var lastTime = down.uptimeMillis
-                        val holdJob = scope.launch {
-                            delay(350L)
-                            if (!isScrub) {
-                                lifted = true
-                                envelope?.perform(NanarHaptic.Threshold) ?: haptics.perform(NanarHaptic.Threshold)
+                        val holdJob = if (!isBlurred) {
+                            scope.launch {
+                                delay(350L)
+                                if (!isScrub) {
+                                    lifted = true
+                                    envelope?.perform(NanarHaptic.Threshold) ?: haptics.perform(NanarHaptic.Threshold)
+                                }
                             }
+                        } else {
+                            null
                         }
                         try {
                             while (true) {
@@ -402,7 +429,7 @@ fun LiquidNavBar(
                                     isScrub = true
                                     scrubRef.scrubbing = true
                                     isScrubbing = true
-                                    holdJob.cancel()
+                                    holdJob?.cancel()
                                 }
                                 if (isScrub) {
                                     change.consume()
@@ -423,7 +450,7 @@ fun LiquidNavBar(
                                 }
                             }
                         } finally {
-                            holdJob.cancel()
+                            holdJob?.cancel()
                             val releaseVelocity = scrubRef.pointerVelocity
                             scrubRef.scrubbing = false
                             scrubRef.pointerVelocity = 0f
@@ -441,7 +468,7 @@ fun LiquidNavBar(
                                         } else {
                                             lensAnim.animateTo(
                                                 targetValue = target,
-                                                animationSpec = NanarSprings.glide(),
+                                                animationSpec = NanarSprings.glide(designStyle),
                                                 initialVelocity = releaseVelocity,
                                             )
                                         }
@@ -459,12 +486,49 @@ fun LiquidNavBar(
                         applyMaterial(LiquidMaterial.Chrome, colors.chromeTint)
                         shape = Capsule
                         fallbackTint = colors.chromeFallback
-                        edge = if (lifted) 0.24f else LiquidMaterial.Chrome.edge
-                        lens = lensSpec
+                        edge = if (lifted && !isBlurred) 0.24f else LiquidMaterial.Chrome.edge
+                        lens = if (isBlurred) null else lensSpec
                         this.blendState = blendState
                         this.blend = blend
                     },
             )
+            if (isBlurred) {
+                val activeFill = colors.blurredPillActiveFill
+                val activeBorder = colors.blurredPillActiveBorder
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            val innerW = (size.width - 2f * navInsetPx).coerceAtLeast(0f)
+                            val innerH = (size.height - 2f * navInsetPx).coerceAtLeast(0f)
+                            val pillRect = lensRectFor(
+                                position = lensAnim.value,
+                                velocityTabsPerSec = 0f,
+                                segWidthPx = innerW / tabs.size,
+                                heightPx = innerH,
+                                tabCount = tabs.size,
+                                isRtl = isRtl,
+                                insetPx = navInsetPx,
+                            )
+                            if (pillRect.width > 0f && pillRect.height > 0f) {
+                                val r = CornerRadius(pillRect.height * 0.5f)
+                                drawRoundRect(
+                                    color = activeFill,
+                                    topLeft = pillRect.topLeft,
+                                    size = pillRect.size,
+                                    cornerRadius = r,
+                                )
+                                drawRoundRect(
+                                    color = activeBorder,
+                                    topLeft = pillRect.topLeft,
+                                    size = pillRect.size,
+                                    cornerRadius = r,
+                                    style = Stroke(width = 0.75.dp.toPx()),
+                                )
+                            }
+                        },
+                )
+            }
             Row(
                 modifier = Modifier
                     .padding(5.dp)
@@ -494,6 +558,8 @@ private fun RowScope.LiquidNavTabItem(
     onClick: () -> Unit,
 ) {
     val colors = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val snapMotion = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
     val s = currentStrings
     val interactionSource = remember { MutableInteractionSource() }
@@ -505,10 +571,10 @@ private fun RowScope.LiquidNavTabItem(
     val activeFilter = remember(primaryTint) { ColorFilter.tint(primaryTint) }
     val popScale = remember { Animatable(1f) }
     var wasSelected by remember { mutableStateOf(selected) }
-    LaunchedEffect(selected, snapMotion) {
+    LaunchedEffect(selected, snapMotion, designStyle) {
         if (selected && !wasSelected && !snapMotion) {
-            popScale.snapTo(0.84f)
-            popScale.animateTo(1f, NanarSprings.iconPop())
+            popScale.snapTo(if (isBlurred) 0.90f else 0.84f)
+            popScale.animateTo(1f, NanarSprings.iconPop(designStyle))
         } else if (snapMotion && popScale.value != 1f) {
             popScale.snapTo(1f)
         }
@@ -537,7 +603,8 @@ private fun RowScope.LiquidNavTabItem(
                 modifier = Modifier
                     .size(24.dp)
                     .graphicsLayer {
-                        val scale = (1f + 0.12f * emphasis().coerceIn(0f, 1f)) * popScale.value
+                        val amp = if (isBlurred) 0.05f else 0.12f
+                        val scale = (1f + amp * emphasis().coerceIn(0f, 1f)) * popScale.value
                         scaleX = scale
                         scaleY = scale
                     }
@@ -561,13 +628,22 @@ private fun RowScope.LiquidNavTabItem(
                     },
             )
             if (badgeCount > 0) {
+                val badgeBg = if (isBlurred) colors.blurredBadgeBg else colors.amber
+                val badgeFg = if (isBlurred) colors.blurredBadgeFg else colors.onInk
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .offset(x = 8.dp, y = (-3).dp)
                         .widthIn(min = 16.dp)
                         .height(16.dp)
-                        .background(colors.amber, Capsule)
+                        .background(badgeBg, Capsule)
+                        .then(
+                            if (isBlurred) {
+                                Modifier.border(1.dp, colors.canvas.copy(alpha = 0.7f), Capsule)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .padding(horizontal = 4.dp)
                         .semantics { contentDescription = s.routesWithAlerts(badgeCount) },
                     contentAlignment = Alignment.Center,
@@ -576,7 +652,7 @@ private fun RowScope.LiquidNavTabItem(
                         text = badgeCount.toString(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = colors.onInk,
+                        color = badgeFg,
                         maxLines = 1,
                     )
                 }

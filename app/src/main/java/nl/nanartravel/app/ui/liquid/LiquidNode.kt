@@ -46,6 +46,8 @@ import kotlin.math.min
 import nl.nanartravel.app.ui.design.LocalNanarDesignColors
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.LocalReducedMotion
+import nl.nanartravel.app.ui.design.LocalUiDesignStyle
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.motion.AmbientClock
 import nl.nanartravel.app.ui.motion.LocalAmbientClock
 
@@ -113,6 +115,11 @@ private class LiquidNode(
     private var dropShadowCompact: Boolean? = null
     private var dropShadowDensity = Float.NaN
     private val rimDrawer = RimDrawer()
+    private val blurredRimDrawer = BlurredGlassRimDrawer()
+    private var blurredShadowPainter: DropShadowPainter? = null
+    private var blurredShadowShape: Shape? = null
+    private var blurredShadowIsDark: Boolean? = null
+    private var blurredShadowDensity = Float.NaN
     private var unsubscribeClock: (() -> Unit)? = null
 
     override fun onAttach() {
@@ -158,20 +165,43 @@ private class LiquidNode(
             return
         }
         val outline = resolveOutline(scope.shape)
+        val designStyle = currentValueOf(LocalUiDesignStyle)
+        val isBlurred = designStyle.isBlurredGlass
+        val colors = currentValueOf(LocalNanarDesignColors)
+        val isDark = colors.isDark
+        if (isBlurred) {
+            val optical = resolveOpticalParams(scope.activeMaterial, designStyle)
+            scope.frost = optical.frost
+            scope.refraction = optical.refraction
+            scope.curve = optical.curve
+            scope.edge = optical.edge
+            scope.saturation = optical.saturation
+            scope.dispersion = optical.dispersion
+            if (scope.activeMaterial == LiquidMaterial.Chrome && !scope.hasExplicitLumaRange) {
+                scope.lumaRange = if (isDark) 0f..0.24f else 0.70f..1.0f
+            }
+        }
         val lowPower = currentValueOf(LocalNanarPowerState).isLowPowerEffective ||
             currentValueOf(LocalInspectionMode)
         val reducedMotion = currentValueOf(LocalReducedMotion)
-        val still = lowPower || reducedMotion
+        val still = lowPower || reducedMotion || isBlurred
         val intensity = currentValueOf(LocalGlassIntensity)
         val clock = if (still) AmbientClock.Still else currentValueOf(LocalAmbientClock)
         val light = currentValueOf(LocalLiquidLight)
         val lightAngle = if (still) 45f else light.angleDegrees(clock)
         val lightDir = if (still) DefaultLightDir else light.directionFor(lightAngle)
-        val colors = currentValueOf(LocalNanarDesignColors)
-        val isDark = colors.isDark
 
         val sa = a * scope.shadowAlpha.coerceIn(0f, 1f)
-        if (!isDark && scope.dropShadow && scope.edge > 0.001f && sa > 0.005f) {
+        if (isBlurred) {
+            if (!lowPower && scope.dropShadow && scope.activeMaterial != LiquidMaterial.Lens && sa > 0.005f) {
+                drawBlurredDropShadow(
+                    shape = scope.shape,
+                    isDark = isDark,
+                    cacheable = scope.cacheShadow,
+                    alpha = sa,
+                )
+            }
+        } else if (!isDark && scope.dropShadow && scope.edge > 0.001f && sa > 0.005f) {
             drawLightDropShadow(
                 shape = scope.shape,
                 compact = lowPower || scope.frost <= 2.dp,
@@ -180,12 +210,19 @@ private class LiquidNode(
             )
         }
 
-        val lensSpec = scope.lens
+        val lensSpec = if (isBlurred) null else scope.lens
         val hasShaderLens = (lensSpec?.amount ?: 0f) > 0.001f
         var drewFallbackLens = false
         val activeState = state
         if (!lowPower && activeState != null) {
-            val layer = prepareBackdropLayer(activeState, intensity, lightDir, isDark, allowBulge = !reducedMotion)
+            val layer = prepareBackdropLayer(
+                liquidState = activeState,
+                intensity = intensity,
+                lightDir = lightDir,
+                isDark = isDark,
+                allowBulge = !reducedMotion && !isBlurred,
+                activeLens = lensSpec,
+            )
             if (layer != null) {
                 layer.alpha = a
                 clipPath(outlinePath) {
@@ -213,10 +250,14 @@ private class LiquidNode(
             clipPath(outlinePath) { drawFallbackLens(lensSpec, a, colors) }
         }
 
-        if (scope.innerShadow && !lowPower && sa > 0.005f) drawInnerShadows(scope.shape, isDark, sa)
+        if (!isBlurred && scope.innerShadow && !lowPower && sa > 0.005f) drawInnerShadows(scope.shape, isDark, sa)
         val ra = a * scope.rimAlpha.coerceIn(0f, 1f)
         val fallbackDebug = scope.debugRim && (lowPower || state == null)
-        if (ra > 0.005f || fallbackDebug) {
+        if (isBlurred) {
+            if (ra > 0.005f || fallbackDebug) {
+                blurredRimDrawer.draw(this, outlinePath, ra, isDark, fallbackDebug)
+            }
+        } else if (ra > 0.005f || fallbackDebug) {
             rimDrawer.draw(this, outlinePath, lightAngle, scope.edge, ra, fallbackDebug, isDark, lowPower, colors.hairline)
         }
         drawContent()
@@ -273,6 +314,37 @@ private class LiquidNode(
         outlinePath.addOutline(fresh)
         cachedRadii = extractCornerRadii(fresh, outlinePath, size)
         return fresh
+    }
+
+    private fun ContentDrawScope.drawBlurredDropShadow(
+        shape: Shape,
+        isDark: Boolean,
+        cacheable: Boolean,
+        alpha: Float,
+    ) {
+        val shadow = Shadow(
+            radius = 14.dp,
+            color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.10f),
+            offset = DpOffset(0.dp, 4.dp),
+        )
+        if (!cacheable) {
+            with(DropShadowPainter(shape, shadow)) { draw(size, alpha = alpha) }
+            return
+        }
+        val existing = blurredShadowPainter
+        val painter = if (existing != null && blurredShadowShape == shape &&
+            blurredShadowIsDark == isDark && blurredShadowDensity == density
+        ) {
+            existing
+        } else {
+            currentValueOf(LocalGraphicsContext).shadowContext.createDropShadowPainter(shape, shadow).also {
+                blurredShadowPainter = it
+                blurredShadowShape = shape
+                blurredShadowIsDark = isDark
+                blurredShadowDensity = density
+            }
+        }
+        with(painter) { draw(size, alpha = alpha) }
     }
 
     private fun ContentDrawScope.drawLightDropShadow(
@@ -373,6 +445,7 @@ private class LiquidNode(
         lightDir: Offset,
         isDark: Boolean,
         allowBulge: Boolean,
+        activeLens: LiquidLensSpec? = scope.lens,
     ): GraphicsLayer? {
         val selfCoords = requireLayoutCoordinates().takeIf { it.isAttached } ?: return null
         val primaryLayer = liquidState.layer
@@ -415,7 +488,7 @@ private class LiquidNode(
         layerScale = scale
         layerLeft = left
         layerTop = top
-        applyEffect(layer, scale, blurPx * scale, left, top, intensity, lightDir, isDark, allowBulge)
+        applyEffect(layer, scale, blurPx * scale, left, top, intensity, lightDir, isDark, allowBulge, activeLens)
 
         val scaledW = max(1, ceil((right - left) * scale).toInt())
         val scaledH = max(1, ceil((bottom - top) * scale).toInt())
@@ -453,6 +526,7 @@ private class LiquidNode(
         lightDir: Offset,
         isDark: Boolean,
         allowBulge: Boolean,
+        lens: LiquidLensSpec? = scope.lens,
     ) {
         val x0 = -left * s
         val y0 = -top * s
@@ -467,7 +541,6 @@ private class LiquidNode(
         val py = if (hasPress) y0 + activePress.y.floatValue * s else 0f
         val debug = if (scope.debugRim) 1f else 0f
 
-        val lens = scope.lens
         val rawLensRect = lens?.rect(size)?.takeIf { it.width > 0f && it.height > 0f }
         val activeLens = if (lens != null && rawLensRect != null && lens.amount > 0.001f) lens else null
         val lensAmt = activeLens?.amount?.coerceIn(0f, 1f) ?: 0f

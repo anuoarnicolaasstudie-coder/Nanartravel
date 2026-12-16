@@ -4,6 +4,7 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Shader
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -177,6 +178,82 @@ internal class RimDrawer {
                     drawPath(path, b, alpha = alpha, style = specStroke)
                     outerBrush?.let { drawPath(path, it, alpha = alpha, style = edgeStroke) }
                 }
+                if (debugRim) debugStroke?.let { drawPath(path, Color.Red, alpha = alpha, style = it) }
+            }
+        }
+    }
+}
+
+internal fun blurredGlassBorderBrush(isDark: Boolean): Brush = if (isDark) {
+    Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.24f),
+        0.35f to Color.White.copy(alpha = 0.09f),
+        1f to Color.White.copy(alpha = 0.14f),
+    )
+} else {
+    Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.85f),
+        0.35f to Color.Black.copy(alpha = 0.09f),
+        1f to Color.Black.copy(alpha = 0.14f),
+    )
+}
+
+/** Crisp, static 1 dp top-catchlight vertical specular border for [UiDesignStyle.BLURRED_GLASS]. */
+internal class BlurredGlassRimDrawer {
+    private var cachedHeight = Float.NaN
+    private var cachedIsDark: Boolean? = null
+    private var cachedDensity = Float.NaN
+    private var brush: ShaderBrush? = null
+    private var stroke: Stroke? = null
+    private var debugStroke: Stroke? = null
+
+    fun draw(
+        scope: DrawScope,
+        path: Path,
+        alpha: Float,
+        isDark: Boolean,
+        debugRim: Boolean = false,
+    ) {
+        if (scope.size.minDimension <= 0f) return
+        if (cachedDensity != scope.density || stroke == null) {
+            cachedDensity = scope.density
+            with(scope) {
+                // Clipped inside path, so 2 dp stroke yields a crisp 1 dp interior specular border.
+                stroke = Stroke(2.dp.toPx())
+                debugStroke = Stroke(3.dp.toPx())
+            }
+        }
+        val h = scope.size.height
+        if (cachedHeight != h || cachedIsDark != isDark || brush == null) {
+            cachedHeight = h
+            cachedIsDark = isDark
+            val colors = if (isDark) {
+                intArrayOf(
+                    Color.White.copy(alpha = 0.24f).toArgb(),
+                    Color.White.copy(alpha = 0.09f).toArgb(),
+                    Color.White.copy(alpha = 0.14f).toArgb(),
+                )
+            } else {
+                intArrayOf(
+                    Color.White.copy(alpha = 0.85f).toArgb(),
+                    Color.Black.copy(alpha = 0.09f).toArgb(),
+                    Color.Black.copy(alpha = 0.14f).toArgb(),
+                )
+            }
+            brush = ShaderBrush(
+                LinearGradient(
+                    0f, 0f, 0f, h.coerceAtLeast(1f),
+                    colors,
+                    floatArrayOf(0f, 0.35f, 1f),
+                    Shader.TileMode.CLAMP,
+                ),
+            )
+        }
+        val b = brush ?: return
+        val s = stroke ?: return
+        with(scope) {
+            clipPath(path) {
+                drawPath(path, b, alpha = alpha, style = s)
                 if (debugRim) debugStroke?.let { drawPath(path, Color.Red, alpha = alpha, style = it) }
             }
         }

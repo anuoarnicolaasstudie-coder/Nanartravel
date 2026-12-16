@@ -44,6 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.LocalNanarGlassPalette
+import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.blurredCardBorder
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.design.resolveGlassPalette
 import nl.nanartravel.app.ui.i18n.currentThemeStrings
 import nl.nanartravel.app.ui.motion.NanarHaptic
@@ -60,6 +63,9 @@ fun GlassThemePill(
     modifier: Modifier = Modifier,
 ) {
     val currentPalette = LocalNanarGlassPalette.current
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
+    val colors = NanarDesign.colors
     val isDark = currentPalette.isDark
     val targetPalette = remember(style, isDark) { resolveGlassPalette(style, isDark) }
     val strings = currentThemeStrings
@@ -67,22 +73,22 @@ fun GlassThemePill(
     val still = shouldSnapMotion()
     val selectedProgress by animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
-        animationSpec = NanarSprings.calm(still),
+        animationSpec = NanarSprings.calm(designStyle, still),
         label = "themePillSelected",
     )
     val fillColor by animateColorAsState(
         targetValue = if (isSelected) currentPalette.glassPillActiveFill else currentPalette.surfaceFill,
-        animationSpec = NanarSprings.calm(still),
+        animationSpec = NanarSprings.calm(designStyle, still),
         label = "themePillFill",
     )
     val borderWidth by animateDpAsState(
         targetValue = if (isSelected) 1.5.dp else 0.75.dp,
-        animationSpec = NanarSprings.fluidMorph(still),
+        animationSpec = NanarSprings.fluidMorph(designStyle, still),
         label = "themePillBorderWidth",
     )
     val labelColor by animateColorAsState(
         targetValue = if (isSelected) currentPalette.textPrimary else currentPalette.textSecondary,
-        animationSpec = NanarSprings.calm(still),
+        animationSpec = NanarSprings.calm(designStyle, still),
         label = "themePillLabel",
     )
 
@@ -98,7 +104,11 @@ fun GlassThemePill(
                     drawOutline(outline, fillColor)
                     val p = selectedProgress
                     if (p < 0.999f) {
-                        drawOutline(outline, unselectedRim, alpha = 1f - p, style = unselectedStroke)
+                        if (isBlurred) {
+                            drawOutline(outline, colors.blurredCardBorder, alpha = 1f - p, style = unselectedStroke)
+                        } else {
+                            drawOutline(outline, unselectedRim, alpha = 1f - p, style = unselectedStroke)
+                        }
                     }
                     if (p > 0.001f) {
                         drawOutline(
@@ -141,12 +151,12 @@ fun GlassThemePill(
         }
         AnimatedVisibility(
             visible = isSelected,
-            enter = fadeIn(NanarSprings.calm(still)) +
-                scaleIn(NanarSprings.iconPop(still), initialScale = 0.4f) +
-                expandHorizontally(NanarSprings.fluidMorph(still), expandFrom = Alignment.Start),
-            exit = fadeOut(NanarSprings.calm(still)) +
-                scaleOut(NanarSprings.fluidMorph(still), targetScale = 0.4f) +
-                shrinkHorizontally(NanarSprings.fluidMorph(still), shrinkTowards = Alignment.Start),
+            enter = fadeIn(NanarSprings.calm(designStyle, still)) +
+                scaleIn(NanarSprings.iconPop(designStyle, still), initialScale = if (isBlurred) 0.7f else 0.4f) +
+                expandHorizontally(NanarSprings.fluidMorph(designStyle, still), expandFrom = Alignment.Start),
+            exit = fadeOut(NanarSprings.calm(designStyle, still)) +
+                scaleOut(NanarSprings.fluidMorph(designStyle, still), targetScale = if (isBlurred) 0.7f else 0.4f) +
+                shrinkHorizontally(NanarSprings.fluidMorph(designStyle, still), shrinkTowards = Alignment.Start),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(8.dp))

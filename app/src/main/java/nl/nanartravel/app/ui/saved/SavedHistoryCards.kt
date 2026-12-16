@@ -50,9 +50,9 @@ import nl.nanartravel.app.data.repository.RouteHistoryRepository
 import nl.nanartravel.app.data.repository.RouteHistoryRetention
 import nl.nanartravel.app.data.repository.RouteRecommendation
 import nl.nanartravel.app.ui.design.Capsule
-import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.nanarChipShape
 import nl.nanartravel.app.ui.i18n.currentHistoryStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.relativeDate
@@ -134,12 +134,13 @@ internal fun RouteHistoryHeaderRow(
     modifier: Modifier = Modifier,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val hs = currentHistoryStrings
     val still = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
     val typo = MaterialTheme.typography
     val badgeStyle = remember(typo) { typo.labelSmall.copy(fontFeatureSettings = "tnum") }
-    val badgeBg by animateColorAsState(if (isFull) c.amberContainer else c.cardElevated, NanarSprings.calm(still), label = "histBadgeBg")
-    val badgeFg by animateColorAsState(if (isFull) c.onAmberContainer else c.textSecondary, NanarSprings.calm(still), label = "histBadgeFg")
+    val badgeBg by animateColorAsState(if (isFull) c.amberContainer else c.cardElevated, NanarSprings.calm(designStyle, still), label = "histBadgeBg")
+    val badgeFg by animateColorAsState(if (isFull) c.onAmberContainer else c.textSecondary, NanarSprings.calm(designStyle, still), label = "histBadgeFg")
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -170,8 +171,8 @@ internal fun RouteHistoryHeaderRow(
         }
         AnimatedVisibility(
             visible = count > 0,
-            enter = fadeIn(NanarSprings.calm(still)) + scaleIn(NanarSprings.fluidMorph(still), initialScale = 0.9f),
-            exit = fadeOut(NanarSprings.calm(still)) + scaleOut(NanarSprings.fluidMorph(still), targetScale = 0.9f),
+            enter = fadeIn(NanarSprings.calm(designStyle, still)) + scaleIn(NanarSprings.fluidMorph(designStyle, still), initialScale = 0.9f),
+            exit = fadeOut(NanarSprings.calm(designStyle, still)) + scaleOut(NanarSprings.fluidMorph(designStyle, still), targetScale = 0.9f),
         ) {
             LiquidButton(
                 text = hs.clearAll,
@@ -297,7 +298,7 @@ internal fun RouteHistoryEntryRow(
                 modifier = Modifier
                     .weight(1f)
                     .tactile(interaction, TactileSize.Card, NanarHaptic.Press)
-                    .clip(ChipShape)
+                    .clip(nanarChipShape())
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
@@ -324,12 +325,13 @@ internal fun RouteHistoryEntryRow(
                 )
             }
             val still = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
+            val designStyle = NanarDesign.designStyle
             AnimatedContent(
                 targetState = isAlreadySaved,
                 transitionSpec = {
                     if (still) fadeIn(snap()) togetherWith fadeOut(snap())
-                    else (scaleIn(NanarSprings.bouncy(), initialScale = 0.65f) + fadeIn(NanarSprings.calm())) togetherWith
-                        (scaleOut(NanarSprings.snappyMicro(), targetScale = 0.72f) + fadeOut(NanarSprings.calm()))
+                    else (scaleIn(NanarSprings.bouncy(designStyle), initialScale = 0.65f) + fadeIn(NanarSprings.calm(designStyle))) togetherWith
+                        (scaleOut(NanarSprings.snappyMicro(designStyle), targetScale = 0.72f) + fadeOut(NanarSprings.calm(designStyle)))
                 },
                 label = "historySavedIcon",
             ) { saved ->

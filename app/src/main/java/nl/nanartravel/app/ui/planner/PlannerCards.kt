@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -70,6 +71,7 @@ import nl.nanartravel.app.ui.design.DutchTransitBrand
 import nl.nanartravel.app.ui.design.InnerCardShape
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.Squircle
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.duration
@@ -110,12 +112,13 @@ internal fun SavedRoutePillsRow(
     modifier: Modifier = Modifier,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val still = shouldSnapMotion()
     AnimatedContent(
         targetState = expanded,
         transitionSpec = {
-            (fadeIn(NanarSprings.calm(still)) togetherWith fadeOut(NanarSprings.calm(still))).using(
-                SizeTransform(clip = false) { _, _ -> NanarSprings.fluidMorph(still) },
+            (fadeIn(NanarSprings.calm(designStyle, still)) togetherWith fadeOut(NanarSprings.calm(designStyle, still))).using(
+                SizeTransform(clip = false) { _, _ -> NanarSprings.fluidMorph(designStyle, still) },
             )
         },
         modifier = modifier,
@@ -377,16 +380,18 @@ internal fun PlannerSectionHeader(title: String, modifier: Modifier = Modifier) 
 }
 
 private val NoticeShape = Squircle(14.dp)
+private val BlurredNoticeShape = RoundedCornerShape(14.dp)
 
 @Composable
 internal fun PlannerStaleNotice(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
     val c = NanarDesign.colors
     val s = currentStrings
+    val shape = if (NanarDesign.designStyle.isBlurredGlass) BlurredNoticeShape else NoticeShape
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(NoticeShape)
-            .background(c.amberContainer, NoticeShape)
+            .clip(shape)
+            .background(c.amberContainer, shape)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -421,7 +426,9 @@ internal fun ResultsPagerButton(
 }
 
 private val CompactBadgeShape = Squircle(8.dp)
+private val BlurredCompactBadgeShape = RoundedCornerShape(8.dp)
 private val CompactAlertShape = Squircle(10.dp)
+private val BlurredCompactAlertShape = RoundedCornerShape(10.dp)
 private val CompactCardPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
 
 @Composable
@@ -501,7 +508,7 @@ internal fun JourneyOptionCard(
             summary.effectiveDelay > 0 -> c.amber
             else -> c.textPrimary
         },
-        animationSpec = NanarSprings.calm(still),
+        animationSpec = NanarSprings.calm(NanarDesign.designStyle, still),
         label = "cardTimeColor",
     )
 
@@ -595,11 +602,13 @@ private data class CompactCardModel(
 @Composable
 private fun CompactStatusPill(text: String, severe: Boolean) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val still = shouldSnapMotion()
     val typo = MaterialTheme.typography
     val pillStyle = remember(typo) { typo.labelSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum") }
-    val bg by animateColorAsState(if (severe) c.delayRedContainer else c.amberContainer, NanarSprings.calm(still), label = "pillBg")
-    val fg by animateColorAsState(if (severe) c.onDelayRedContainer else c.onAmberContainer, NanarSprings.calm(still), label = "pillFg")
+    val bg by animateColorAsState(if (severe) c.delayRedContainer else c.amberContainer, NanarSprings.calm(designStyle, still), label = "pillBg")
+    val fg by animateColorAsState(if (severe) c.onDelayRedContainer else c.onAmberContainer, NanarSprings.calm(designStyle, still), label = "pillFg")
+    val badgeShape = if (designStyle.isBlurredGlass) BlurredCompactBadgeShape else CompactBadgeShape
     Text(
         text = text,
         style = pillStyle,
@@ -607,7 +616,7 @@ private fun CompactStatusPill(text: String, severe: Boolean) {
         maxLines = 1,
         softWrap = false,
         modifier = Modifier
-            .squircleSurface(bg, c.hairline, CompactBadgeShape)
+            .squircleSurface(bg, c.hairline, badgeShape)
             .padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }
@@ -615,6 +624,7 @@ private fun CompactStatusPill(text: String, severe: Boolean) {
 @Composable
 private fun CompactNeutralPill(text: String) {
     val c = NanarDesign.colors
+    val badgeShape = if (NanarDesign.designStyle.isBlurredGlass) BlurredCompactBadgeShape else CompactBadgeShape
     val typo = MaterialTheme.typography
     val pillStyle = remember(typo) { typo.labelSmall.copy(fontWeight = FontWeight.SemiBold) }
     Text(
@@ -624,7 +634,7 @@ private fun CompactNeutralPill(text: String) {
         maxLines = 1,
         softWrap = false,
         modifier = Modifier
-            .squircleSurface(c.cardElevated, c.hairline, CompactBadgeShape)
+            .squircleSurface(c.cardElevated, c.hairline, badgeShape)
             .padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }
@@ -682,9 +692,10 @@ private fun CompactRideBadge(leg: JourneyLeg, dense: Boolean) {
             rawBg.copy(alpha = 0.92f) to rawFg
         }
     }
+    val badgeShape = if (NanarDesign.designStyle.isBlurredGlass) BlurredCompactBadgeShape else CompactBadgeShape
     Row(
         modifier = Modifier
-            .squircleSurface(bg, c.hairline, CompactBadgeShape)
+            .squircleSurface(bg, c.hairline, badgeShape)
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .semantics(mergeDescendants = true) { contentDescription = rawLine },
         verticalAlignment = Alignment.CenterVertically,
@@ -755,9 +766,10 @@ private fun CompactJourneyMetaRow(
                 if (platformChanged) {
                     val planned = firstTransit.plannedDeparturePlatform.orEmpty()
                     val a11y = s.platformChangedFrom(label, planned)
+                    val badgeShape = if (NanarDesign.designStyle.isBlurredGlass) BlurredCompactBadgeShape else CompactBadgeShape
                     Row(
                         modifier = Modifier
-                            .squircleSurface(c.amberContainer, c.hairline, CompactBadgeShape)
+                            .squircleSurface(c.amberContainer, c.hairline, badgeShape)
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                             .semantics(mergeDescendants = true) { contentDescription = a11y },
                         verticalAlignment = Alignment.CenterVertically,
@@ -821,13 +833,14 @@ private fun CompactDisruptionLine(disruption: Disruption) {
 @Composable
 private fun CompactAlertLine(icon: ImageVector, text: String, severe: Boolean) {
     val c = NanarDesign.colors
+    val alertShape = if (NanarDesign.designStyle.isBlurredGlass) BlurredCompactAlertShape else CompactAlertShape
     val bg = if (severe) c.delayRedContainer else c.amberContainer
     val fg = if (severe) c.onDelayRedContainer else c.onAmberContainer
     val iconTint = if (severe) c.delayRed else c.amber
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(bg, CompactAlertShape)
+            .background(bg, alertShape)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),

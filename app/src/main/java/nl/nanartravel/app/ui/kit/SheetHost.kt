@@ -52,13 +52,16 @@ import kotlin.math.ceil
 import kotlin.math.max
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.liquid.LiquidState
 import nl.nanartravel.app.ui.motion.LocalAmbientClock
 import nl.nanartravel.app.ui.motion.SheetMotion
 
 internal const val BEHIND_SCALE = 0.96f
+internal const val BLURRED_BEHIND_SCALE = 0.985f
 internal const val BEHIND_BLUR_SCALE = 0.25f
 private val BehindBlur = 28.dp
+private val BlurredBehindBlur = 12.dp
 private const val NO_BLUR_PX = 0.5f
 
 /**
@@ -164,8 +167,8 @@ class LiquidSheetHost {
     internal var behindLayer: GraphicsLayer? = null
     internal var sceneSize: Size = Size.Zero
 
-    internal val behindScale: Float
-        get() = lerp(1f, BEHIND_SCALE, progress)
+    internal fun behindScale(isBlurred: Boolean): Float =
+        lerp(1f, if (isBlurred) BLURRED_BEHIND_SCALE else BEHIND_SCALE, progress)
 }
 
 @Stable
@@ -284,6 +287,7 @@ fun LiquidSheetScene(
 ) {
     host.activeTabLiquid = activeTabLiquid
     val blur = !LocalNanarPowerState.current.isLowPowerEffective
+    val isBlurred = NanarDesign.designStyle.isBlurredGlass
     val clock = LocalAmbientClock.current
     val behindClock = remember(clock, host) { clock.heldWhen { host.covering } }
     CompositionLocalProvider(LocalLiquidSheetHost provides host) {
@@ -302,11 +306,11 @@ fun LiquidSheetScene(
                                 return@graphicsLayer
                             }
                             alpha = 1f
-                            val scale = host.behindScale
+                            val scale = host.behindScale(isBlurred)
                             scaleX = scale
                             scaleY = scale
                         }
-                        .sheetBehindBlur(host, enabled = blur)
+                        .sheetBehindBlur(host, enabled = blur, isBlurred = isBlurred)
                         .then(if (host.covering) Modifier.clearAndSetSemantics {} else Modifier),
                     content = content,
                 )
@@ -397,7 +401,7 @@ private class BehindBlurSnapshot {
 }
 
 @Composable
-private fun Modifier.sheetBehindBlur(host: LiquidSheetHost, enabled: Boolean): Modifier {
+private fun Modifier.sheetBehindBlur(host: LiquidSheetHost, enabled: Boolean, isBlurred: Boolean): Modifier {
     val snapshot = remember { BehindBlurSnapshot() }
     if (!enabled) {
         snapshot.invalidate()
@@ -406,7 +410,12 @@ private fun Modifier.sheetBehindBlur(host: LiquidSheetHost, enabled: Boolean): M
     }
     val app = rememberGraphicsLayer()
     val small = rememberGraphicsLayer()
-    val lift = if (NanarDesign.colors.isDark) DarkLift else LightLift
+    val lift = when {
+        isBlurred -> null
+        NanarDesign.colors.isDark -> DarkLift
+        else -> LightLift
+    }
+    val blurDp = if (isBlurred) BlurredBehindBlur else BehindBlur
     return drawWithContent {
         if (host.pageCovers) {
             snapshot.invalidate()
@@ -427,7 +436,7 @@ private fun Modifier.sheetBehindBlur(host: LiquidSheetHost, enabled: Boolean): M
         val scale = BEHIND_BLUR_SCALE
         val w = max(1, ceil(size.width * scale).toInt())
         val h = max(1, ceil(size.height * scale).toInt())
-        val fullRadius = (BehindBlur.toPx() * scale).coerceAtLeast(NO_BLUR_PX)
+        val fullRadius = (blurDp.toPx() * scale).coerceAtLeast(NO_BLUR_PX)
         val hiddenSig = host.hiddenOriginsSignature()
         if (!snapshot.captured || snapshot.width != w || snapshot.height != h ||
             snapshot.radius != fullRadius || snapshot.lift !== lift || snapshot.hiddenSig != hiddenSig

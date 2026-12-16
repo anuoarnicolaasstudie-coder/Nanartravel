@@ -216,6 +216,7 @@ private fun TripActionButton(
     modifier: Modifier = Modifier,
 ) {
     val s = currentStrings
+    val designStyle = NanarDesign.designStyle
     val snapMotion = shouldSnapMotion()
     val haptics = LocalHapticFeedback.current
     val envelope = LocalEnvelopeHaptics.current
@@ -224,10 +225,10 @@ private fun TripActionButton(
         modifier = modifier,
         contentAlignment = Alignment.Center,
         transitionSpec = {
-            val enter = fadeIn(NanarSprings.calm(snapMotion)) +
-                scaleIn(NanarSprings.fluidMorph(snapMotion), initialScale = if (snapMotion) 1f else 0.95f)
-            val exit = fadeOut(NanarSprings.calm(snapMotion)) +
-                scaleOut(NanarSprings.fluidMorph(snapMotion), targetScale = if (snapMotion) 1f else 0.95f)
+            val enter = fadeIn(NanarSprings.calm(designStyle, snapMotion)) +
+                scaleIn(NanarSprings.fluidMorph(designStyle, snapMotion), initialScale = if (snapMotion) 1f else 0.95f)
+            val exit = fadeOut(NanarSprings.calm(designStyle, snapMotion)) +
+                scaleOut(NanarSprings.fluidMorph(designStyle, snapMotion), targetScale = if (snapMotion) 1f else 0.95f)
             enter togetherWith exit
         },
         label = "tripActionMorph",
@@ -297,13 +298,14 @@ private fun FavoriteActionButton(
     onToggle: () -> Unit,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val s = currentStrings
     val snapMotion = shouldSnapMotion()
     val haptics = LocalHapticFeedback.current
     val envelope = LocalEnvelopeHaptics.current
     val heartScale = remember { Animatable(1f) }
     var prevSaved by remember(journeyId) { mutableStateOf(saved) }
-    LaunchedEffect(journeyId, saved, snapMotion) {
+    LaunchedEffect(journeyId, saved, snapMotion, designStyle) {
         if (saved == prevSaved) {
             if (heartScale.value != 1f) heartScale.snapTo(1f)
             return@LaunchedEffect
@@ -314,11 +316,11 @@ private fun FavoriteActionButton(
             return@LaunchedEffect
         }
         if (saved) {
-            heartScale.animateTo(1.26f, NanarSprings.snappyMicro())
-            heartScale.animateTo(1f, NanarSprings.iconPop())
+            heartScale.animateTo(1.26f, NanarSprings.snappyMicro(designStyle))
+            heartScale.animateTo(1f, NanarSprings.iconPop(designStyle))
         } else {
-            heartScale.animateTo(0.84f, NanarSprings.snappyMicro())
-            heartScale.animateTo(1f, NanarSprings.fluidMorph())
+            heartScale.animateTo(0.84f, NanarSprings.snappyMicro(designStyle))
+            heartScale.animateTo(1f, NanarSprings.fluidMorph(designStyle))
         }
     }
     LiquidIconButton(
@@ -344,6 +346,7 @@ private fun ReminderBellButton(
     onToggle: () -> Unit,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val s = currentStrings
     val snapMotion = shouldSnapMotion()
     val hasReminder = reminderMinutes != null
@@ -357,7 +360,7 @@ private fun ReminderBellButton(
         if (reminderMinutes != null && reminderMinutes != prevMinutes) ringTrigger++
         prevMinutes = reminderMinutes
     }
-    LaunchedEffect(ringTrigger, snapMotion) {
+    LaunchedEffect(ringTrigger, snapMotion, designStyle) {
         if (ringTrigger == 0 || snapMotion) {
             ringAngle.snapTo(0f)
             return@LaunchedEffect
@@ -366,7 +369,7 @@ private fun ReminderBellButton(
         for (i in 0 until peaks.lastIndex) {
             ringAngle.animateTo(peaks[i], tween(52, easing = FastOutSlowInEasing))
         }
-        ringAngle.animateTo(0f, NanarSprings.iconPop())
+        ringAngle.animateTo(0f, NanarSprings.iconPop(designStyle))
     }
     val density = LocalDensity.current
     val rimStroke = remember(density) { Stroke(width = with(density) { 1.25.dp.toPx() }) }
@@ -377,7 +380,7 @@ private fun ReminderBellButton(
     }
     val haloColor by animateColorAsState(
         targetValue = if (hasReminder) c.amber else c.signal,
-        animationSpec = NanarSprings.calm(snapMotion),
+        animationSpec = NanarSprings.calm(designStyle, snapMotion),
         label = "bellHaloColor",
     )
     val haloAlpha by animateFloatAsState(
@@ -386,17 +389,17 @@ private fun ReminderBellButton(
             hasReminder -> 0.14f
             else -> 0f
         },
-        animationSpec = NanarSprings.calm(snapMotion),
+        animationSpec = NanarSprings.calm(designStyle, snapMotion),
         label = "bellHaloAlpha",
     )
     val rimAlpha by animateFloatAsState(
         targetValue = if (panelOpen) 0.42f else 0f,
-        animationSpec = NanarSprings.calm(snapMotion),
+        animationSpec = NanarSprings.calm(designStyle, snapMotion),
         label = "bellRimAlpha",
     )
     val socketScale by animateFloatAsState(
         targetValue = if (panelOpen && !snapMotion) 0.90f else 1f,
-        animationSpec = if (panelOpen) NanarSprings.snappyMicro(snapMotion) else NanarSprings.iconPop(snapMotion),
+        animationSpec = if (panelOpen) NanarSprings.snappyMicro(designStyle, snapMotion) else NanarSprings.iconPop(designStyle, snapMotion),
         label = "bellSocketScale",
     )
     val onBellClick = remember(snapMotion, onToggle) {
@@ -438,6 +441,7 @@ internal fun JourneyReminderPanelContent(
     onClose: (() -> Unit)? = null,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val s = currentStrings
     val snapMotion = shouldSnapMotion()
     val context = LocalContext.current
@@ -506,10 +510,10 @@ internal fun JourneyReminderPanelContent(
     )
     AnimatedVisibility(
         visible = selected != null,
-        enter = expandVertically(NanarSprings.fluidMorph(snapMotion), expandFrom = Alignment.Top) +
-            fadeIn(NanarSprings.calm(snapMotion)),
-        exit = shrinkVertically(NanarSprings.fluidMorph(snapMotion), shrinkTowards = Alignment.Top) +
-            fadeOut(NanarSprings.calm(snapMotion)),
+        enter = expandVertically(NanarSprings.fluidMorph(designStyle, snapMotion), expandFrom = Alignment.Top) +
+            fadeIn(NanarSprings.calm(designStyle, snapMotion)),
+        exit = shrinkVertically(NanarSprings.fluidMorph(designStyle, snapMotion), shrinkTowards = Alignment.Top) +
+            fadeOut(NanarSprings.calm(designStyle, snapMotion)),
     ) {
         Column { ExactAlarmHint() }
     }

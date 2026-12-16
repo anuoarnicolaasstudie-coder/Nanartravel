@@ -80,6 +80,7 @@ import kotlinx.coroutines.launch
 import nl.nanartravel.app.ui.design.LivingCanvasFields
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.design.livingCanvas
 import nl.nanartravel.app.ui.design.resolveCanvasFields
 import nl.nanartravel.app.ui.liquid.LiquidState
@@ -390,6 +391,24 @@ fun LiquidEdgeBlur(
     alphaProvider: () -> Float = { 1f },
 ) {
     val colors = NanarDesign.colors
+    val isBlurred = NanarDesign.designStyle.isBlurredGlass
+    if (isBlurred) {
+        if (!fromTop) return
+        val topScrim = remember(colors.canvas) {
+            Brush.verticalGradient(
+                0f to colors.canvas.copy(alpha = 0.85f),
+                0.70f to colors.canvas.copy(alpha = 0.40f),
+                1f to Color.Transparent,
+            )
+        }
+        Box(
+            modifier = modifier.drawWithContent {
+                val a = alphaProvider().coerceIn(0f, 1f)
+                if (a > 0.005f) drawRect(topScrim, alpha = a)
+            },
+        )
+        return
+    }
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective || LocalInspectionMode.current
     val blurLayer = if (!lowPower) rememberGraphicsLayer() else null
     val compositeLayer = if (!lowPower) rememberGraphicsLayer() else null

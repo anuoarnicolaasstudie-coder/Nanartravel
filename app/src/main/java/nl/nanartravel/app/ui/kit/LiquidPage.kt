@@ -34,6 +34,8 @@ import kotlin.math.roundToInt
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarRadii
+import nl.nanartravel.app.ui.design.isBlurredGlass
+import nl.nanartravel.app.ui.liquid.blurredGlassBorderBrush
 import nl.nanartravel.app.ui.motion.ContainerMorphMath
 import nl.nanartravel.app.ui.motion.QuantizedRoundRectClipCache
 import nl.nanartravel.app.ui.motion.SheetMorphMath
@@ -98,6 +100,8 @@ fun LiquidPage(
 @Composable
 internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val scope = rememberCoroutineScope()
     val inspection = LocalInspectionMode.current
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
@@ -105,10 +109,16 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
     val origin = entry.origin
     val useContainerMorph = !entry.hasPlatformMap && origin != null && !origin.isEmpty && !snapMotion
     val motion = remember(entry) {
-        SheetMotion(scope, morphs = useContainerMorph, reducedMotion = snapMotion, usePageSprings = true) {}
+        SheetMotion(
+            scope = scope,
+            morphs = useContainerMorph,
+            reducedMotion = snapMotion,
+            usePageSprings = true,
+            designStyle = designStyle,
+        ) {}
     }
     SideEffect {
-        motion.updateMotionMode(morphs = useContainerMorph, reducedMotion = snapMotion)
+        motion.updateMotionMode(morphs = useContainerMorph, reducedMotion = snapMotion, designStyle = designStyle)
     }
     val gone: () -> Unit = remember(entry) { { entry.onDismissRequest() } }
     val dismiss: () -> Unit = remember(motion, gone) { { motion.close(then = gone) } }
@@ -134,6 +144,8 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
         Brush.linearGradient(0f to peak, 0.5f to mid, 1f to peak.copy(alpha = peak.alpha * 0.5f))
     }
     val rimStroke = remember(density) { Stroke(with(density) { 1.5.dp.toPx() }) }
+    val blurredRimBrush = remember(c.isDark) { blurredGlassBorderBrush(c.isDark) }
+    val blurredRimStroke = remember(density) { Stroke(with(density) { 1.dp.toPx() }) }
     val frameFor: (Size) -> nl.nanartravel.app.ui.motion.ContainerMorphFrame = { size ->
         if (useContainerMorph) {
             ContainerMorphMath.computePage(
@@ -270,14 +282,25 @@ internal fun LiquidPageFrame(entry: SheetEntry, host: LiquidSheetHost) {
                         .drawBehind {
                             val frame = frameFor(size)
                             if (!frame.isSettled && frame.surfaceAlpha > 0.01f) {
-                                drawRoundRect(
-                                    brush = rimBrush,
-                                    topLeft = frame.clipRect.topLeft,
-                                    size = frame.clipRect.size,
-                                    cornerRadius = CornerRadius(frame.cornerRadiusPx),
-                                    alpha = (0.30f + 0.45f * frame.edgeBloom) * frame.surfaceAlpha,
-                                    style = rimStroke,
-                                )
+                                if (isBlurred) {
+                                    drawRoundRect(
+                                        brush = blurredRimBrush,
+                                        topLeft = frame.clipRect.topLeft,
+                                        size = frame.clipRect.size,
+                                        cornerRadius = CornerRadius(frame.cornerRadiusPx),
+                                        alpha = frame.surfaceAlpha,
+                                        style = blurredRimStroke,
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        brush = rimBrush,
+                                        topLeft = frame.clipRect.topLeft,
+                                        size = frame.clipRect.size,
+                                        cornerRadius = CornerRadius(frame.cornerRadiusPx),
+                                        alpha = (0.30f + 0.45f * frame.edgeBloom) * frame.surfaceAlpha,
+                                        style = rimStroke,
+                                    )
+                                }
                             }
                         },
                 )

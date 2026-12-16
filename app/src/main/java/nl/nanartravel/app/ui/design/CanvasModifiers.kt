@@ -34,7 +34,8 @@ import nl.nanartravel.app.ui.motion.LocalAmbientClock
 @Composable
 fun Modifier.nanarScreenCanvas(): Modifier {
     val palette = LocalNanarGlassPalette.current
-    val glow = palette.ambientGlow
+    val blurred = NanarDesign.designStyle.isBlurredGlass
+    val glow = if (blurred) null else palette.ambientGlow
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
     val reducedMotion = NanarDesign.reducedMotion || LocalInspectionMode.current
     val clock = LocalAmbientClock.current
@@ -70,14 +71,20 @@ fun Modifier.liquidGlassCard(
     borderWidth: Dp = 1.dp,
 ): Modifier {
     val palette = LocalNanarGlassPalette.current
+    val blurred = NanarDesign.designStyle.isBlurredGlass
+    val colors = NanarDesign.colors
     return drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         val fill = if (isFloating) palette.floatingSurfaceFill else palette.surfaceFill
         val rim = Brush.linearGradient(palette.borderGradient)
-        val stroke = Stroke(width = borderWidth.toPx())
+        val stroke = Stroke(width = (if (blurred) 0.75.dp else borderWidth).toPx())
         onDrawBehind {
             drawOutline(outline, fill)
-            drawOutline(outline, rim, style = stroke)
+            if (blurred) {
+                drawOutline(outline, colors.blurredCardBorder, style = stroke)
+            } else {
+                drawOutline(outline, rim, style = stroke)
+            }
         }
     }
 }

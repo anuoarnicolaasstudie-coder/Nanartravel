@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import nl.nanartravel.app.data.model.WalkingSpeed
 import nl.nanartravel.app.ui.design.GlassThemeStyle
+import nl.nanartravel.app.ui.design.UiDesignStyle
 import nl.nanartravel.app.ui.i18n.AppLanguage
 
 enum class AppearanceMode(val labelNl: String, val labelEn: String = labelNl) {
@@ -39,6 +40,14 @@ class SettingsRepository(
             ?: GlassThemeStyle.OBSIDIAN,
     )
     val glassThemeStyle: StateFlow<GlassThemeStyle> = _glassThemeStyle.asStateFlow()
+
+    private val _uiDesignStyle = MutableStateFlow(readUiDesignStyle())
+    val uiDesignStyle: StateFlow<UiDesignStyle> = _uiDesignStyle.asStateFlow()
+
+    private fun readUiDesignStyle(): UiDesignStyle =
+        prefs.getString(KEY_UI_DESIGN_STYLE, null)
+            ?.let { runCatching { UiDesignStyle.valueOf(it) }.getOrNull() }
+            ?: UiDesignStyle.LIQUID_GLASS
 
     private val _language = MutableStateFlow(
         runCatching { AppLanguage.valueOf(prefs.getString(KEY_LANGUAGE, null) ?: "") }.getOrDefault(deviceLanguage()),
@@ -92,6 +101,11 @@ class SettingsRepository(
     fun setGlassThemeStyle(style: GlassThemeStyle) {
         _glassThemeStyle.value = style
         prefs.edit().putString(KEY_GLASS_STYLE, style.name).apply()
+    }
+
+    fun setUiDesignStyle(style: UiDesignStyle) {
+        _uiDesignStyle.value = style
+        prefs.edit().putString(KEY_UI_DESIGN_STYLE, style.name).apply()
     }
 
     fun setLanguage(language: AppLanguage) {
@@ -194,6 +208,7 @@ class SettingsRepository(
         const val KEY_THEME = "theme_mode"
         const val KEY_APPEARANCE = "appearance_mode"
         const val KEY_GLASS_STYLE = "glass_theme_style"
+        const val KEY_UI_DESIGN_STYLE = "ui_design_style"
         const val KEY_LANGUAGE = "app_language"
         const val KEY_PLATFORM_ALERTS = "master_platform_alerts"
         const val KEY_DEPARTURE_REMINDERS = "master_departure_reminders"

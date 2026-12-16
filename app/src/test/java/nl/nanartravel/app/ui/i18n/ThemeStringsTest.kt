@@ -1,6 +1,7 @@
 package nl.nanartravel.app.ui.i18n
 
 import nl.nanartravel.app.ui.design.GlassThemeStyle
+import nl.nanartravel.app.ui.design.UiDesignStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -54,5 +55,20 @@ class ThemeStringsTest {
         assertEquals(DutchThemeStrings, DutchStrings.themes)
         assertEquals(EnglishThemeStrings, EnglishStrings.themes)
         assertNotEquals(DutchStrings.themes.glassThemeSectionTitle, EnglishStrings.themes.glassThemeSectionTitle)
+    }
+
+    @Test
+    fun `design style strings are non-blank and distinct in both languages`() {
+        assertEquals("Ontwerpstijl", DutchThemeStrings.designStyleSectionTitle)
+        assertEquals("Design Style", EnglishThemeStrings.designStyleSectionTitle)
+        val nlNames = UiDesignStyle.entries.map { DutchThemeStrings.designStyleName(it) }
+        val enNames = UiDesignStyle.entries.map { EnglishThemeStrings.designStyleName(it) }
+        val nlDescs = UiDesignStyle.entries.map { DutchThemeStrings.designStyleDescription(it) }
+        val enDescs = UiDesignStyle.entries.map { EnglishThemeStrings.designStyleDescription(it) }
+        (nlNames + enNames + nlDescs + enDescs).forEach { assert(it.isNotBlank()) }
+        assertEquals(UiDesignStyle.entries.size, nlNames.toSet().size)
+        assertEquals(UiDesignStyle.entries.size, enNames.toSet().size)
+        assertEquals(UiDesignStyle.entries.size, nlDescs.toSet().size)
+        assertEquals(UiDesignStyle.entries.size, enDescs.toSet().size)
     }
 }

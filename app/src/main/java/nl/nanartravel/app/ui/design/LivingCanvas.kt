@@ -99,10 +99,11 @@ fun LivingCanvas(
 @Composable
 fun Modifier.livingCanvas(fields: LivingCanvasFields): Modifier {
     val colors = NanarDesign.colors
+    val blurred = NanarDesign.designStyle.isBlurredGlass
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
     val reducedMotion = NanarDesign.reducedMotion || LocalInspectionMode.current
     val clock = LocalAmbientClock.current
-    val canDrift = !lowPower && !reducedMotion
+    val canDrift = !blurred && !lowPower && !reducedMotion
 
     if (canDrift) {
         DisposableEffect(clock) {
@@ -112,7 +113,7 @@ fun Modifier.livingCanvas(fields: LivingCanvasFields): Modifier {
     }
 
     val cap = colors.canvasFields.maxAlpha
-    val spec = if (reducedMotion || lowPower) snap<Color>() else NanarSprings.calm<Color>()
+    val spec = if (reducedMotion || lowPower || blurred) snap<Color>() else NanarSprings.calm<Color>()
     val cPrimary by animateColorAsState(fields.primary.capAlpha(cap), spec, label = "canvasPrimary")
     val cSecondary by animateColorAsState(fields.secondary.capAlpha(cap), spec, label = "canvasSecondary")
     val cFoot by animateColorAsState(fields.foot.capAlpha(cap), spec, label = "canvasFoot")
@@ -121,13 +122,13 @@ fun Modifier.livingCanvas(fields: LivingCanvasFields): Modifier {
         val bg = colors.canvas
         val sheenColor = colors.canvasFields.sheen
         val sheenBrush = Brush.verticalGradient(0f to sheenColor, 0.55f to Color.Transparent)
-        val primaryBlob = if (lowPower) null else createGlowBlob(cPrimary)
-        val secondaryBlob = if (lowPower) null else createGlowBlob(cSecondary)
-        val footBlob = if (lowPower) null else createGlowBlob(cFoot)
+        val primaryBlob = if (lowPower || blurred) null else createGlowBlob(cPrimary)
+        val secondaryBlob = if (lowPower || blurred) null else createGlowBlob(cSecondary)
+        val footBlob = if (lowPower || blurred) null else createGlowBlob(cFoot)
 
         onDrawBehind {
             drawRect(bg)
-            if (!lowPower && primaryBlob != null && secondaryBlob != null && footBlob != null) {
+            if (!blurred && !lowPower && primaryBlob != null && secondaryBlob != null && footBlob != null) {
                 val drift = if (canDrift && clock.running) size.minDimension * 0.045f else 0f
                 val w1 = if (drift > 0f) clock.steppedWave(DRIFT_PERIOD_MS, DRIFT_STEPS, 0.0f) else 0f
                 val w2 = if (drift > 0f) clock.steppedWave(DRIFT_PERIOD_MS, DRIFT_STEPS, 0.33f) else 0f

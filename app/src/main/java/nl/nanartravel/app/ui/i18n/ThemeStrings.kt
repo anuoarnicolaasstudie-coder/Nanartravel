@@ -3,18 +3,35 @@ package nl.nanartravel.app.ui.i18n
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import nl.nanartravel.app.ui.design.GlassThemeStyle
+import nl.nanartravel.app.ui.design.UiDesignStyle
 
 /**
  * Localized copy for theme selection and glass styles.
  * Kept in its own class because [AppStrings] is at the JVM 245-parameter limit.
  */
 data class ThemeStrings(
+    val designStyleSectionTitle: String,
+    val designStyleName: (UiDesignStyle) -> String,
+    val designStyleDescription: (UiDesignStyle) -> String,
     val glassThemeSectionTitle: String,
     val themeName: (GlassThemeStyle) -> String,
     val themeDescription: (GlassThemeStyle) -> String,
 )
 
 val DutchThemeStrings = ThemeStrings(
+    designStyleSectionTitle = "Ontwerpstijl",
+    designStyleName = { style ->
+        when (style) {
+            UiDesignStyle.LIQUID_GLASS -> "Liquid Glass"
+            UiDesignStyle.BLURRED_GLASS -> "Blurred Glass"
+        }
+    },
+    designStyleDescription = { style ->
+        when (style) {
+            UiDesignStyle.LIQUID_GLASS -> "Gelaagd 3D-glas met lichtbreking, lens-effect en levendige beweging"
+            UiDesignStyle.BLURRED_GLASS -> "Strak donker matglas met zachte vervaging, dunne glasranden en directe respons"
+        }
+    },
     glassThemeSectionTitle = "Glasthema",
     themeName = { style ->
         when (style) {
@@ -49,6 +66,19 @@ val DutchThemeStrings = ThemeStrings(
 )
 
 val EnglishThemeStrings = ThemeStrings(
+    designStyleSectionTitle = "Design Style",
+    designStyleName = { style ->
+        when (style) {
+            UiDesignStyle.LIQUID_GLASS -> "Liquid Glass"
+            UiDesignStyle.BLURRED_GLASS -> "Blurred Glass"
+        }
+    },
+    designStyleDescription = { style ->
+        when (style) {
+            UiDesignStyle.LIQUID_GLASS -> "Layered 3D glass with refraction, lens pills, and buoyant motion"
+            UiDesignStyle.BLURRED_GLASS -> "Sleek smoked glass with heavy blur, crisp glass rims, and taut response"
+        }
+    },
     glassThemeSectionTitle = "Glass Theme",
     themeName = { style ->
         when (style) {

@@ -1,6 +1,7 @@
 package nl.nanartravel.app.ui.design
 
 import androidx.compose.ui.graphics.Color
+import nl.nanartravel.app.ui.liquid.GlassIntensity
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -105,6 +106,56 @@ class ChromeContrastTest {
                         "$label dockFallback should reflect theme hue instead of Obsidian grey",
                         c.dockFallback != obsidianDark.dockFallback,
                     )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun blurredGlassChromeTextKeepsWcag4_5AcrossAllGlassThemeStyles() {
+        val backdrops = listOf(
+            "NS yellow" to Color(0xFFFFC917),
+            "Red" to Color(0xFFE0241B),
+            "White" to Color.White,
+            "Black" to Color.Black,
+        )
+        for (style in GlassThemeStyle.entries) {
+            for (isDark in listOf(true, false)) {
+                val colors = resolveGlassPalette(style, isDark).toDesignColors(UiDesignStyle.BLURRED_GLASS)
+                val label = "BLURRED-${style.name}-${if (isDark) "Dark" else "Light"}"
+                for (intensity in GlassIntensity.entries) {
+                    for ((bgName, backdrop) in backdrops) {
+                        val composited = compositeChromeColor(
+                            backdrop = backdrop,
+                            colors = colors,
+                            intensity = intensity,
+                            designStyle = UiDesignStyle.BLURRED_GLASS,
+                        )
+                        val primaryRatio = contrastRatio(colors.textPrimary, composited)
+                        val secondaryRatio = contrastRatio(colors.textSecondary, composited)
+                        assertTrue(
+                            "$label/${intensity.name} textPrimary on $bgName ($composited) ratio ${"%.2f".format(primaryRatio)} < 4.5",
+                            primaryRatio >= 4.5,
+                        )
+                        assertTrue(
+                            "$label/${intensity.name} textSecondary on $bgName ($composited) ratio ${"%.2f".format(secondaryRatio)} < 4.5",
+                            secondaryRatio >= 4.5,
+                        )
+                    }
+                }
+                val fallbacks = listOf(
+                    "chromeFallback" to colors.chromeFallback,
+                    "dockFallback" to colors.dockFallback,
+                    "panelFallback" to colors.panelFallback,
+                    "controlFallback" to colors.controlFallback,
+                    "sheetFallback" to colors.sheetFallback,
+                )
+                for ((name, surface) in fallbacks) {
+                    assertTrue("$label $name must be opaque (alpha=${surface.alpha})", surface.alpha >= 0.999f)
+                    val primaryRatio = contrastRatio(colors.textPrimary, surface)
+                    val secondaryRatio = contrastRatio(colors.textSecondary, surface)
+                    assertTrue("$label textPrimary on $name ratio ${"%.2f".format(primaryRatio)} < 4.5", primaryRatio >= 4.5)
+                    assertTrue("$label textSecondary on $name ratio ${"%.2f".format(secondaryRatio)} < 4.5", secondaryRatio >= 4.5)
                 }
             }
         }

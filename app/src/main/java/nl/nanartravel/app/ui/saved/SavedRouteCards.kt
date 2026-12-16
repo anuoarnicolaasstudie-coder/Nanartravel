@@ -55,9 +55,9 @@ import nl.nanartravel.app.data.model.Journey
 import nl.nanartravel.app.data.repository.DataSourceStatus
 import nl.nanartravel.app.data.repository.ScheduledTrip
 import nl.nanartravel.app.ui.design.Capsule
-import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.nanarChipShape
 import nl.nanartravel.app.ui.i18n.AppStrings
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
@@ -165,6 +165,7 @@ internal fun SavedRouteCard(
     upcomingRowBounds: MutableMap<String, BoundsCapture>? = null,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val s = currentStrings
     val ls = currentLiquidStrings
     val still = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
@@ -173,33 +174,33 @@ internal fun SavedRouteCard(
     val swapRotation = remember(route.id) { Animatable(0f) }
     var swapTrigger by remember(route.id) { mutableIntStateOf(0) }
     var swapTurns by remember(route.id) { mutableIntStateOf(0) }
-    LaunchedEffect(route.id, swapTrigger) {
+    LaunchedEffect(route.id, swapTrigger, designStyle) {
         if (swapTrigger == 0) return@LaunchedEffect
         if (still) {
             swapTurns = 0
             swapRotation.snapTo(0f)
         } else {
             swapTurns++
-            swapRotation.animateTo(swapTurns * 180f, NanarSprings.bouncy())
+            swapRotation.animateTo(swapTurns * 180f, NanarSprings.bouncy(designStyle))
             swapTurns = 0
             swapRotation.snapTo(0f)
         }
     }
     val pinScale = remember(route.id) { Animatable(1f) }
     var seenPinned by remember(route.id) { mutableStateOf(route.pinned) }
-    LaunchedEffect(route.pinned, still) {
+    LaunchedEffect(route.pinned, still, designStyle) {
         if (seenPinned != route.pinned) {
             seenPinned = route.pinned
             if (still) pinScale.snapTo(1f) else {
                 pinScale.snapTo(if (route.pinned) 1.28f else 0.84f)
-                pinScale.animateTo(1f, NanarSprings.bouncy())
+                pinScale.animateTo(1f, NanarSprings.bouncy(designStyle))
             }
         }
     }
     val alertScale = remember(route.id) { Animatable(1f) }
     val alertRing = remember(route.id) { Animatable(0f) }
     var seenAlerts by remember(route.id) { mutableStateOf(route.platformAlerts) }
-    LaunchedEffect(route.platformAlerts, still) {
+    LaunchedEffect(route.platformAlerts, still, designStyle) {
         if (seenAlerts != route.platformAlerts) {
             seenAlerts = route.platformAlerts
             if (still) {
@@ -208,19 +209,19 @@ internal fun SavedRouteCard(
             } else {
                 launch {
                     alertScale.snapTo(if (route.platformAlerts) 1.24f else 0.86f)
-                    alertScale.animateTo(1f, NanarSprings.bouncy())
+                    alertScale.animateTo(1f, NanarSprings.bouncy(designStyle))
                 }
                 if (route.platformAlerts) {
                     launch {
                         alertRing.snapTo(16f)
-                        alertRing.animateTo(0f, NanarSprings.bouncy())
+                        alertRing.animateTo(0f, NanarSprings.bouncy(designStyle))
                     }
                 }
             }
         }
     }
-    val pinTint by animateColorAsState(if (route.pinned) c.amber else c.textSecondary, NanarSprings.calm(still), label = "pinTint")
-    val alertTint by animateColorAsState(if (route.platformAlerts) c.amber else c.textSecondary, NanarSprings.calm(still), label = "alertTint")
+    val pinTint by animateColorAsState(if (route.pinned) c.amber else c.textSecondary, NanarSprings.calm(designStyle, still), label = "pinTint")
+    val alertTint by animateColorAsState(if (route.platformAlerts) c.amber else c.textSecondary, NanarSprings.calm(designStyle, still), label = "alertTint")
 
     LiquidCard(modifier = modifier.fillMaxWidth(), clipContent = false) {
         Row(
@@ -233,7 +234,7 @@ internal fun SavedRouteCard(
                 modifier = Modifier
                     .weight(1f)
                     .tactile(titleInteraction, TactileSize.Card, NanarHaptic.Press)
-                    .clip(ChipShape)
+                    .clip(nanarChipShape())
                     .clickable(
                         interactionSource = titleInteraction,
                         indication = null,
@@ -334,14 +335,17 @@ private fun RouteEndpointLabel(
     slideDir: Int,
     still: Boolean,
 ) {
+    val designStyle = NanarDesign.designStyle
     AnimatedContent(
         targetState = name,
         transitionSpec = {
             if (still) {
                 fadeIn(snap()) togetherWith fadeOut(snap())
             } else {
-                (slideInVertically(NanarSprings.fluidMorph()) { (it / 3) * slideDir } + fadeIn(NanarSprings.calm())) togetherWith
-                    (slideOutVertically(NanarSprings.fluidMorph()) { -(it / 3) * slideDir } + fadeOut(NanarSprings.calm()))
+                (slideInVertically(NanarSprings.fluidMorph(designStyle)) { (it / 3) * slideDir } +
+                    fadeIn(NanarSprings.calm(designStyle))) togetherWith
+                    (slideOutVertically(NanarSprings.fluidMorph(designStyle)) { -(it / 3) * slideDir } +
+                        fadeOut(NanarSprings.calm(designStyle)))
             }
         },
         label = "routeEndpointName",

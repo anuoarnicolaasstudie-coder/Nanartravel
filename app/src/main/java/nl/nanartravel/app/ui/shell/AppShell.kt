@@ -44,6 +44,7 @@ import nl.nanartravel.app.ui.departures.DeparturesViewModel
 import nl.nanartravel.app.ui.journey.JourneyDetailSheet
 import nl.nanartravel.app.ui.design.LivingCanvas
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
+import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarDesignTheme
 import nl.nanartravel.app.ui.design.rememberNanarPowerState
 import nl.nanartravel.app.ui.i18n.stringsFor
@@ -100,7 +101,12 @@ fun AppShell(
     onBoardStationOpened: () -> Unit = {},
 ) {
     val glassThemeStyle by container.settings.glassThemeStyle.collectAsStateWithLifecycle()
-    NanarDesignTheme(appearanceMode = appearanceMode, glassThemeStyle = glassThemeStyle) {
+    val uiDesignStyle by container.settings.uiDesignStyle.collectAsStateWithLifecycle()
+    NanarDesignTheme(
+        appearanceMode = appearanceMode,
+        glassThemeStyle = glassThemeStyle,
+        designStyle = uiDesignStyle,
+    ) {
         val lowPowerCommute by container.settings.lowPowerCommuteMode.collectAsStateWithLifecycle()
         val glassIntensityName by container.settings.glassIntensity.collectAsStateWithLifecycle()
         val glassIntensity = GlassIntensity.entries.firstOrNull { it.name == glassIntensityName }
@@ -383,6 +389,7 @@ private fun BoxScope.BottomChromeLayer(
     var activeTargetTab by remember { mutableStateOf(currentTab) }
     val tabBlend = remember { Animatable(1f) }
     val reducedMotion = shouldSnapMotion()
+    val designStyle = NanarDesign.designStyle
     LaunchedEffect(currentTab, reducedMotion) {
         if (currentTab != previousTab) {
             if (activeTargetTab != previousTab && tabBlend.value > 0.5f) {
@@ -390,7 +397,7 @@ private fun BoxScope.BottomChromeLayer(
             }
             tabBlend.snapTo(0f)
             activeTargetTab = currentTab
-            tabBlend.animateTo(1f, NanarSprings.calm(reducedMotion))
+            tabBlend.animateTo(1f, NanarSprings.calm(designStyle, reducedMotion))
             previousTab = currentTab
         } else {
             activeTargetTab = currentTab
@@ -446,6 +453,7 @@ private fun BoxScope.BottomOverlayHost(
     val gapPx = with(LocalDensity.current) { 8.dp.roundToPx() }
     val dockLiftPx = remember { Animatable(0f) }
     val reducedMotion = shouldSnapMotion()
+    val designStyle = NanarDesign.designStyle
     var trackDock by remember { mutableStateOf(overlayVisible) }
     LaunchedEffect(overlayVisible) {
         if (overlayVisible) {
@@ -461,7 +469,7 @@ private fun BoxScope.BottomOverlayHost(
         dockLiftPx.snapTo(initial)
         snapshotFlow { if (hasDock) dockHeightPx.intValue + gapPx else 0 }
             .distinctUntilChanged()
-            .collectLatest { target -> dockLiftPx.animateTo(target.toFloat(), NanarSprings.calm(reducedMotion)) }
+            .collectLatest { target -> dockLiftPx.animateTo(target.toFloat(), NanarSprings.calm(designStyle, reducedMotion)) }
     }
     Column(
         modifier = Modifier

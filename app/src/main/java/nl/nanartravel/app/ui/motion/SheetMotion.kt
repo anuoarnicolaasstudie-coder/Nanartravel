@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import nl.nanartravel.app.ui.design.UiDesignStyle
 
 /**
  * How a sheet moves under the finger. [offset] is how far it sits below its resting place, in pixels: 0 open, the
@@ -24,12 +25,16 @@ class SheetMotion(
     morphs: Boolean = false,
     reducedMotion: Boolean = false,
     private val usePageSprings: Boolean = false,
+    designStyle: UiDesignStyle = UiDesignStyle.LIQUID_GLASS,
     private val onThreshold: () -> Unit,
 ) {
     var morphs: Boolean = morphs
         private set
 
     var reducedMotion: Boolean = reducedMotion
+        private set
+
+    var designStyle: UiDesignStyle = designStyle
         private set
 
     val offset = Animatable(0f, visibilityThreshold = OFFSET_VISIBILITY_THRESHOLD)
@@ -92,9 +97,14 @@ class SheetMotion(
      * without recreating [SheetMotion] or losing [opened]/[height]. Snaps any in-flight open motion
      * to rest when [reducedMotion] turns on.
      */
-    fun updateMotionMode(morphs: Boolean, reducedMotion: Boolean) {
+    fun updateMotionMode(
+        morphs: Boolean,
+        reducedMotion: Boolean,
+        designStyle: UiDesignStyle = this.designStyle,
+    ) {
         this.morphs = morphs
         this.reducedMotion = reducedMotion
+        this.designStyle = designStyle
         if (reducedMotion && opened && !closing && dragTarget == null &&
             (offset.isRunning || morph.isRunning || offset.value != 0f || morph.value != 1f)
         ) {
@@ -119,13 +129,13 @@ class SheetMotion(
                 if (reducedMotion) {
                     morph.snapTo(1f)
                 } else {
-                    val spec = if (usePageSprings) NanarSprings.pageMorph<Float>() else NanarSprings.liquidBubble()
+                    val spec = if (usePageSprings) NanarSprings.pageMorph<Float>(designStyle) else NanarSprings.liquidBubble(designStyle)
                     morph.animateTo(1f, spec)
                 }
             } else {
                 offset.snapTo(if (reducedMotion) 0f else hiddenAt)
                 opened = true
-                if (!reducedMotion) offset.animateTo(0f, NanarSprings.settle())
+                if (!reducedMotion) offset.animateTo(0f, NanarSprings.settle(designStyle))
             }
         }
     }
@@ -156,7 +166,7 @@ class SheetMotion(
         } else {
             activeJob?.cancel()
             activeJob = scope.launch {
-                if (reducedMotion) offset.snapTo(0f) else offset.animateTo(0f, NanarSprings.settle(), velocity)
+                if (reducedMotion) offset.snapTo(0f) else offset.animateTo(0f, NanarSprings.settle(designStyle), velocity)
             }
         }
     }
@@ -178,15 +188,15 @@ class SheetMotion(
                     offset.snapTo(0f)
                     morph.snapTo(1f)
                 } else {
-                    val openSpec = if (usePageSprings) NanarSprings.pageMorph<Float>() else NanarSprings.liquidBubble()
+                    val openSpec = if (usePageSprings) NanarSprings.pageMorph<Float>(designStyle) else NanarSprings.liquidBubble(designStyle)
                     coroutineScope {
-                        if (offset.value != 0f) launch { offset.animateTo(0f, NanarSprings.settle()) }
+                        if (offset.value != 0f) launch { offset.animateTo(0f, NanarSprings.settle(designStyle)) }
                         morph.animateTo(1f, openSpec)
                     }
                 }
             } else {
                 back = 0f
-                if (reducedMotion) offset.snapTo(0f) else offset.animateTo(0f, NanarSprings.settle())
+                if (reducedMotion) offset.snapTo(0f) else offset.animateTo(0f, NanarSprings.settle(designStyle))
             }
         }
         return true
@@ -220,7 +230,7 @@ class SheetMotion(
                         morph.snapTo(handoff)
                         back = 0f
                     }
-                    val closeSpec = if (usePageSprings) NanarSprings.pageMorphClose<Float>() else NanarSprings.liquidBubbleClose()
+                    val closeSpec = if (usePageSprings) NanarSprings.pageMorphClose<Float>(designStyle) else NanarSprings.liquidBubbleClose(designStyle)
                     val morphBoost = -(velocity / height.coerceAtLeast(400f)).coerceIn(0f, 3.2f)
                     val startVel = if (velocity > 0f) minOf(morph.velocity, morphBoost) else morph.velocity
                     coroutineScope {
@@ -241,7 +251,7 @@ class SheetMotion(
                     offset.snapTo(height)
                 } else {
                     val startVel = if (velocity > 0f) maxOf(offset.velocity, velocity) else offset.velocity
-                    offset.animateTo(height, NanarSprings.settle(), startVel)
+                    offset.animateTo(height, NanarSprings.settle(designStyle), startVel)
                 }
             }
             closed = true

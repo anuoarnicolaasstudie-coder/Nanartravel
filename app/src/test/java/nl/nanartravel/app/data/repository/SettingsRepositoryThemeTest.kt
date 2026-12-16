@@ -2,6 +2,7 @@ package nl.nanartravel.app.data.repository
 
 import android.content.SharedPreferences
 import nl.nanartravel.app.ui.design.GlassThemeStyle
+import nl.nanartravel.app.ui.design.UiDesignStyle
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -40,6 +41,24 @@ class SettingsRepositoryThemeTest {
 
         assertEquals(AppearanceMode.DARK_AMOLED, repo.appearanceMode.value)
         assertEquals(GlassThemeStyle.OBSIDIAN, repo.glassThemeStyle.value)
+        assertEquals(UiDesignStyle.LIQUID_GLASS, repo.uiDesignStyle.value)
+    }
+
+    @Test
+    fun `persists uiDesignStyle and falls back safely on invalid value`() {
+        val fakePrefs = FakePrefs()
+        val repo = SettingsRepository(null, fakePrefs)
+        assertEquals(UiDesignStyle.LIQUID_GLASS, repo.uiDesignStyle.value)
+
+        repo.setUiDesignStyle(UiDesignStyle.BLURRED_GLASS)
+        assertEquals(UiDesignStyle.BLURRED_GLASS, repo.uiDesignStyle.value)
+        assertEquals("BLURRED_GLASS", fakePrefs.map["ui_design_style"])
+
+        val reloaded = SettingsRepository(null, fakePrefs)
+        assertEquals(UiDesignStyle.BLURRED_GLASS, reloaded.uiDesignStyle.value)
+
+        val corrupted = SettingsRepository(null, FakePrefs().apply { map["ui_design_style"] = "UNKNOWN_STYLE" })
+        assertEquals(UiDesignStyle.LIQUID_GLASS, corrupted.uiDesignStyle.value)
     }
 
     @Test

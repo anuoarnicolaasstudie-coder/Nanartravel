@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -52,6 +53,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.blurredCardBorder
+import nl.nanartravel.app.ui.design.blurredPillActiveFill
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
 import nl.nanartravel.app.ui.liquid.liquid
@@ -112,9 +116,51 @@ private fun DropletRefreshIndicator(
     modifier: Modifier = Modifier,
 ) {
     val colors = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val snap = shouldSnapMotion()
     val frac = if (isRefreshing) 1f else state.distanceFraction.coerceIn(0f, 1.35f)
     if (frac <= 0.02f && !isRefreshing) return
+
+    val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val dropY = topInset + if (isRefreshing) 64.dp else (16f + 48f * frac.coerceAtMost(1f)).dp
+    if (isBlurred) {
+        Box(
+            modifier = modifier
+                .offset(y = dropY)
+                .size(40.dp)
+                .graphicsLayer {
+                    val vis = frac.coerceIn(0f, 1f)
+                    alpha = vis
+                    val s = if (snap) 1f else 0.6f + 0.4f * vis
+                    scaleX = s
+                    scaleY = s
+                }
+                .liquid(null) {
+                    material(LiquidMaterial.Panel)
+                    shape = Capsule
+                    tint = colors.panelTint
+                    fallbackTint = colors.panelFallback
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isRefreshing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = colors.signal,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                CircularProgressIndicator(
+                    progress = { frac.coerceIn(0f, 1f) },
+                    modifier = Modifier.size(18.dp),
+                    color = if (frac >= 1f) colors.signal else colors.textSecondary,
+                    strokeWidth = 2.dp,
+                )
+            }
+        }
+        return
+    }
 
     val pullStretch = if (isRefreshing) 0f else (frac - 0.35f).coerceIn(0f, 1f)
     val targetWidth = if (isRefreshing) 44.dp else (44f - 6f * pullStretch).dp
@@ -129,8 +175,6 @@ private fun DropletRefreshIndicator(
         animationSpec = NanarSprings.liquidBubble(snap),
         label = "refreshDropletHeight",
     )
-    val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
-    val dropY = topInset + if (isRefreshing) 64.dp else (16f + 48f * frac.coerceAtMost(1f)).dp
 
     Box(
         modifier = modifier
@@ -189,6 +233,7 @@ fun LiquidWheelPicker(
     modifier: Modifier = Modifier,
 ) {
     val colors = NanarDesign.colors
+    val isBlurred = NanarDesign.designStyle.isBlurredGlass
     val s = currentStrings
     val haptics = LocalHapticFeedback.current
     val envelope = LocalEnvelopeHaptics.current
@@ -225,9 +270,19 @@ fun LiquidWheelPicker(
             }
             .drawBehind {
                 val rowH = WheelRowHeight.toPx()
-                val stroke = 1.5.dp.toPx()
-                for (y in listOf((size.height - rowH) / 2f, (size.height + rowH) / 2f)) {
-                    drawLine(colors.hairline, Offset(0f, y), Offset(size.width, y), stroke)
+                val topY = (size.height - rowH) / 2f
+                val bottomY = (size.height + rowH) / 2f
+                if (isBlurred) {
+                    drawRect(
+                        color = colors.blurredPillActiveFill,
+                        topLeft = Offset(0f, topY),
+                        size = Size(size.width, rowH),
+                    )
+                }
+                val lineColor = if (isBlurred) colors.blurredCardBorder else colors.hairline
+                val stroke = (if (isBlurred) 0.75.dp else 1.5.dp).toPx()
+                for (y in listOf(topY, bottomY)) {
+                    drawLine(lineColor, Offset(0f, y), Offset(size.width, y), stroke)
                 }
             },
     ) {

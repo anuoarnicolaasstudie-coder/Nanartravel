@@ -92,6 +92,7 @@ internal fun JourneyPageTopBar(
             )
             if (journeys.size > 1) {
                 val snapMotion = shouldSnapMotion()
+                val designStyle = NanarDesign.designStyle
                 val scope = rememberCoroutineScope()
                 val nudgePx = with(LocalDensity.current) { 3.dp.toPx() }
                 val prevNudge = remember { Animatable(0f) }
@@ -102,8 +103,8 @@ internal fun JourneyPageTopBar(
                     onClick = {
                         if (!snapMotion) {
                             scope.launch {
-                                prevNudge.animateTo(-nudgePx, NanarSprings.snappyMicro())
-                                prevNudge.animateTo(0f, NanarSprings.bouncy())
+                                prevNudge.animateTo(-nudgePx, NanarSprings.snappyMicro(designStyle))
+                                prevNudge.animateTo(0f, NanarSprings.bouncy(designStyle))
                             }
                         }
                         onSelectPage((currentPage - 1).coerceAtLeast(0))
@@ -117,10 +118,10 @@ internal fun JourneyPageTopBar(
                     targetState = currentPage,
                     transitionSpec = {
                         val dir = if (targetState > initialState) 1 else -1
-                        (slideInVertically(NanarSprings.snappyMicro(snapMotion)) { dir * it / 2 } +
-                            fadeIn(NanarSprings.calm(snapMotion))) togetherWith
-                            (slideOutVertically(NanarSprings.snappyMicro(snapMotion)) { -dir * it / 2 } +
-                                fadeOut(NanarSprings.calm(snapMotion)))
+                        (slideInVertically(NanarSprings.snappyMicro(designStyle, snapMotion)) { dir * it / 2 } +
+                            fadeIn(NanarSprings.calm(designStyle, snapMotion))) togetherWith
+                            (slideOutVertically(NanarSprings.snappyMicro(designStyle, snapMotion)) { -dir * it / 2 } +
+                                fadeOut(NanarSprings.calm(designStyle, snapMotion)))
                     },
                     label = "planPositionCounter",
                 ) { page ->
@@ -137,8 +138,8 @@ internal fun JourneyPageTopBar(
                     onClick = {
                         if (!snapMotion) {
                             scope.launch {
-                                nextNudge.animateTo(nudgePx, NanarSprings.snappyMicro())
-                                nextNudge.animateTo(0f, NanarSprings.bouncy())
+                                nextNudge.animateTo(nudgePx, NanarSprings.snappyMicro(designStyle))
+                                nextNudge.animateTo(0f, NanarSprings.bouncy(designStyle))
                             }
                         }
                         onSelectPage((currentPage + 1).coerceAtMost(journeys.lastIndex))

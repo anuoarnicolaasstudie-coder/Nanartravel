@@ -28,6 +28,7 @@ import nl.nanartravel.app.data.repository.AppearanceMode
 import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
 import nl.nanartravel.app.ui.liquid.atIntensity
+import nl.nanartravel.app.ui.liquid.resolveOpticalParams
 
 /**
  * Tokens for [LivingCanvas] colour fields: content-driven glows capped so small text keeps >= 4.5:1 contrast.
@@ -197,14 +198,18 @@ val NanarTypography = Typography(
 
 val LocalNanarDesignColors = staticCompositionLocalOf { ObsidianColors }
 val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalUiDesignStyle = staticCompositionLocalOf { UiDesignStyle.LIQUID_GLASS }
 
-/** Shortcut: `NanarDesign.colors.signal`, `NanarDesign.reducedMotion`. */
+/** Shortcut: `NanarDesign.colors.signal`, `NanarDesign.reducedMotion`, `NanarDesign.designStyle`. */
 object NanarDesign {
     val colors: NanarDesignColors
         @Composable @ReadOnlyComposable get() = LocalNanarDesignColors.current
 
     val reducedMotion: Boolean
         @Composable @ReadOnlyComposable get() = LocalReducedMotion.current
+
+    val designStyle: UiDesignStyle
+        @Composable @ReadOnlyComposable get() = LocalUiDesignStyle.current
 
     val typography: Typography
         get() = NanarTypography
@@ -232,7 +237,58 @@ fun rememberReducedMotion(): Boolean {
     return reduced
 }
 
-fun NanarGlassPalette.toDesignColors(): NanarDesignColors {
+private fun opaqueSurface(fill: Color, canvas: Color): Color =
+    if (fill.alpha < 1f) fill.compositeOver(canvas.copy(alpha = 1f)) else fill
+
+fun blurredChromeTint(colors: NanarDesignColors): Color = if (colors.isDark) {
+    lerp(colors.canvas.copy(alpha = 1f), opaqueSurface(colors.card, colors.canvas), 0.35f).copy(alpha = 0.72f)
+} else {
+    opaqueSurface(colors.card, colors.canvas).copy(alpha = 0.82f)
+}
+
+fun blurredDockTint(colors: NanarDesignColors): Color = if (colors.isDark) {
+    lerp(colors.canvas.copy(alpha = 1f), opaqueSurface(colors.card, colors.canvas), 0.40f).copy(alpha = 0.68f)
+} else {
+    opaqueSurface(colors.card, colors.canvas).copy(alpha = 0.82f)
+}
+
+fun blurredPanelTint(colors: NanarDesignColors): Color =
+    opaqueSurface(colors.card, colors.canvas).copy(alpha = if (colors.isDark) 0.72f else 0.84f)
+
+fun blurredControlTint(colors: NanarDesignColors): Color = if (colors.isDark) {
+    opaqueSurface(colors.cardElevated, colors.canvas).copy(alpha = 0.56f)
+} else {
+    opaqueSurface(colors.card, colors.canvas).copy(alpha = 0.76f)
+}
+
+fun blurredSheetTintShort(colors: NanarDesignColors): Color =
+    opaqueSurface(colors.card, colors.canvas).copy(alpha = if (colors.isDark) 0.76f else 0.86f)
+
+fun blurredSheetTintFull(colors: NanarDesignColors): Color =
+    opaqueSurface(colors.card, colors.canvas).copy(alpha = if (colors.isDark) 0.88f else 0.92f)
+
+val NanarDesignColors.blurredPillActiveFill: Color
+    get() = if (isDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.08f)
+
+val NanarDesignColors.blurredPillActiveBorder: Color
+    get() = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+
+val NanarDesignColors.blurredCardBorder: Color
+    get() = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
+
+val NanarDesignColors.blurredSolidInkBg: Color
+    get() = if (isDark) Color.White else Color(0xFF0F1419)
+
+val NanarDesignColors.blurredSolidInkFg: Color
+    get() = if (isDark) Color(0xFF0A0A0C) else Color.White
+
+val NanarDesignColors.blurredBadgeBg: Color
+    get() = signal
+
+val NanarDesignColors.blurredBadgeFg: Color
+    get() = onSignal
+
+fun NanarGlassPalette.toDesignColors(designStyle: UiDesignStyle = UiDesignStyle.LIQUID_GLASS): NanarDesignColors {
     val base = if (isDark) ObsidianColors else PorcelainColors
     val floatingBase = when {
         style == GlassThemeStyle.OBSIDIAN -> null
@@ -240,7 +296,7 @@ fun NanarGlassPalette.toDesignColors(): NanarDesignColors {
         else -> lerp(floatingSurfaceFill.copy(alpha = 1f), canvas.copy(alpha = 1f), 0.14f)
     }
     val sheetBase = if (style == GlassThemeStyle.OBSIDIAN) null else floatingSurfaceFill.copy(alpha = 1f)
-    return base.copy(
+    val liquidColors = base.copy(
         isDark = isDark,
         canvas = canvas,
         card = surfaceFill,
@@ -271,12 +327,22 @@ fun NanarGlassPalette.toDesignColors(): NanarDesignColors {
             base.canvasFields.copy(maxAlpha = 0f)
         },
     )
+    if (!designStyle.isBlurredGlass) return liquidColors
+    return liquidColors.copy(
+        chromeTint = blurredChromeTint(liquidColors),
+        dockTint = blurredDockTint(liquidColors),
+        panelTint = blurredPanelTint(liquidColors),
+        controlTint = blurredControlTint(liquidColors),
+        sheetTintShort = blurredSheetTintShort(liquidColors),
+        sheetTintFull = blurredSheetTintFull(liquidColors),
+    )
 }
 
 @Composable
 fun NanarDesignTheme(
     appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
+    designStyle: UiDesignStyle = UiDesignStyle.LIQUID_GLASS,
     reducedMotion: Boolean = rememberReducedMotion(),
     content: @Composable () -> Unit,
 ) {
@@ -286,7 +352,7 @@ fun NanarDesignTheme(
         AppearanceMode.DARK_AMOLED -> true
     }
     val palette = resolveGlassPalette(glassThemeStyle, dark)
-    val c = palette.toDesignColors()
+    val c = palette.toDesignColors(designStyle)
     val scheme = if (dark) {
         darkColorScheme(
             primary = c.signal, onPrimary = c.onSignal, primaryContainer = c.signalContainer,
@@ -310,28 +376,35 @@ fun NanarDesignTheme(
         LocalNanarGlassPalette provides palette,
         LocalNanarDesignColors provides c,
         LocalReducedMotion provides reducedMotion,
+        LocalUiDesignStyle provides designStyle,
     ) {
         MaterialTheme(colorScheme = scheme, typography = NanarTypography, content = content)
     }
 }
 
 /**
- * Pure Kotlin mirror of [LiquidShader]'s Chrome pipeline: Rec. 709 saturation ([LiquidMaterial.Chrome.saturation]),
- * luma clamping (`0f..0.30f` dark / `0.65f..1f` light), and [NanarDesignColors.chromeTint] alpha composite.
+ * Pure Kotlin mirror of [LiquidShader]'s Chrome pipeline: Rec. 709 saturation,
+ * luma clamping (`0f..0.30f` dark / `0.65f..1f` light), and chrome tint alpha composite.
  */
 fun compositeChromeColor(
     backdrop: Color,
     colors: NanarDesignColors,
     intensity: GlassIntensity = GlassIntensity.BALANCED,
+    designStyle: UiDesignStyle = UiDesignStyle.LIQUID_GLASS,
 ): Color {
     val bg = if (backdrop.alpha < 1f) backdrop.compositeOver(colors.canvas) else backdrop
-    val sat = LiquidMaterial.Chrome.saturation
+    val sat = resolveOpticalParams(LiquidMaterial.Chrome, designStyle).saturation
     val y = 0.2126f * bg.red + 0.7152f * bg.green + 0.0722f * bg.blue
     val rSat = (y + (bg.red - y) * sat).coerceIn(0f, 1f)
     val gSat = (y + (bg.green - y) * sat).coerceIn(0f, 1f)
     val bSat = (y + (bg.blue - y) * sat).coerceIn(0f, 1f)
     val ySat = 0.2126f * rSat + 0.7152f * gSat + 0.0722f * bSat
-    val (minLuma, maxLuma) = if (colors.isDark) 0f to 0.30f else 0.65f to 1f
+    val (minLuma, maxLuma) = when {
+        designStyle.isBlurredGlass && colors.isDark -> 0f to 0.24f
+        designStyle.isBlurredGlass -> 0.70f to 1f
+        colors.isDark -> 0f to 0.30f
+        else -> 0.65f to 1f
+    }
     val yClamped = ySat.coerceIn(minLuma, maxLuma)
     val clamped = when {
         yClamped < ySat -> {
@@ -344,5 +417,6 @@ fun compositeChromeColor(
         }
         else -> Color(rSat, gSat, bSat, 1f)
     }
-    return colors.chromeTint.atIntensity(intensity).compositeOver(clamped)
+    val tint = if (designStyle.isBlurredGlass) blurredChromeTint(colors) else colors.chromeTint
+    return tint.atIntensity(intensity).compositeOver(clamped)
 }

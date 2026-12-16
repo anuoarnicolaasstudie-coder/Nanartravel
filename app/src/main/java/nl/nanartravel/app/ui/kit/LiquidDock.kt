@@ -51,6 +51,7 @@ import kotlin.math.sin
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarRadii
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
 import nl.nanartravel.app.ui.liquid.LiquidState
@@ -81,14 +82,16 @@ fun LiquidDock(
     expandedContent: @Composable BoxScope.() -> Unit,
 ) {
     val colors = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val ls = currentLiquidStrings
     val snap = shouldSnapMotion()
     val density = LocalDensity.current
-    val sheetRadiusPx = with(density) { NanarRadii.Sheet.toPx() }
+    val sheetRadiusPx = with(density) { (if (isBlurred) 24.dp else NanarRadii.Sheet).toPx() }
     val minHeightPx = with(density) { 48.dp.roundToPx() }
     val animatedProgressState = animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
-        animationSpec = if (collapsed) NanarSprings.liquidBubbleClose(snap) else NanarSprings.fluidMorph(snap),
+        animationSpec = if (collapsed) NanarSprings.liquidBubbleClose(designStyle, snap) else NanarSprings.fluidMorph(designStyle, snap),
         label = "liquidDockMorph",
     )
     val overrideState = rememberUpdatedState(morphProgressOverride)
@@ -187,7 +190,7 @@ fun LiquidDock(
         }
         .drawWithContent {
             drawContent()
-            if (!snap && !lowPower) {
+            if (!snap && !lowPower && !isBlurred) {
                 val clamped = progress().coerceIn(0f, 1f)
                 val bloom = sin(clamped * PI).toFloat()
                 if (bloom > 0.01f) {
@@ -208,11 +211,12 @@ fun LiquidDock(
         measurePolicy = measurePolicy,
         content = {
             CompositionLocalProvider(LocalInsideLiquidGlass provides true) {
-                ExpandedDockSlot(progress = progress, snap = snap, lowPower = lowPower, content = expandedContent)
+                ExpandedDockSlot(progress = progress, snap = snap, lowPower = lowPower, isBlurred = isBlurred, content = expandedContent)
                 CompactDockSlot(
                     progress = progress,
                     snap = snap,
                     lowPower = lowPower,
+                    isBlurred = isBlurred,
                     interactionSource = interactionSource,
                     expandLabel = ls.dockExpand,
                     onExpand = onExpand,
@@ -228,6 +232,7 @@ private fun ExpandedDockSlot(
     progress: () -> Float,
     snap: Boolean,
     lowPower: Boolean,
+    isBlurred: Boolean,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val blurPool = rememberQuantizedBlurPool(4f)
@@ -239,12 +244,16 @@ private fun ExpandedDockSlot(
             .graphicsLayer {
                 val p = progress()
                 val vis = (1f - p / 0.50f).coerceIn(0f, 1f)
-                val s = if (!snap && vis < 1f) 0.94f + 0.06f * vis else 1f
+                val s = when {
+                    snap || vis >= 1f -> 1f
+                    isBlurred -> 0.97f + 0.03f * vis
+                    else -> 0.94f + 0.06f * vis
+                }
                 alpha = vis
                 scaleX = s
                 scaleY = s
-                translationY = if (!snap && vis < 1f) (1f - vis) * 6.dp.toPx() else 0f
-                renderEffect = if (!snap && !lowPower && vis < 0.92f) {
+                translationY = if (!snap && !isBlurred && vis < 1f) (1f - vis) * 6.dp.toPx() else 0f
+                renderEffect = if (!snap && !lowPower && !isBlurred && vis < 0.92f) {
                     blurPool.effectFor((1f - vis) * 4f, density)
                 } else {
                     null
@@ -261,6 +270,7 @@ private fun CompactDockSlot(
     progress: () -> Float,
     snap: Boolean,
     lowPower: Boolean,
+    isBlurred: Boolean,
     interactionSource: MutableInteractionSource,
     expandLabel: String,
     onExpand: () -> Unit,
@@ -274,11 +284,15 @@ private fun CompactDockSlot(
             .defaultMinSize(minHeight = 48.dp)
             .graphicsLayer {
                 val vis = ((progress() - 0.36f) / 0.64f).coerceIn(0f, 1f)
-                val s = if (!snap && vis < 1f) 0.90f + 0.10f * vis else 1f
+                val s = when {
+                    snap || vis >= 1f -> 1f
+                    isBlurred -> 0.97f + 0.03f * vis
+                    else -> 0.90f + 0.10f * vis
+                }
                 alpha = vis
                 scaleX = s
                 scaleY = s
-                renderEffect = if (!snap && !lowPower && vis < 0.92f) {
+                renderEffect = if (!snap && !lowPower && !isBlurred && vis < 0.92f) {
                     blurPool.effectFor((1f - vis) * 4f, density)
                 } else {
                     null

@@ -83,6 +83,9 @@ import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.DutchTransitBrand
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.blurredCardBorder
+import nl.nanartravel.app.ui.design.isBlurredGlass
+import nl.nanartravel.app.ui.design.nanarChipShape
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
@@ -185,8 +188,11 @@ internal class LiveChangeTracker<T>(private var key: Any?, private var value: T)
 }
 
 @Composable
-private fun Modifier.badgeSurface(bg: Color, shape: Shape): Modifier =
-    squircleSurface(bg, NanarDesign.colors.hairline, shape)
+private fun Modifier.badgeSurface(
+    bg: Color,
+    shape: Shape,
+    border: Color = NanarDesign.colors.hairline,
+): Modifier = squircleSurface(bg, border, shape)
 
 /** Operator/line badge keeping real operator liveries (NS yellow, U-OV red, feed routeColor). */
 @Composable
@@ -298,26 +304,27 @@ private fun LivePlatformBadge(
     modifier: Modifier = Modifier,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val reduced = NanarDesign.reducedMotion
     val haptics = LocalHapticFeedback.current
     val envelopeHaptics = LocalEnvelopeHaptics.current
-    val bg by animateColorAsState(if (changed) c.amberContainer else c.cardElevated, NanarSprings.calm(reduced), label = "pBg")
-    val fg by animateColorAsState(if (changed) c.onAmberContainer else c.textPrimary, NanarSprings.calm(reduced), label = "pFg")
+    val bg by animateColorAsState(if (changed) c.amberContainer else c.cardElevated, NanarSprings.calm(designStyle, reduced), label = "pBg")
+    val fg by animateColorAsState(if (changed) c.onAmberContainer else c.textPrimary, NanarSprings.calm(designStyle, reduced), label = "pFg")
     val currentReduced by rememberUpdatedState(reduced)
     val flipAngle = remember { Animatable(0f) }
-    LaunchedEffect(platform) {
+    LaunchedEffect(platform, designStyle) {
         if (!currentReduced) {
             envelopeHaptics?.perform(NanarHaptic.Alert) ?: haptics.perform(NanarHaptic.Alert)
             flipAngle.snapTo(-92f)
             delay(65)
             haptics.perform(NanarHaptic.Press)
-            flipAngle.animateTo(0f, NanarSprings.bouncy())
+            flipAngle.animateTo(0f, NanarSprings.bouncy(designStyle))
         }
     }
     Row(
         modifier = modifier
             .changeRipple(platform, c.amber, fireOnFirst = true)
-            .animateContentSize(NanarSprings.fluidMorph(reduced))
+            .animateContentSize(NanarSprings.fluidMorph(designStyle, reduced))
             .badgeSurface(bg, ChipShape)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .semantics { contentDescription = a11y },
@@ -366,6 +373,7 @@ fun DelayChip(
     SideEffect { tracker.update(changeKey, shownDelay) }
     if (shownDelay == 0 && !showOnTime) return
     val reduced = NanarDesign.reducedMotion
+    val designStyle = NanarDesign.designStyle
     if (!hasLiveChange) {
         DelayChipText(shownDelay, isRealTime, allRealTime, modifier)
     } else {
@@ -373,7 +381,7 @@ fun DelayChip(
             targetState = Triple(shownDelay, isRealTime, allRealTime),
             transitionSpec = {
                 if (reduced) fadeIn(snap()) togetherWith fadeOut(snap())
-                else fadeIn(NanarSprings.calm()) togetherWith fadeOut(NanarSprings.calm())
+                else fadeIn(NanarSprings.calm(designStyle)) togetherWith fadeOut(NanarSprings.calm(designStyle))
             },
             label = "delayChip",
             modifier = modifier,
@@ -465,6 +473,7 @@ fun StatusBadge(
     neutral: Boolean = false,
 ) {
     val c = NanarDesign.colors
+    val isBlurred = NanarDesign.designStyle.isBlurredGlass
     val icon = when {
         neutral -> Icons.Rounded.Schedule
         ok -> Icons.Rounded.CheckCircle
@@ -488,8 +497,13 @@ fun StatusBadge(
         severe -> DutchTransitBrand.StatusDisruption.copy(alpha = 0.18f)
         else -> DutchTransitBrand.StatusDelay.copy(alpha = 0.18f)
     }
+    val border = when {
+        !isBlurred -> c.hairline
+        neutral || ok -> c.blurredCardBorder
+        else -> iconTint.copy(alpha = 0.22f)
+    }
     Row(
-        modifier = modifier.badgeSurface(background, Capsule).padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = modifier.badgeSurface(background, Capsule, border).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -513,6 +527,7 @@ fun StatusBadge(
 fun DataSourcePill(status: DataSourceStatus, modifier: Modifier = Modifier) {
     if (!status.isLive) return
     val c = NanarDesign.colors
+    val isBlurred = NanarDesign.designStyle.isBlurredGlass
     val clock = LocalAmbientClock.current
     val still = LocalNanarPowerState.current.isLowPowerEffective || NanarDesign.reducedMotion || LocalInspectionMode.current
     if (!still) {
@@ -521,8 +536,9 @@ fun DataSourcePill(status: DataSourceStatus, modifier: Modifier = Modifier) {
             onDispose { unsub() }
         }
     }
+    val border = if (isBlurred) c.onOnTimeContainer.copy(alpha = 0.22f) else c.hairline
     Row(
-        modifier = modifier.badgeSurface(c.onTimeContainer, Capsule).padding(horizontal = 8.dp, vertical = 3.dp),
+        modifier = modifier.badgeSurface(c.onTimeContainer, Capsule, border).padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {

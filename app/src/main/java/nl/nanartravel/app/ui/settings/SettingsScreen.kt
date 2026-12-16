@@ -67,7 +67,8 @@ import nl.nanartravel.app.ui.design.GlassThemeStyle
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarRadii
-import nl.nanartravel.app.ui.design.groupedSquircle
+import nl.nanartravel.app.ui.design.UiDesignStyle
+import nl.nanartravel.app.ui.design.nanarGroupedShape
 import nl.nanartravel.app.ui.i18n.AppLanguage
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
@@ -91,6 +92,7 @@ import nl.nanartravel.app.ui.kit.captureBounds
 import nl.nanartravel.app.ui.kit.morphSource
 import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.motion.NanarHaptic
+import nl.nanartravel.app.ui.motion.NanarMotion
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.shouldSnapMotion
@@ -185,6 +187,8 @@ fun SettingsScreen(
     onSelectAppearance: (AppearanceMode) -> Unit,
     glassThemeStyle: GlassThemeStyle = GlassThemeStyle.OBSIDIAN,
     onSelectGlassThemeStyle: (GlassThemeStyle) -> Unit = {},
+    uiDesignStyle: UiDesignStyle = UiDesignStyle.LIQUID_GLASS,
+    onSelectUiDesignStyle: (UiDesignStyle) -> Unit = {},
     platformAlertsEnabled: Boolean,
     onSetPlatformAlerts: (Boolean) -> Unit,
     departureRemindersEnabled: Boolean,
@@ -322,6 +326,43 @@ fun SettingsScreen(
         item(key = "theme_header", contentType = "header") { SettingsSectionHeader(s.themeSectionTitle) }
         item(key = "theme_card", contentType = "card") {
             LiquidCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)) {
+                val themeStrings = currentThemeStrings
+                val still = shouldSnapMotion()
+                Text(
+                    text = themeStrings.designStyleSectionTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.textSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+                AnimatedContent(
+                    targetState = uiDesignStyle,
+                    transitionSpec = {
+                        if (still) {
+                            fadeIn(NanarSprings.calm(true)) togetherWith fadeOut(NanarSprings.calm(true))
+                        } else {
+                            (slideInVertically(NanarSprings.fluidMorph(uiDesignStyle)) { it / 3 } +
+                                fadeIn(NanarSprings.calm(uiDesignStyle))) togetherWith
+                                (slideOutVertically(NanarSprings.fluidMorph(uiDesignStyle)) { -it / 3 } +
+                                    fadeOut(NanarSprings.calm(uiDesignStyle)))
+                        }
+                    },
+                    label = "designStyleDescription",
+                ) { style ->
+                    Text(
+                        text = themeStrings.designStyleDescription(style),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textTertiary,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                LiquidSegmented(
+                    options = UiDesignStyle.entries,
+                    selected = uiDesignStyle,
+                    label = { themeStrings.designStyleName(it) },
+                    onSelect = onSelectUiDesignStyle,
+                )
+                Spacer(Modifier.height(14.dp))
                 LiquidSegmented(
                     options = AppearanceModeOptions,
                     selected = appearanceMode,
@@ -329,8 +370,6 @@ fun SettingsScreen(
                     onSelect = onSelectAppearance,
                 )
                 Spacer(Modifier.height(14.dp))
-                val themeStrings = currentThemeStrings
-                val still = shouldSnapMotion()
                 Text(
                     text = themeStrings.glassThemeSectionTitle,
                     style = MaterialTheme.typography.titleSmall,
@@ -343,8 +382,10 @@ fun SettingsScreen(
                         if (still) {
                             fadeIn(NanarSprings.calm(true)) togetherWith fadeOut(NanarSprings.calm(true))
                         } else {
-                            (slideInVertically(NanarSprings.fluidMorph()) { it / 3 } + fadeIn(NanarSprings.calm())) togetherWith
-                                (slideOutVertically(NanarSprings.fluidMorph()) { -it / 3 } + fadeOut(NanarSprings.calm()))
+                            (slideInVertically(NanarSprings.fluidMorph(uiDesignStyle)) { it / 3 } +
+                                fadeIn(NanarSprings.calm(uiDesignStyle))) togetherWith
+                                (slideOutVertically(NanarSprings.fluidMorph(uiDesignStyle)) { -it / 3 } +
+                                    fadeOut(NanarSprings.calm(uiDesignStyle)))
                         }
                     },
                     label = "themeDescription",
@@ -466,7 +507,7 @@ fun SettingsScreen(
         item(key = "commute_header", contentType = "header") { SettingsSectionHeader(s.commuteDefaultsSectionTitle) }
         item(key = "commute_card", contentType = "card") {
             RowGroup {
-                LiquidCard(shape = groupedSquircle(0, 4)) {
+                LiquidCard(shape = nanarGroupedShape(0, 4)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -509,7 +550,7 @@ fun SettingsScreen(
                     count = 4,
                     icon = Icons.Rounded.BatterySaver,
                 )
-                LiquidCard(shape = groupedSquircle(3, 4)) {
+                LiquidCard(shape = nanarGroupedShape(3, 4)) {
                     Text(text = s.effects.glassTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     Text(
                         text = s.effects.glassSubtitle,

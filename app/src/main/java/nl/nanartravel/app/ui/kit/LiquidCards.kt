@@ -34,9 +34,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import nl.nanartravel.app.ui.design.CardShape
 import nl.nanartravel.app.ui.design.NanarDesign
-import nl.nanartravel.app.ui.design.groupedSquircle
+import nl.nanartravel.app.ui.design.blurredCardBorder
+import nl.nanartravel.app.ui.design.isBlurredGlass
+import nl.nanartravel.app.ui.design.nanarCardShape
+import nl.nanartravel.app.ui.design.nanarGroupedShape
 import nl.nanartravel.app.ui.motion.NanarHaptic
 import nl.nanartravel.app.ui.motion.TactileSize
 import nl.nanartravel.app.ui.motion.tactile
@@ -86,7 +88,7 @@ private class CaptureBoundsNode(var capture: BoundsCapture) : Modifier.Node() {
 @Composable
 fun LiquidCard(
     modifier: Modifier = Modifier,
-    shape: Shape = CardShape,
+    shape: Shape = nanarCardShape(),
     color: Color = NanarDesign.colors.card,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     clipContent: Boolean = true,
@@ -94,6 +96,7 @@ fun LiquidCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = NanarDesign.colors
+    val isBlurred = NanarDesign.designStyle.isBlurredGlass
     val rimTop = remember(c.rimLight) { c.rimLight.copy(alpha = c.rimLight.alpha * 0.20f) }
     val rimStrokeTop = remember(c.rimLight) { c.rimLight.copy(alpha = c.rimLight.alpha * 0.45f) }
     val rimHairline = c.hairline
@@ -115,25 +118,33 @@ fun LiquidCard(
             .let { if (clipContent) it.clip(shape) else it }
             .drawWithCache {
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val fillAndSheen = Brush.verticalGradient(
-                    0f to rimTop.compositeOver(color),
-                    0.42f to color,
-                    1f to color,
-                )
-                val rim = if (c.isDark) {
-                    Brush.verticalGradient(listOf(rimStrokeTop, rimHairline))
-                } else {
-                    Brush.verticalGradient(
-                        listOf(
-                            rimHairline.copy(alpha = rimHairline.alpha * 0.75f),
-                            rimHairline.copy(alpha = (rimHairline.alpha * 1.25f).coerceAtMost(0.18f)),
-                        ),
-                    )
-                }
                 val stroke = Stroke(width = 0.75.dp.toPx())
-                onDrawBehind {
-                    drawOutline(outline, fillAndSheen)
-                    drawOutline(outline, rim, style = stroke)
+                if (isBlurred) {
+                    val border = c.blurredCardBorder
+                    onDrawBehind {
+                        drawOutline(outline, color)
+                        drawOutline(outline, border, style = stroke)
+                    }
+                } else {
+                    val fillAndSheen = Brush.verticalGradient(
+                        0f to rimTop.compositeOver(color),
+                        0.42f to color,
+                        1f to color,
+                    )
+                    val rim = if (c.isDark) {
+                        Brush.verticalGradient(listOf(rimStrokeTop, rimHairline))
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(
+                                rimHairline.copy(alpha = rimHairline.alpha * 0.75f),
+                                rimHairline.copy(alpha = (rimHairline.alpha * 1.25f).coerceAtMost(0.18f)),
+                            ),
+                        )
+                    }
+                    onDrawBehind {
+                        drawOutline(outline, fillAndSheen)
+                        drawOutline(outline, rim, style = stroke)
+                    }
                 }
             }
             .then(clickMod)
@@ -175,7 +186,7 @@ fun ListRow(
     val c = NanarDesign.colors
     LiquidCard(
         modifier = modifier.fillMaxWidth(),
-        shape = groupedSquircle(index, count),
+        shape = nanarGroupedShape(index, count),
         color = color,
         contentPadding = contentPadding,
         onClick = onClick,

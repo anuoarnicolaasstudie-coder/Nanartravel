@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
@@ -64,6 +65,8 @@ import nl.nanartravel.app.ui.design.CardShape
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.Squircle
+import nl.nanartravel.app.ui.design.isBlurredGlass
+import nl.nanartravel.app.ui.design.nanarCardShape
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
@@ -168,12 +171,13 @@ internal fun PlannerViewingHeader(
 
 @Composable
 private fun AnimatedHeroStatusBadge(spec: HeroStatusSpec, still: Boolean) {
+    val designStyle = NanarDesign.designStyle
     AnimatedContent(
         targetState = spec,
         transitionSpec = {
             if (still) fadeIn(snap()) togetherWith fadeOut(snap())
-            else (fadeIn(NanarSprings.calm()) + scaleIn(NanarSprings.fluidMorph(), initialScale = 0.94f)) togetherWith
-                fadeOut(NanarSprings.calm())
+            else (fadeIn(NanarSprings.calm(designStyle)) + scaleIn(NanarSprings.fluidMorph(designStyle), initialScale = 0.94f)) togetherWith
+                fadeOut(NanarSprings.calm(designStyle))
         },
         label = "plannerHeroStatus",
     ) { shown ->
@@ -204,10 +208,10 @@ private fun PlannerHero(
             .captureBounds(heroBounds)
             .morphSource("planner_commute_hero", MorphSourceMode.Recess)
             .tactile(interactionSource, TactileSize.Card, NanarHaptic.Press)
-            .clip(CardShape)
+            .clip(nanarCardShape())
             .clickable(interactionSource, indication = null, role = Role.Button) { onClick(heroBounds.boundsInRoot()) }
     } else {
-        Modifier.clip(CardShape)
+        Modifier.clip(nanarCardShape())
     }
     Column(
         modifier = modifier
@@ -271,6 +275,7 @@ private fun PlannerDisruptionBanner(
     val c = NanarDesign.colors
     val s = currentStrings
     val sheetHost = LocalLiquidSheetHost.current
+    val designStyle = NanarDesign.designStyle
     val still = NanarDesign.reducedMotion || LocalNanarPowerState.current.isLowPowerEffective
     var expanded by rememberSaveable { mutableStateOf(false) }
     var showOverviewSheet by rememberSaveable { mutableStateOf(false) }
@@ -278,15 +283,15 @@ private fun PlannerDisruptionBanner(
     var overviewOrigin by remember { mutableStateOf<Rect?>(null) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = NanarSprings.fluidMorph(still),
+        animationSpec = NanarSprings.fluidMorph(designStyle, still),
         label = "disrChev",
     )
     val primary = disruptions.first()
     val severe = remember(disruptions) { disruptions.any { it.type.isSevere } }
     val primarySummary = remember(primary) { listOfNotNull(primary.title.trimEnd('.'), primary.cause).joinToString(" · ") }
-    val bg by animateColorAsState(if (severe) c.delayRedContainer else c.amberContainer, NanarSprings.calm(still), label = "disrBg")
-    val fg by animateColorAsState(if (severe) c.onDelayRedContainer else c.onAmberContainer, NanarSprings.calm(still), label = "disrFg")
-    val iconTint by animateColorAsState(if (severe) c.delayRed else c.amber, NanarSprings.calm(still), label = "disrIcon")
+    val bg by animateColorAsState(if (severe) c.delayRedContainer else c.amberContainer, NanarSprings.calm(designStyle, still), label = "disrBg")
+    val fg by animateColorAsState(if (severe) c.onDelayRedContainer else c.onAmberContainer, NanarSprings.calm(designStyle, still), label = "disrFg")
+    val iconTint by animateColorAsState(if (severe) c.delayRed else c.amber, NanarSprings.calm(designStyle, still), label = "disrIcon")
 
     LiquidCard(
         modifier = modifier.fillMaxWidth(),
@@ -321,8 +326,8 @@ private fun PlannerDisruptionBanner(
         }
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(NanarSprings.fluidMorph(still), Alignment.Top) + fadeIn(NanarSprings.calm(still)),
-            exit = shrinkVertically(NanarSprings.fluidMorph(still), Alignment.Top) + fadeOut(NanarSprings.calm(still)),
+            enter = expandVertically(NanarSprings.fluidMorph(designStyle, still), Alignment.Top) + fadeIn(NanarSprings.calm(designStyle, still)),
+            exit = shrinkVertically(NanarSprings.fluidMorph(designStyle, still), Alignment.Top) + fadeOut(NanarSprings.calm(designStyle, still)),
         ) {
             Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 disruptions.forEachIndexed { idx, d ->
@@ -362,6 +367,7 @@ private fun PlannerDisruptionBanner(
 }
 
 private val InlineDisruptionShape = Squircle(14.dp)
+private val BlurredInlineDisruptionShape = RoundedCornerShape(14.dp)
 
 @Composable
 internal fun InlineTripDisruptionCard(
@@ -370,6 +376,7 @@ internal fun InlineTripDisruptionCard(
     compact: Boolean = false,
 ) {
     val c = NanarDesign.colors
+    val shape = if (NanarDesign.designStyle.isBlurredGlass) BlurredInlineDisruptionShape else InlineDisruptionShape
     val s = currentStrings
     val severe = disruption.type.isSevere
     val bg = if (severe) c.delayRedContainer else c.amberContainer
@@ -379,7 +386,7 @@ internal fun InlineTripDisruptionCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(bg, InlineDisruptionShape)
+            .background(bg, shape)
             .padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import nl.nanartravel.app.ui.design.UiDesignStyle
+import nl.nanartravel.app.ui.design.isBlurredGlass
 
 /** Draw-phase lens bubble specification rendered inside a host [Modifier.liquid] shader (e.g. nav bar pill). */
 data class LiquidLensSpec(
@@ -36,6 +38,37 @@ enum class LiquidMaterial(
     Sheet(frost = 28.dp, refraction = 0.03f, curve = 0.12f, edge = 0.08f, saturation = 1.20f, dispersion = 0.02f),
 }
 
+/** Resolved per-frame optical parameters for a [LiquidMaterial] under a [UiDesignStyle]. */
+data class ResolvedOpticalParams(
+    val frost: Dp,
+    val refraction: Float,
+    val curve: Float,
+    val edge: Float,
+    val saturation: Float,
+    val dispersion: Float,
+)
+
+fun resolveOpticalParams(material: LiquidMaterial, style: UiDesignStyle): ResolvedOpticalParams =
+    if (!style.isBlurredGlass) {
+        ResolvedOpticalParams(
+            frost = material.frost,
+            refraction = material.refraction,
+            curve = material.curve,
+            edge = material.edge,
+            saturation = material.saturation,
+            dispersion = material.dispersion,
+        )
+    } else {
+        when (material) {
+            LiquidMaterial.Chrome -> ResolvedOpticalParams(28.dp, 0f, 0f, 0f, 1.32f, 0f)
+            LiquidMaterial.Dock -> ResolvedOpticalParams(26.dp, 0f, 0f, 0f, 1.30f, 0f)
+            LiquidMaterial.Panel -> ResolvedOpticalParams(22.dp, 0f, 0f, 0f, 1.28f, 0f)
+            LiquidMaterial.Control -> ResolvedOpticalParams(18.dp, 0f, 0f, 0f, 1.25f, 0f)
+            LiquidMaterial.Lens -> ResolvedOpticalParams(0.dp, 0f, 0f, 0f, 1.00f, 0f)
+            LiquidMaterial.Sheet -> ResolvedOpticalParams(30.dp, 0f, 0f, 0f, 1.22f, 0f)
+        }
+    }
+
 /** Mutable draw-phase configuration scope for [Modifier.liquid]. */
 class LiquidScope {
     var frost: Dp = LiquidMaterial.Dock.frost
@@ -60,7 +93,10 @@ class LiquidScope {
 
     private var _lumaRange: ClosedFloatingPointRange<Float> = 0f..1f
     private var isChrome: Boolean = false
-    private var hasExplicitLumaRange: Boolean = false
+    internal var hasExplicitLumaRange: Boolean = false
+        private set
+    internal var activeMaterial: LiquidMaterial = LiquidMaterial.Dock
+        private set
 
     var tint: Color = Color.Transparent
         set(value) {
@@ -78,6 +114,7 @@ class LiquidScope {
         }
 
     fun material(m: LiquidMaterial) {
+        activeMaterial = m
         frost = m.frost
         refraction = m.refraction
         curve = m.curve

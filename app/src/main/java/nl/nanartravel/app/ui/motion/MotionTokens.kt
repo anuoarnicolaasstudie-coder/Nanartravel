@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.UiDesignStyle
+import nl.nanartravel.app.ui.design.isBlurredGlass
 
 /** True when animations should snap immediately (OS reduced motion or low-power / reduced-effects mode). */
 @Composable
@@ -54,6 +56,72 @@ object NanarSprings {
     /** Nav bar bubble glide: smooth travel with minimal overshoot. */
     fun <T> glide(): SpringSpec<T> = spring(dampingRatio = 0.78f, stiffness = 460f)
 
+    fun <T> snappyMicro(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 0.96f, stiffness = 2100f) else snappyMicro()
+
+    fun <T> bouncy(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 0.92f, stiffness = 920f) else bouncy()
+
+    fun <T> fluidMorph(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 0.96f, stiffness = 640f) else fluidMorph()
+
+    fun <T> liquidBubble(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 0.94f, stiffness = 680f) else liquidBubble()
+
+    fun <T> liquidBubbleClose(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 1.00f, stiffness = 800f) else liquidBubbleClose()
+
+    fun <T> pageMorph(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 0.96f, stiffness = 580f) else pageMorph()
+
+    fun <T> pageMorphClose(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 1.00f, stiffness = 680f) else pageMorphClose()
+
+    fun <T> iconPop(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 0.86f, stiffness = 920f) else iconPop()
+
+    fun <T> settle(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 0.98f, stiffness = 500f) else settle()
+
+    fun <T> calm(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 1.00f, stiffness = 420f) else calm()
+
+    fun <T> glide(style: UiDesignStyle): SpringSpec<T> =
+        if (style.isBlurredGlass) spring(dampingRatio = 0.94f, stiffness = 660f) else glide()
+
+    fun <T> snappyMicro(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else snappyMicro(style)
+
+    fun <T> bouncy(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else bouncy(style)
+
+    fun <T> fluidMorph(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else fluidMorph(style)
+
+    fun <T> liquidBubble(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else liquidBubble(style)
+
+    fun <T> liquidBubbleClose(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else liquidBubbleClose(style)
+
+    fun <T> pageMorph(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else pageMorph(style)
+
+    fun <T> pageMorphClose(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else pageMorphClose(style)
+
+    fun <T> iconPop(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else iconPop(style)
+
+    fun <T> settle(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else settle(style)
+
+    fun <T> calm(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else calm(style)
+
+    fun <T> glide(style: UiDesignStyle, reducedMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else glide(style)
+
     fun <T> snappyMicro(reducedMotion: Boolean): FiniteAnimationSpec<T> =
         if (reducedMotion) snap() else snappyMicro()
 
@@ -86,4 +154,62 @@ object NanarSprings {
 
     fun <T> glide(reducedMotion: Boolean): FiniteAnimationSpec<T> =
         if (reducedMotion) snap() else glide()
+}
+
+/** Composable spring resolvers that automatically adapt to [NanarDesign.designStyle] and [shouldSnapMotion]. */
+object NanarMotion {
+    @Composable
+    @ReadOnlyComposable
+    fun <T> snappyMicro(): FiniteAnimationSpec<T> =
+        NanarSprings.snappyMicro(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> bouncy(): FiniteAnimationSpec<T> =
+        NanarSprings.bouncy(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> fluidMorph(): FiniteAnimationSpec<T> =
+        NanarSprings.fluidMorph(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> bubbleOpen(): FiniteAnimationSpec<T> =
+        NanarSprings.liquidBubble(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> bubbleClose(): FiniteAnimationSpec<T> =
+        NanarSprings.liquidBubbleClose(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> pageOpen(): FiniteAnimationSpec<T> =
+        NanarSprings.pageMorph(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> pageClose(): FiniteAnimationSpec<T> =
+        NanarSprings.pageMorphClose(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> iconPop(): FiniteAnimationSpec<T> =
+        NanarSprings.iconPop(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> settle(): FiniteAnimationSpec<T> =
+        NanarSprings.settle(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> calm(): FiniteAnimationSpec<T> =
+        NanarSprings.calm(NanarDesign.designStyle, shouldSnapMotion())
+
+    @Composable
+    @ReadOnlyComposable
+    fun <T> glide(): FiniteAnimationSpec<T> =
+        NanarSprings.glide(NanarDesign.designStyle, shouldSnapMotion())
 }

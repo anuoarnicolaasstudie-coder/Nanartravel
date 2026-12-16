@@ -13,8 +13,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.unit.IntOffset
+import nl.nanartravel.app.ui.design.UiDesignStyle
+import nl.nanartravel.app.ui.design.isBlurredGlass
 
 private const val TAB_GLIDE_FRACTION = 0.045f
+private const val BLURRED_TAB_GLIDE_FRACTION = 0.02f
 private const val TAB_SCALE = 0.978f
 
 /**
@@ -23,11 +26,19 @@ private const val TAB_SCALE = 0.978f
  */
 fun <S : Enum<S>> AnimatedContentTransitionScope<S>.oneUiTabFadeThrough(
     reducedMotion: Boolean = false,
+    designStyle: UiDesignStyle = UiDesignStyle.LIQUID_GLASS,
 ): ContentTransform {
     if (reducedMotion) {
         return (fadeIn(snap()) togetherWith fadeOut(snap())) using SizeTransform(clip = false)
     }
     val forward = targetState.ordinal >= initialState.ordinal
+    if (designStyle.isBlurredGlass) {
+        val glide = NanarSprings.fluidMorph<IntOffset>(designStyle)
+        val shift = { width: Int -> (width * BLURRED_TAB_GLIDE_FRACTION).toInt() * if (forward) 1 else -1 }
+        val enter = slideInHorizontally(glide) { shift(it) } + fadeIn(spring(dampingRatio = 1f, stiffness = 520f))
+        val exit = slideOutHorizontally(glide) { -shift(it) } + fadeOut(spring(dampingRatio = 1f, stiffness = 1800f))
+        return (enter togetherWith exit) using SizeTransform(clip = false)
+    }
     val glide = NanarSprings.fluidMorph<IntOffset>()
     val shift = { width: Int -> (width * TAB_GLIDE_FRACTION).toInt() * if (forward) 1 else -1 }
     val enter = slideInHorizontally(glide) { shift(it) } +

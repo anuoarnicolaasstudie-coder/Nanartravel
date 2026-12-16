@@ -38,6 +38,7 @@ import nl.nanartravel.app.ui.planner.PlannerViewModel
 import nl.nanartravel.app.ui.saved.SavedScreen
 import nl.nanartravel.app.ui.saved.SavedViewModel
 import nl.nanartravel.app.data.repository.AppearanceMode
+import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.settings.SettingsScreen
 import nl.nanartravel.app.ui.trips.JourneyTripControls
 import nl.nanartravel.app.ui.trips.ScheduledTripsViewModel
@@ -86,10 +87,11 @@ internal fun ShellTabHost(
             }
         }
         val reducedMotion = shouldSnapMotion()
+        val designStyle = NanarDesign.designStyle
         val onOpenPlanner = remember(onSelectTab) { { onSelectTab(LiquidTab.PLANNER) } }
         AnimatedContent(
             targetState = currentTab,
-            transitionSpec = { oneUiTabFadeThrough(reducedMotion) },
+            transitionSpec = { oneUiTabFadeThrough(reducedMotion, designStyle) },
             label = "activeTab",
             modifier = Modifier
                 .fillMaxSize()
@@ -340,6 +342,7 @@ private fun SettingsTabSlot(
     val pickerState by pickerStateFlow.collectAsStateWithLifecycle(initialValue = SettingsStationPickerState())
     val language by container.settings.language.collectAsStateWithLifecycle()
     val glassThemeStyle by container.settings.glassThemeStyle.collectAsStateWithLifecycle()
+    val uiDesignStyle by container.settings.uiDesignStyle.collectAsStateWithLifecycle()
     val platformAlerts by container.settings.platformChangeAlertsEnabled.collectAsStateWithLifecycle()
     val departureReminders by container.settings.departureRemindersEnabled.collectAsStateWithLifecycle()
     val disruptionWarnings by container.settings.disruptionWarningsEnabled.collectAsStateWithLifecycle()
@@ -382,6 +385,8 @@ private fun SettingsTabSlot(
         onSelectAppearance = container.settings::setAppearanceMode,
         glassThemeStyle = glassThemeStyle,
         onSelectGlassThemeStyle = container.settings::setGlassThemeStyle,
+        uiDesignStyle = uiDesignStyle,
+        onSelectUiDesignStyle = container.settings::setUiDesignStyle,
         platformAlertsEnabled = platformAlerts,
         onSetPlatformAlerts = container.settings::setPlatformChangeAlertsEnabled,
         departureRemindersEnabled = departureReminders,

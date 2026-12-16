@@ -1,7 +1,10 @@
 package nl.nanartravel.app.ui.design
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -152,3 +155,49 @@ fun groupedSquircle(index: Int, count: Int): Squircle = when {
     index == count - 1 -> GroupedLast
     else -> GroupedMiddle
 }
+
+val BlurredChipShape: Shape = Capsule
+val BlurredInnerCardShape: Shape = RoundedCornerShape(14.dp)
+val BlurredCardShape: Shape = RoundedCornerShape(20.dp)
+val BlurredSheetShape: Shape = RoundedCornerShape(24.dp)
+
+private val BlurredGroupedFirst: Shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+private val BlurredGroupedMiddle: Shape = RoundedCornerShape(6.dp)
+private val BlurredGroupedLast: Shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+
+fun groupedShape(index: Int, count: Int, style: UiDesignStyle): Shape =
+    if (!style.isBlurredGlass) {
+        groupedSquircle(index, count)
+    } else {
+        when {
+            count <= 1 -> BlurredCardShape
+            index == 0 -> BlurredGroupedFirst
+            index == count - 1 -> BlurredGroupedLast
+            else -> BlurredGroupedMiddle
+        }
+    }
+
+@Composable
+@ReadOnlyComposable
+fun nanarCardShape(): Shape =
+    if (NanarDesign.designStyle.isBlurredGlass) BlurredCardShape else CardShape
+
+@Composable
+@ReadOnlyComposable
+fun nanarInnerCardShape(): Shape =
+    if (NanarDesign.designStyle.isBlurredGlass) BlurredInnerCardShape else InnerCardShape
+
+@Composable
+@ReadOnlyComposable
+fun nanarChipShape(): Shape =
+    if (NanarDesign.designStyle.isBlurredGlass) BlurredChipShape else ChipShape
+
+@Composable
+@ReadOnlyComposable
+fun nanarSheetShape(): Shape =
+    if (NanarDesign.designStyle.isBlurredGlass) BlurredSheetShape else SheetShape
+
+@Composable
+@ReadOnlyComposable
+fun nanarGroupedShape(index: Int, count: Int): Shape =
+    groupedShape(index, count, NanarDesign.designStyle)

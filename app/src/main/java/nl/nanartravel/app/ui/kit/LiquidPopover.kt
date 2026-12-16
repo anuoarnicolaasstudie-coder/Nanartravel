@@ -59,8 +59,10 @@ import kotlin.math.roundToInt
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarRadii
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
 import nl.nanartravel.app.ui.liquid.LiquidState
+import nl.nanartravel.app.ui.liquid.blurredGlassBorderBrush
 import nl.nanartravel.app.ui.liquid.liquid
 import nl.nanartravel.app.ui.motion.NanarSprings
 import nl.nanartravel.app.ui.motion.rememberQuantizedBlurPool
@@ -172,7 +174,10 @@ fun LiquidPopover(
 ) {
     val inspection = LocalInspectionMode.current
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val snap = shouldSnapMotion() || inspection
+    val resolvedCornerRadius = if (isBlurred && cornerRadius == NanarRadii.Card) 20.dp else cornerRadius
     val anchorCache = remember { PopoverAnchorCache() }
     if (anchorBounds != null && !anchorBounds.isEmpty) {
         anchorCache.lastAnchor = anchorBounds
@@ -181,12 +186,12 @@ fun LiquidPopover(
         Animatable(if (visible && snap) 1f else 0f, visibilityThreshold = POPOVER_VISIBILITY_THRESHOLD)
     }
 
-    LaunchedEffect(visible, snap) {
+    LaunchedEffect(visible, snap, designStyle) {
         val target = if (visible) 1f else 0f
         if (snap) {
             progress.snapTo(target)
         } else {
-            val spec = if (visible) NanarSprings.liquidBubble<Float>() else NanarSprings.liquidBubbleClose()
+            val spec = if (visible) NanarSprings.liquidBubble<Float>(designStyle) else NanarSprings.liquidBubbleClose(designStyle)
             progress.animateTo(target, spec)
         }
     }
@@ -237,7 +242,7 @@ fun LiquidPopover(
             anchorGap = anchorGap,
             horizontalMargin = horizontalMargin,
             maxWidth = maxWidth,
-            cornerRadius = cornerRadius,
+            cornerRadius = resolvedCornerRadius,
             contentPadding = contentPadding,
             liquidState = liquidState,
             tint = resolvedTint,
@@ -245,6 +250,7 @@ fun LiquidPopover(
             sourceTint = sourceTint,
             sourceFallbackTint = sourceFallbackTint,
             isDark = colors.isDark,
+            isBlurred = isBlurred,
             hairlineColor = colors.hairline,
             lowPower = lowPower,
             snap = snap,
@@ -278,6 +284,7 @@ private fun LiquidPopoverBubble(
     sourceTint: Color,
     sourceFallbackTint: Color,
     isDark: Boolean,
+    isBlurred: Boolean,
     hairlineColor: Color,
     lowPower: Boolean,
     snap: Boolean,
@@ -321,6 +328,7 @@ private fun LiquidPopoverBubble(
     val topGlossColor = remember(isDark) { Color.White.copy(alpha = if (isDark) 0.10f else 0.42f) }
     val bloomStroke = remember(density) { Stroke(with(density) { 2.2.dp.toPx() }) }
     val lowPowerStroke = remember(density) { Stroke(with(density) { 1.dp.toPx() }) }
+    val blurredRimBrush = remember(isDark) { blurredGlassBorderBrush(isDark) }
 
     Layout(
         modifier = Modifier
@@ -329,7 +337,7 @@ private fun LiquidPopoverBubble(
             }
             .springFrameRate(!snap && progress.isRunning)
             .then(
-                if (!isDark && !lowPower && !inspection) {
+                if (!isDark && !lowPower && !inspection && !isBlurred) {
                     Modifier.drawBehind {
                         val p = progress.value
                         val target = layoutCache.targetRect
@@ -364,7 +372,16 @@ private fun LiquidPopoverBubble(
                 val frame = LiquidPopoverMath.computeFrame(p, localAnchor, target, radiusPx, closing = !visible, sourceHandoff = sourceHandoff)
                 val localRect = frame.rect.translate(-layoutCache.unionRect.topLeft)
                 val cr = CornerRadius(frame.cornerRadiusPx)
-                if (lowPower) {
+                if (isBlurred) {
+                    drawRoundRect(
+                        brush = blurredRimBrush,
+                        topLeft = localRect.topLeft,
+                        size = localRect.size,
+                        cornerRadius = cr,
+                        alpha = frame.surfaceAlpha,
+                        style = lowPowerStroke,
+                    )
+                } else if (lowPower) {
                     drawRoundRect(
                         color = hairlineColor,
                         topLeft = localRect.topLeft,
@@ -433,6 +450,7 @@ private fun LiquidPopoverBubble(
                         fallbackTint
                     }
                     edge = 0f
+                    rimAlpha = 0f
                     innerShadow = false
                     dropShadow = false
                 },
@@ -466,7 +484,7 @@ private fun LiquidPopoverBubble(
                             translationX = frame.contentOffsetX
                             translationY = frame.contentOffsetY
                             transformOrigin = TransformOrigin(frame.pivotFractionX, frame.pivotFractionY)
-                            renderEffect = if (!snap && !lowPower && !inspection) {
+                            renderEffect = if (!snap && !lowPower && !inspection && !isBlurred) {
                                 blurPool.effectFor(frame.contentBlurDp, this.density)
                             } else {
                                 null
@@ -513,7 +531,7 @@ private fun LiquidPopoverBubble(
                             transformOrigin = TransformOrigin(frame.pivotFractionX, frame.pivotFractionY)
                             translationX = lerpFloat(frame.rect.left - anchor.left, frame.rect.right - anchor.right, frame.pivotFractionX)
                             translationY = lerpFloat(frame.rect.top - anchor.top, frame.rect.bottom - anchor.bottom, frame.pivotFractionY)
-                            renderEffect = if (!snap && !lowPower && !inspection) {
+                            renderEffect = if (!snap && !lowPower && !inspection && !isBlurred) {
                                 sourceBlurPool.effectFor(frame.sourceContentBlurDp, this.density)
                             } else {
                                 null

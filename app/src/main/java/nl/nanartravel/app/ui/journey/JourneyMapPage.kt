@@ -67,6 +67,8 @@ import nl.nanartravel.app.data.model.JourneyLeg
 import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.CardShape
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.isBlurredGlass
+import nl.nanartravel.app.ui.design.nanarCardShape
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.duration
 import nl.nanartravel.app.ui.i18n.legName
@@ -105,8 +107,16 @@ fun JourneyMapPage(
     origin: Rect? = null,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val s = currentStrings
     val snapMotion = shouldSnapMotion()
+    val pillBorderColor = if (isBlurred) {
+        if (c.isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
+    } else {
+        c.hairline
+    }
+    val pillBorderWidth = if (isBlurred) 1.dp else 0.75.dp
     val haptics = LocalHapticFeedback.current
     val envelope = LocalEnvelopeHaptics.current
     val segments = remember(journey) { routeSegments(journey) }
@@ -141,7 +151,7 @@ fun JourneyMapPage(
             controlsReveal.snapTo(1f)
         } else {
             kotlinx.coroutines.delay(45L)
-            controlsReveal.animateTo(1f, NanarSprings.fluidMorph())
+            controlsReveal.animateTo(1f, NanarSprings.fluidMorph(designStyle))
         }
     }
 
@@ -196,7 +206,7 @@ fun JourneyMapPage(
                         modifier = Modifier
                             .clip(Capsule)
                             .background(solidSurface, Capsule)
-                            .border(0.75.dp, c.hairline, Capsule),
+                            .border(pillBorderWidth, pillBorderColor, Capsule),
                     )
                     LiquidSegmented(
                         options = MapViewMode.entries,
@@ -232,7 +242,7 @@ fun JourneyMapPage(
                         modifier = Modifier
                             .clip(Capsule)
                             .background(solidSurface, Capsule)
-                            .border(0.75.dp, c.hairline, Capsule),
+                            .border(pillBorderWidth, pillBorderColor, Capsule),
                     )
                 }
                 FoldingLegs(folded = stripFolded) {
@@ -275,27 +285,35 @@ private fun RouteLegCard(
     onClick: () -> Unit,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val s = currentStrings
     val snapMotion = shouldSnapMotion()
+    val pillBorderColor = if (isBlurred) {
+        if (c.isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
+    } else {
+        c.hairline
+    }
+    val pillBorderWidth = if (isBlurred) 1.dp else 0.75.dp
     val target = leg.to.location
     val cardColor by animateColorAsState(
         targetValue = if (focused) solidSurface else solidSurface.copy(alpha = 0.94f),
-        animationSpec = NanarSprings.calm(snapMotion),
+        animationSpec = NanarSprings.calm(designStyle, snapMotion),
         label = "legCardColor",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (focused) c.signal else c.hairline,
-        animationSpec = NanarSprings.calm(snapMotion),
+        targetValue = if (focused) c.signal else pillBorderColor,
+        animationSpec = NanarSprings.calm(designStyle, snapMotion),
         label = "legCardBorderColor",
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (focused) 1.5.dp else 0.75.dp,
-        animationSpec = NanarSprings.fluidMorph(snapMotion),
+        targetValue = if (focused) 1.5.dp else pillBorderWidth,
+        animationSpec = NanarSprings.fluidMorph(designStyle, snapMotion),
         label = "legCardBorderWidth",
     )
     val iconTint by animateColorAsState(
         targetValue = if (focused) c.signal else c.textPrimary,
-        animationSpec = NanarSprings.calm(snapMotion),
+        animationSpec = NanarSprings.calm(designStyle, snapMotion),
         label = "legCardIconTint",
     )
     val targetScale = when {
@@ -306,7 +324,7 @@ private fun RouteLegCard(
     }
     val focusScale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = NanarSprings.fluidMorph(snapMotion),
+        animationSpec = NanarSprings.fluidMorph(designStyle, snapMotion),
         label = "legCardScale",
     )
     LiquidCard(
@@ -318,7 +336,7 @@ private fun RouteLegCard(
                 scaleX = focusScale
                 scaleY = focusScale
             }
-            .border(borderWidth, borderColor, CardShape),
+            .border(borderWidth, borderColor, nanarCardShape()),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(modeIcon(leg.mode), contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
@@ -352,8 +370,16 @@ private fun RouteLegCard(
 @Composable
 private fun LegStripHandle(folded: Boolean, solidSurface: Color, onToggle: () -> Unit) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val s = currentStrings
     val snapMotion = shouldSnapMotion()
+    val pillBorderColor = if (isBlurred) {
+        if (c.isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
+    } else {
+        c.hairline
+    }
+    val pillBorderWidth = if (isBlurred) 1.dp else 0.75.dp
     val interaction = remember { MutableInteractionSource() }
     val pillWidth by animateDpAsState(
         targetValue = if (folded) 52.dp else 40.dp,

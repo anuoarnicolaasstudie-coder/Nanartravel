@@ -76,8 +76,10 @@ import nl.nanartravel.app.data.model.JourneyOptions
 import nl.nanartravel.app.data.model.Station
 import nl.nanartravel.app.data.repository.displayName
 import nl.nanartravel.app.ui.design.Capsule
-import nl.nanartravel.app.ui.design.ChipShape
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.blurredCardBorder
+import nl.nanartravel.app.ui.design.isBlurredGlass
+import nl.nanartravel.app.ui.design.nanarChipShape
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.i18n.label
@@ -136,6 +138,7 @@ internal fun PlannerSearchDock(
         modifier = modifier,
         compactContent = {
             val ls = currentLiquidStrings
+            val designStyle = NanarDesign.designStyle
             val still = shouldSnapMotion()
             val routeSummary = remember(fromStation, toStation, placeLabels, ls.destinationPlaceholder) {
                 val fromLabel = fromStation.displayName(placeLabels)
@@ -157,7 +160,7 @@ internal fun PlannerSearchDock(
                 )
                 AnimatedContent(
                     targetState = departureLabel,
-                    transitionSpec = { fadeIn(NanarSprings.calm(still)) togetherWith fadeOut(NanarSprings.calm(still)) },
+                    transitionSpec = { fadeIn(NanarSprings.calm(designStyle, still)) togetherWith fadeOut(NanarSprings.calm(designStyle, still)) },
                     label = "compactDepLabel",
                 ) { shown ->
                     Text("· $shown", style = MaterialTheme.typography.labelLarge, color = c.signal, maxLines = 1)
@@ -200,38 +203,39 @@ private fun ExpandedSearchContent(
     onToggleSave: () -> Unit,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val s = currentStrings
     val still = shouldSnapMotion()
     val swapRotation = remember { Animatable(0f) }
     var swapTrigger by remember { mutableIntStateOf(0) }
     var swapTurns by remember { mutableIntStateOf(0) }
-    LaunchedEffect(swapTrigger) {
+    LaunchedEffect(swapTrigger, designStyle) {
         if (swapTrigger == 0) return@LaunchedEffect
         if (still) {
             swapTurns = 0
             swapRotation.snapTo(0f)
         } else {
             swapTurns++
-            swapRotation.animateTo(swapTurns * 180f, NanarSprings.bouncy())
+            swapRotation.animateTo(swapTurns * 180f, NanarSprings.bouncy(designStyle))
             swapTurns = 0
             swapRotation.snapTo(0f)
         }
     }
     val savePop = remember { Animatable(1f) }
     var seenSaved by remember { mutableStateOf(isSaved) }
-    LaunchedEffect(isSaved, still) {
+    LaunchedEffect(isSaved, still, designStyle) {
         if (seenSaved != isSaved) {
             seenSaved = isSaved
             if (still) {
                 savePop.snapTo(1f)
             } else {
                 savePop.snapTo(if (isSaved) 1.24f else 0.86f)
-                savePop.animateTo(1f, NanarSprings.bouncy())
+                savePop.animateTo(1f, NanarSprings.bouncy(designStyle))
             }
         }
     }
-    val saveBg by animateColorAsState(if (isSaved) c.amberContainer else c.cardElevated, NanarSprings.calm(still), label = "dockSaveBg")
-    val saveTint by animateColorAsState(if (isSaved) c.amber else c.textSecondary, NanarSprings.calm(still), label = "dockSaveTint")
+    val saveBg by animateColorAsState(if (isSaved) c.amberContainer else c.cardElevated, NanarSprings.calm(designStyle, still), label = "dockSaveBg")
+    val saveTint by animateColorAsState(if (isSaved) c.amber else c.textSecondary, NanarSprings.calm(designStyle, still), label = "dockSaveTint")
     val fromBounds = remember { BoundsCapture() }
     val toBounds = remember { BoundsCapture() }
 
@@ -307,6 +311,7 @@ private fun DockSaveRouteButton(
     onClick: () -> Unit,
 ) {
     val s = currentStrings
+    val designStyle = NanarDesign.designStyle
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
@@ -322,8 +327,8 @@ private fun DockSaveRouteButton(
             targetState = isSaved,
             transitionSpec = {
                 if (still) fadeIn(snap()) togetherWith fadeOut(snap())
-                else (scaleIn(NanarSprings.bouncy(), initialScale = 0.65f) + fadeIn(NanarSprings.calm())) togetherWith
-                    (scaleOut(NanarSprings.snappyMicro(), targetScale = 0.72f) + fadeOut(NanarSprings.calm()))
+                else (scaleIn(NanarSprings.bouncy(designStyle), initialScale = 0.65f) + fadeIn(NanarSprings.calm(designStyle))) togetherWith
+                    (scaleOut(NanarSprings.snappyMicro(designStyle), targetScale = 0.72f) + fadeOut(NanarSprings.calm(designStyle)))
             },
             label = "dockBookmarkIcon",
             modifier = Modifier.graphicsLayer {
@@ -355,6 +360,7 @@ private fun StationFieldRow(
     onClear: (() -> Unit)? = null,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val still = shouldSnapMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val displayText = when {
@@ -368,7 +374,7 @@ private fun StationFieldRow(
         modifier = modifier
             .fillMaxWidth()
             .tactile(interactionSource, TactileSize.Card, NanarHaptic.Press)
-            .clip(ChipShape)
+            .clip(nanarChipShape())
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -383,8 +389,10 @@ private fun StationFieldRow(
                     if (still) {
                         fadeIn(snap()) togetherWith fadeOut(snap())
                     } else {
-                        (slideInVertically(NanarSprings.fluidMorph()) { (it / 3) * slideDir } + fadeIn(NanarSprings.calm())) togetherWith
-                            (slideOutVertically(NanarSprings.fluidMorph()) { -(it / 3) * slideDir } + fadeOut(NanarSprings.calm()))
+                        (slideInVertically(NanarSprings.fluidMorph(designStyle)) { (it / 3) * slideDir } +
+                            fadeIn(NanarSprings.calm(designStyle))) togetherWith
+                            (slideOutVertically(NanarSprings.fluidMorph(designStyle)) { -(it / 3) * slideDir } +
+                                fadeOut(NanarSprings.calm(designStyle)))
                     }
                 },
                 label = "stationFieldText",
@@ -503,16 +511,19 @@ private fun OptionsPill(
     onOpenOptions: (Rect?) -> Unit,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val s = currentStrings
     val still = shouldSnapMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val pillBounds = remember { BoundsCapture() }
     val active = changedCount > 0
-    val bg by animateColorAsState(if (active) c.amberContainer else c.cardElevated, NanarSprings.calm(still), label = "optBg")
-    val fg by animateColorAsState(if (active) c.onAmberContainer else c.textPrimary, NanarSprings.calm(still), label = "optFg")
+    val bg by animateColorAsState(if (active) c.amberContainer else c.cardElevated, NanarSprings.calm(designStyle, still), label = "optBg")
+    val fg by animateColorAsState(if (active) c.onAmberContainer else c.textPrimary, NanarSprings.calm(designStyle, still), label = "optFg")
+    val inactiveBorder = if (isBlurred) c.blurredCardBorder else c.hairline
     val borderColor by animateColorAsState(
-        if (active) c.amber.copy(alpha = 0.42f) else c.hairline,
-        NanarSprings.calm(still),
+        if (active) c.amber.copy(alpha = 0.42f) else inactiveBorder,
+        NanarSprings.calm(designStyle, still),
         label = "optBorder",
     )
     val onOpen = remember(onOpenOptions, pillBounds) { { onOpenOptions(pillBounds.boundsInRoot()) } }
@@ -525,7 +536,7 @@ private fun OptionsPill(
             .tactile(interactionSource, TactileSize.Control, NanarHaptic.Press)
             .clip(Capsule)
             .background(bg, Capsule)
-            .border(0.75.dp, borderColor, Capsule)
+            .border(if (isBlurred) 1.dp else 0.75.dp, borderColor, Capsule)
             .semantics { contentDescription = s.optionsTitle }
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onOpen),
         contentAlignment = Alignment.Center,
@@ -540,8 +551,10 @@ private fun OptionsPill(
                 targetState = if (active) "${s.optionsTitle} · $changedCount" else s.optionsTitle,
                 transitionSpec = {
                     if (still) fadeIn(snap()) togetherWith fadeOut(snap())
-                    else (slideInVertically(NanarSprings.fluidMorph()) { it / 3 } + fadeIn(NanarSprings.calm())) togetherWith
-                        (slideOutVertically(NanarSprings.fluidMorph()) { -it / 3 } + fadeOut(NanarSprings.calm()))
+                    else (slideInVertically(NanarSprings.fluidMorph(designStyle)) { it / 3 } +
+                        fadeIn(NanarSprings.calm(designStyle))) togetherWith
+                        (slideOutVertically(NanarSprings.fluidMorph(designStyle)) { -it / 3 } +
+                            fadeOut(NanarSprings.calm(designStyle)))
                 },
                 label = "optCountText",
             ) { labelText ->
@@ -555,19 +568,19 @@ private fun OptionsPill(
             }
             AnimatedVisibility(
                 visible = firstMile != AccessMode.WALK,
-                enter = fadeIn(NanarSprings.calm(still)) + scaleIn(NanarSprings.iconPop(still), initialScale = 0.5f) +
-                    expandHorizontally(NanarSprings.fluidMorph(still)),
-                exit = fadeOut(NanarSprings.calm(still)) + scaleOut(NanarSprings.fluidMorph(still), targetScale = 0.5f) +
-                    shrinkHorizontally(NanarSprings.fluidMorph(still)),
+                enter = fadeIn(NanarSprings.calm(designStyle, still)) + scaleIn(NanarSprings.iconPop(designStyle, still), initialScale = 0.5f) +
+                    expandHorizontally(NanarSprings.fluidMorph(designStyle, still)),
+                exit = fadeOut(NanarSprings.calm(designStyle, still)) + scaleOut(NanarSprings.fluidMorph(designStyle, still), targetScale = 0.5f) +
+                    shrinkHorizontally(NanarSprings.fluidMorph(designStyle, still)),
             ) {
                 Icon(modeIcon(firstMile.legMode), contentDescription = s.label(firstMile), tint = fg, modifier = Modifier.size(15.dp))
             }
             AnimatedVisibility(
                 visible = lastMile != AccessMode.WALK && lastMile != firstMile,
-                enter = fadeIn(NanarSprings.calm(still)) + scaleIn(NanarSprings.iconPop(still), initialScale = 0.5f) +
-                    expandHorizontally(NanarSprings.fluidMorph(still)),
-                exit = fadeOut(NanarSprings.calm(still)) + scaleOut(NanarSprings.fluidMorph(still), targetScale = 0.5f) +
-                    shrinkHorizontally(NanarSprings.fluidMorph(still)),
+                enter = fadeIn(NanarSprings.calm(designStyle, still)) + scaleIn(NanarSprings.iconPop(designStyle, still), initialScale = 0.5f) +
+                    expandHorizontally(NanarSprings.fluidMorph(designStyle, still)),
+                exit = fadeOut(NanarSprings.calm(designStyle, still)) + scaleOut(NanarSprings.fluidMorph(designStyle, still), targetScale = 0.5f) +
+                    shrinkHorizontally(NanarSprings.fluidMorph(designStyle, still)),
             ) {
                 Icon(modeIcon(lastMile.legMode), contentDescription = s.label(lastMile), tint = fg, modifier = Modifier.size(15.dp))
             }
@@ -583,6 +596,8 @@ private fun TimeStepperRow(
     onOpenTimeSheet: (Rect?) -> Unit,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val s = currentStrings
     val still = shouldSnapMotion()
     val density = LocalDensity.current
@@ -591,21 +606,21 @@ private fun TimeStepperRow(
     val timeBounds = remember { BoundsCapture() }
     val pulseScale = remember { Animatable(1f) }
     val nudgeX = remember { Animatable(0f) }
-    val bg by animateColorAsState(if (isCustomTime) c.amberContainer else c.cardElevated, NanarSprings.calm(still), label = "timeBg")
-    val iconTint by animateColorAsState(if (isCustomTime) c.amber else c.signal, NanarSprings.calm(still), label = "timeIcon")
-    val textColor by animateColorAsState(if (isCustomTime) c.onAmberContainer else c.textPrimary, NanarSprings.calm(still), label = "timeText")
+    val bg by animateColorAsState(if (isCustomTime) c.amberContainer else c.cardElevated, NanarSprings.calm(designStyle, still), label = "timeBg")
+    val iconTint by animateColorAsState(if (isCustomTime) c.amber else c.signal, NanarSprings.calm(designStyle, still), label = "timeIcon")
+    val textColor by animateColorAsState(if (isCustomTime) c.onAmberContainer else c.textPrimary, NanarSprings.calm(designStyle, still), label = "timeText")
     val nudgePx = with(density) { 4.dp.toPx() }
-    val triggerStep: (Long) -> Unit = remember(onStepMinutes, still, nudgePx) {
+    val triggerStep: (Long) -> Unit = remember(onStepMinutes, still, nudgePx, designStyle) {
         { delta ->
             onStepMinutes(delta)
             if (!still) {
                 scope.launch {
                     pulseScale.snapTo(1.045f)
-                    pulseScale.animateTo(1f, NanarSprings.bouncy())
+                    pulseScale.animateTo(1f, NanarSprings.bouncy(designStyle))
                 }
                 scope.launch {
                     nudgeX.snapTo(if (delta > 0) nudgePx else -nudgePx)
-                    nudgeX.animateTo(0f, NanarSprings.bouncy())
+                    nudgeX.animateTo(0f, NanarSprings.bouncy(designStyle))
                 }
             }
         }
@@ -634,7 +649,7 @@ private fun TimeStepperRow(
                 .tactile(interactionSource, TactileSize.Control, NanarHaptic.Press)
                 .clip(Capsule)
                 .background(bg, Capsule)
-                .border(0.75.dp, c.hairline, Capsule)
+                .border(if (isBlurred) 1.dp else 0.75.dp, if (isBlurred) c.blurredCardBorder else c.hairline, Capsule)
                 .semantics { contentDescription = s.chooseDateTime }
                 .clickable(interactionSource, indication = null, role = Role.Button) { onOpenTimeSheet(timeBounds.boundsInRoot()) },
             contentAlignment = Alignment.Center,
@@ -666,6 +681,7 @@ private fun TimeStepperRow(
 @Composable
 private fun TimeStepCapsule(label: String, semanticsLabel: String, onClick: () -> Unit) {
     val c = NanarDesign.colors
+    val isBlurred = NanarDesign.designStyle.isBlurredGlass
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
@@ -673,7 +689,7 @@ private fun TimeStepCapsule(label: String, semanticsLabel: String, onClick: () -
             .tactile(interactionSource, TactileSize.Control, NanarHaptic.Press)
             .clip(Capsule)
             .background(c.cardElevated, Capsule)
-            .border(0.75.dp, c.hairline, Capsule)
+            .border(if (isBlurred) 1.dp else 0.75.dp, if (isBlurred) c.blurredCardBorder else c.hairline, Capsule)
             .semantics { contentDescription = semanticsLabel }
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),

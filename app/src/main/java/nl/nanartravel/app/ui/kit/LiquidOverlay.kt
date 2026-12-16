@@ -42,8 +42,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import nl.nanartravel.app.alerts.PlatformAlert
 import nl.nanartravel.app.ui.design.Capsule
-import nl.nanartravel.app.ui.design.CardShape
 import nl.nanartravel.app.ui.design.NanarDesign
+import nl.nanartravel.app.ui.design.isBlurredGlass
+import nl.nanartravel.app.ui.design.nanarCardShape
 import nl.nanartravel.app.ui.i18n.currentLiquidStrings
 import nl.nanartravel.app.ui.i18n.currentStrings
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
@@ -66,32 +67,48 @@ fun LiquidBanner(
     blend: Float = 1f,
 ) {
     val colors = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val snap = shouldSnapMotion()
     val s = currentStrings
     val lastAlert = remember { mutableStateOf(alert) }
     SideEffect { if (alert != null) lastAlert.value = alert }
 
+    val enter = if (isBlurred) {
+        fadeIn(NanarSprings.calm(designStyle, snap)) +
+            expandVertically(NanarSprings.fluidMorph(designStyle, snap), expandFrom = Alignment.Bottom, clip = false)
+    } else {
+        fadeIn(NanarSprings.calm(snap)) +
+            scaleIn(NanarSprings.liquidBubble(snap), initialScale = if (snap) 1f else 0.88f, transformOrigin = OverlayPopOrigin) +
+            expandVertically(NanarSprings.liquidBubble(snap), expandFrom = Alignment.Bottom, clip = false)
+    }
+    val exit = if (isBlurred) {
+        fadeOut(NanarSprings.calm(designStyle, snap)) +
+            shrinkVertically(NanarSprings.fluidMorph(designStyle, snap), shrinkTowards = Alignment.Bottom, clip = false)
+    } else {
+        fadeOut(NanarSprings.calm(snap)) +
+            scaleOut(NanarSprings.liquidBubbleClose(snap), targetScale = if (snap) 1f else 0.90f, transformOrigin = OverlayPopOrigin) +
+            shrinkVertically(NanarSprings.liquidBubbleClose(snap), shrinkTowards = Alignment.Bottom, clip = false)
+    }
+
     AnimatedVisibility(
         visible = alert != null,
-        enter = fadeIn(NanarSprings.calm(snap)) +
-            scaleIn(NanarSprings.liquidBubble(snap), initialScale = if (snap) 1f else 0.88f, transformOrigin = OverlayPopOrigin) +
-            expandVertically(NanarSprings.liquidBubble(snap), expandFrom = Alignment.Bottom, clip = false),
-        exit = fadeOut(NanarSprings.calm(snap)) +
-            scaleOut(NanarSprings.liquidBubbleClose(snap), targetScale = if (snap) 1f else 0.90f, transformOrigin = OverlayPopOrigin) +
-            shrinkVertically(NanarSprings.liquidBubbleClose(snap), shrinkTowards = Alignment.Bottom, clip = false),
+        enter = enter,
+        exit = exit,
         modifier = modifier,
     ) {
         val shown = alert ?: lastAlert.value ?: return@AnimatedVisibility
         val glassTint = colors.amberContainer.compositeOver(colors.panelTint)
         val solidTint = colors.amberContainer.compositeOver(colors.panelFallback)
+        val bannerShape = nanarCardShape()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-                .animateContentSize(NanarSprings.fluidMorph(snap))
+                .animateContentSize(NanarSprings.fluidMorph(designStyle, snap))
                 .liquid(liquidState) {
                     material(LiquidMaterial.Panel)
-                    shape = CardShape
+                    shape = bannerShape
                     tint = glassTint
                     fallbackTint = solidTint
                     this.blendState = blendState
@@ -197,16 +214,30 @@ fun LiquidSnackbar(
     }
 
     val colors = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val snap = shouldSnapMotion()
     val ls = currentLiquidStrings
+    val enter = if (isBlurred) {
+        fadeIn(NanarSprings.calm(designStyle, snap)) +
+            expandVertically(NanarSprings.fluidMorph(designStyle, snap), expandFrom = Alignment.Bottom, clip = false)
+    } else {
+        fadeIn(NanarSprings.calm(snap)) +
+            scaleIn(NanarSprings.liquidBubble(snap), initialScale = if (snap) 1f else 0.88f, transformOrigin = OverlayPopOrigin) +
+            expandVertically(NanarSprings.liquidBubble(snap), expandFrom = Alignment.Bottom, clip = false)
+    }
+    val exit = if (isBlurred) {
+        fadeOut(NanarSprings.calm(designStyle, snap)) +
+            shrinkVertically(NanarSprings.fluidMorph(designStyle, snap), shrinkTowards = Alignment.Bottom, clip = false)
+    } else {
+        fadeOut(NanarSprings.calm(snap)) +
+            scaleOut(NanarSprings.liquidBubbleClose(snap), targetScale = if (snap) 1f else 0.90f, transformOrigin = OverlayPopOrigin) +
+            shrinkVertically(NanarSprings.liquidBubbleClose(snap), shrinkTowards = Alignment.Bottom, clip = false)
+    }
     AnimatedVisibility(
         visible = data != null,
-        enter = fadeIn(NanarSprings.calm(snap)) +
-            scaleIn(NanarSprings.liquidBubble(snap), initialScale = if (snap) 1f else 0.88f, transformOrigin = OverlayPopOrigin) +
-            expandVertically(NanarSprings.liquidBubble(snap), expandFrom = Alignment.Bottom, clip = false),
-        exit = fadeOut(NanarSprings.calm(snap)) +
-            scaleOut(NanarSprings.liquidBubbleClose(snap), targetScale = if (snap) 1f else 0.90f, transformOrigin = OverlayPopOrigin) +
-            shrinkVertically(NanarSprings.liquidBubbleClose(snap), shrinkTowards = Alignment.Bottom, clip = false),
+        enter = enter,
+        exit = exit,
         modifier = modifier,
     ) {
         val shown = data ?: lastData.value ?: return@AnimatedVisibility

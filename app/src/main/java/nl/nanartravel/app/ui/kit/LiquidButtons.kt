@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -51,6 +52,10 @@ import nl.nanartravel.app.ui.design.Capsule
 import nl.nanartravel.app.ui.design.LocalNanarPowerState
 import nl.nanartravel.app.ui.design.NanarDesign
 import nl.nanartravel.app.ui.design.NanarDesignColors
+import nl.nanartravel.app.ui.design.blurredCardBorder
+import nl.nanartravel.app.ui.design.blurredSolidInkBg
+import nl.nanartravel.app.ui.design.blurredSolidInkFg
+import nl.nanartravel.app.ui.design.isBlurredGlass
 import nl.nanartravel.app.ui.liquid.GlassIntensity
 import nl.nanartravel.app.ui.liquid.LiquidMaterial
 import nl.nanartravel.app.ui.liquid.LiquidPressState
@@ -101,32 +106,43 @@ fun LiquidButton(
     contentColor: Color = Color.Unspecified,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val intensity = LocalGlassIntensity.current
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
     val snap = shouldSnapMotion()
     val targetFg = when {
         contentColor != Color.Unspecified -> contentColor
+        style == LiquidButtonStyle.Ink && isBlurred -> c.blurredSolidInkFg
         style == LiquidButtonStyle.Ink -> c.onInk
         style == LiquidButtonStyle.Signal -> c.onSignal
         else -> c.textPrimary
     }
-    val resolvedFg by animateColorAsState(targetFg, NanarSprings.calm(snap), label = "btnFg")
+    val resolvedFg by animateColorAsState(targetFg, NanarSprings.calm(designStyle, snap), label = "btnFg")
     val interactionSource = remember { MutableInteractionSource() }
-    val pressState = if (style == LiquidButtonStyle.Glass || style == LiquidButtonStyle.Ink) rememberLiquidPressState() else null
+    val pressState = if (!isBlurred && (style == LiquidButtonStyle.Glass || style == LiquidButtonStyle.Ink)) rememberLiquidPressState() else null
     val surfaceMod = when (style) {
-        LiquidButtonStyle.Ink -> Modifier.smokedInkGlass(
-            colors = c,
-            intensity = intensity,
-            liquidState = liquidState,
-            pressState = pressState,
-            castShadow = size != LiquidButtonSize.S,
-            lowPower = lowPower,
-        )
-        LiquidButtonStyle.Signal -> Modifier
-            .clip(Capsule)
-            .background(c.signal, Capsule)
-            .then(if (lowPower) Modifier else Modifier.background(SignalSheen, Capsule))
-            .border(0.75.dp, Color.White.copy(alpha = 0.28f), Capsule)
+        LiquidButtonStyle.Ink -> if (isBlurred) {
+            Modifier.clip(Capsule).background(c.blurredSolidInkBg, Capsule)
+        } else {
+            Modifier.smokedInkGlass(
+                colors = c,
+                intensity = intensity,
+                liquidState = liquidState,
+                pressState = pressState,
+                castShadow = size != LiquidButtonSize.S,
+                lowPower = lowPower,
+            )
+        }
+        LiquidButtonStyle.Signal -> if (isBlurred) {
+            Modifier.clip(Capsule).background(c.signal, Capsule)
+        } else {
+            Modifier
+                .clip(Capsule)
+                .background(c.signal, Capsule)
+                .then(if (lowPower) Modifier else Modifier.background(SignalSheen, Capsule))
+                .border(0.75.dp, Color.White.copy(alpha = 0.28f), Capsule)
+        }
         LiquidButtonStyle.Glass -> Modifier.liquid(liquidState) {
             material(LiquidMaterial.Control)
             shape = Capsule
@@ -174,8 +190,10 @@ fun LiquidButton(
                 AnimatedContent(
                     targetState = icon,
                     transitionSpec = {
-                        (fadeIn(NanarSprings.calm(snap)) + scaleIn(NanarSprings.snappyMicro(snap), initialScale = if (snap) 1f else 0.82f)) togetherWith
-                            (fadeOut(NanarSprings.calm(snap)) + scaleOut(NanarSprings.snappyMicro(snap), targetScale = if (snap) 1f else 0.82f))
+                        (fadeIn(NanarSprings.calm(designStyle, snap)) +
+                            scaleIn(NanarSprings.snappyMicro(designStyle, snap), initialScale = if (snap) 1f else 0.82f)) togetherWith
+                            (fadeOut(NanarSprings.calm(designStyle, snap)) +
+                                scaleOut(NanarSprings.snappyMicro(designStyle, snap), targetScale = if (snap) 1f else 0.82f))
                     },
                     label = "btnIcon",
                 ) { activeIcon ->
@@ -184,7 +202,7 @@ fun LiquidButton(
             }
             AnimatedContent(
                 targetState = text,
-                transitionSpec = { fadeIn(NanarSprings.calm(snap)) togetherWith fadeOut(NanarSprings.calm(snap)) },
+                transitionSpec = { fadeIn(NanarSprings.calm(designStyle, snap)) togetherWith fadeOut(NanarSprings.calm(designStyle, snap)) },
                 contentAlignment = Alignment.Center,
                 label = "btnText",
             ) { activeText ->
@@ -216,10 +234,11 @@ fun LiquidIconButton(
     enabled: Boolean = true,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
     val snap = shouldSnapMotion()
-    val animatedTint by animateColorAsState(tint, NanarSprings.calm(snap), label = "iconBtnTint")
+    val animatedTint by animateColorAsState(tint, NanarSprings.calm(designStyle, snap), label = "iconBtnTint")
     val interactionSource = remember { MutableInteractionSource() }
-    val pressState = if (glass) rememberLiquidPressState() else null
+    val pressState = if (glass && !designStyle.isBlurredGlass) rememberLiquidPressState() else null
     val surfaceMod = if (glass) {
         Modifier.liquid(liquidState) {
             material(LiquidMaterial.Control)
@@ -263,8 +282,10 @@ fun LiquidIconButton(
         AnimatedContent(
             targetState = icon,
             transitionSpec = {
-                (fadeIn(NanarSprings.calm(snap)) + scaleIn(NanarSprings.snappyMicro(snap), initialScale = if (snap) 1f else 0.84f)) togetherWith
-                    (fadeOut(NanarSprings.calm(snap)) + scaleOut(NanarSprings.snappyMicro(snap), targetScale = if (snap) 1f else 0.84f))
+                (fadeIn(NanarSprings.calm(designStyle, snap)) +
+                    scaleIn(NanarSprings.snappyMicro(designStyle, snap), initialScale = if (snap) 1f else 0.84f)) togetherWith
+                    (fadeOut(NanarSprings.calm(designStyle, snap)) +
+                        scaleOut(NanarSprings.snappyMicro(designStyle, snap), targetScale = if (snap) 1f else 0.84f))
             },
             contentAlignment = Alignment.Center,
             label = "iconBtnGlyph",
@@ -290,33 +311,58 @@ fun LiquidChip(
     selectedContentColor: Color = NanarDesign.colors.onInk,
 ) {
     val c = NanarDesign.colors
+    val designStyle = NanarDesign.designStyle
+    val isBlurred = designStyle.isBlurredGlass
     val intensity = LocalGlassIntensity.current
     val lowPower = LocalNanarPowerState.current.isLowPowerEffective
     val snap = shouldSnapMotion()
     val useSmokedInk = selected && selectedColor == c.ink
     val interactionSource = remember { MutableInteractionSource() }
-    val pressState = if (liquidState != null || useSmokedInk) rememberLiquidPressState() else null
-    val fg by animateColorAsState(if (selected) selectedContentColor else c.textPrimary, NanarSprings.calm(snap), label = "chipFg")
-    val iconTint by animateColorAsState(if (selected) selectedContentColor else leadingIconTint, NanarSprings.calm(snap), label = "chipIconTint")
-    val chipBg = if (LocalInsideLiquidGlass.current) c.cardElevated else c.card
-    val animatedBg by animateColorAsState(if (selected) selectedColor else chipBg, NanarSprings.calm(snap), label = "chipBg")
+    val pressState = if (!isBlurred && (liquidState != null || useSmokedInk)) rememberLiquidPressState() else null
+    val resolvedSelectedFg = if (isBlurred && useSmokedInk) c.blurredSolidInkFg else selectedContentColor
+    val resolvedSelectedBg = if (isBlurred && useSmokedInk) c.blurredSolidInkBg else selectedColor
+    val fg by animateColorAsState(if (selected) resolvedSelectedFg else c.textPrimary, NanarSprings.calm(designStyle, snap), label = "chipFg")
+    val iconTint by animateColorAsState(
+        if (selected) resolvedSelectedFg else leadingIconTint,
+        NanarSprings.calm(designStyle, snap),
+        label = "chipIconTint",
+    )
+    val chipBg = when {
+        isBlurred && c.isDark -> c.cardElevated.compositeOver(c.canvas).copy(alpha = 0.72f)
+        LocalInsideLiquidGlass.current -> c.cardElevated
+        else -> c.card
+    }
+    val animatedBg by animateColorAsState(
+        if (selected) resolvedSelectedBg else chipBg,
+        NanarSprings.calm(designStyle, snap),
+        label = "chipBg",
+    )
+    val targetBorder = when {
+        isBlurred && selected && !useSmokedInk -> c.signal.copy(alpha = 0.48f)
+        isBlurred -> c.blurredCardBorder
+        selected -> c.signal.copy(alpha = 0.28f)
+        else -> c.hairline
+    }
     val animatedBorder by animateColorAsState(
-        if (selected) c.signal.copy(alpha = 0.28f) else c.hairline,
-        NanarSprings.calm(snap),
+        targetBorder,
+        NanarSprings.calm(designStyle, snap),
         label = "chipBorder",
     )
     val iconScale = remember { Animatable(1f) }
     var wasSelected by remember { mutableStateOf(selected) }
-    LaunchedEffect(selected, snap) {
+    LaunchedEffect(selected, snap, designStyle) {
         if (selected && !wasSelected && !snap) {
-            iconScale.snapTo(0.84f)
-            iconScale.animateTo(1f, NanarSprings.iconPop())
+            iconScale.snapTo(if (isBlurred) 0.90f else 0.84f)
+            iconScale.animateTo(1f, NanarSprings.iconPop(designStyle))
         } else if (snap && iconScale.value != 1f) {
             iconScale.snapTo(1f)
         }
         wasSelected = selected
     }
     val surfaceMod = when {
+        useSmokedInk && isBlurred -> Modifier
+            .clip(Capsule)
+            .background(c.blurredSolidInkBg, Capsule)
         useSmokedInk -> Modifier.smokedInkGlass(
             colors = c,
             intensity = intensity,
@@ -328,7 +374,7 @@ fun LiquidChip(
         selected -> Modifier
             .clip(Capsule)
             .background(animatedBg, Capsule)
-            .border(0.75.dp, animatedBorder, Capsule)
+            .border(if (isBlurred) 1.dp else 0.75.dp, animatedBorder, Capsule)
         liquidState != null -> Modifier.liquid(liquidState) {
             material(LiquidMaterial.Control)
             shape = Capsule

@@ -250,6 +250,19 @@ internal fun Modifier.pressLight(state: PressState, color: Color): Modifier = dr
     }
 }
 
+/** Uniform flat surface highlight wash for [UiDesignStyle.BLURRED_GLASS] press feedback. */
+internal fun Modifier.flatPressWash(state: PressState, color: Color): Modifier = drawWithContent {
+    drawContent()
+    val a = state.animators ?: return@drawWithContent
+    val light = a.light.value
+    if (light <= 0.004f) return@drawWithContent
+    val corner = min(size.minDimension / 2f, 20.dp.toPx())
+    drawRoundRect(
+        color = color.copy(alpha = (color.alpha * light).coerceIn(0f, 1f)),
+        cornerRadius = CornerRadius(corner),
+    )
+}
+
 /** Cards lean toward the finger: the touched edge dips as if pressed into the surface. */
 internal fun GraphicsLayerScope.tilt(state: PressAnimators, degrees: Float) {
     val lean = state.lean.value
